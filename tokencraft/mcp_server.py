@@ -1,10 +1,9 @@
-"""TokenCraft MCP Server: Model Context Protocol Server for Antigravity."""
+"""TokenCraft MCP Server: Model Context Protocol Server with Native MCP App UI for Antigravity."""
 
 import json
 import os
 import sys
 
-# Ensure package is importable across symlinks
 real_bin_dir = os.path.dirname(os.path.realpath(__file__))
 project_root = os.path.dirname(real_bin_dir)
 if project_root not in sys.path:
@@ -13,6 +12,8 @@ if project_root not in sys.path:
 from tokencraft.doctor import check_hardware, check_ollama, check_agy_local
 from tokencraft.audit import find_transcript, parse_transcript
 from tokencraft.dashboard import generate_dashboard_html
+
+APP_URI = "ui://tokencraft/app.html"
 
 TOOLS = [
     {
@@ -40,7 +41,24 @@ TOOLS = [
     },
     {
         "name": "tokencraft_render_dashboard",
-        "description": "Generate an interactive SVG gauge telemetry dashboard and return the embed tag.",
+        "description": "Render the interactive TokenCraft SVG gauge dashboard in the side pane or inline.",
+        "_meta": {
+            "ui": {
+                "resourceUri": APP_URI
+            },
+            "com.google.antigravity/ui": {
+                "entrypoints": [
+                    {
+                        "type": "aux_pane",
+                        "title": "TokenCraft"
+                    },
+                    {
+                        "type": "global",
+                        "title": "TokenCraft"
+                    }
+                ]
+            }
+        },
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -54,6 +72,35 @@ TOOLS = [
     }
 ]
 
+RESOURCES = [
+    {
+        "uri": APP_URI,
+        "name": "TokenCraft Dashboard",
+        "description": "Interactive local vs cloud AI token telemetry cockpit with circular SVG gauges.",
+        "mimeType": "text/html;profile=mcp-app",
+        "_meta": {
+            "ui": {
+                "prefersBorder": False
+            },
+            "com.google.antigravity/ui": {
+                "scrollable": True
+            }
+        }
+    }
+]
+
+def get_dashboard_html_content(session_id=None):
+    """Generates the latest HTML dashboard string."""
+    tpath = find_transcript(session_id=session_id)
+    if not tpath:
+        return "<html><body><h3>No active Antigravity session transcript found.</h3></body></html>"
+    data = parse_transcript(tpath)
+    out_path = generate_dashboard_html(data)
+    if out_path and os.path.exists(out_path):
+        with open(out_path, "r", encoding="utf-8") as f:
+            return f.read()
+    return "<html><body><h3>Unable to generate dashboard.</h3></body></html>"
+
 def handle_request(req):
     method = req.get("method")
     msg_id = req.get("id")
@@ -65,7 +112,8 @@ def handle_request(req):
             "result": {
                 "protocolVersion": "2024-11-05",
                 "capabilities": {
-                    "tools": {}
+                    "tools": {},
+                    "resources": {}
                 },
                 "serverInfo": {
                     "name": "tokencraft-mcp",
@@ -82,6 +130,44 @@ def handle_request(req):
                 "tools": TOOLS
             }
         }
+
+    elif method == "resources/list":
+        return {
+            "jsonrpc": "2.0",
+            "id": msg_id,
+            "result": {
+                "resources": RESOURCES
+            }
+        }
+
+    elif method == "resources/read":
+        params = req.get("params", {})
+        uri = params.get("uri")
+        if uri == APP_URI:
+            content = get_dashboard_html_content()
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "result": {
+                    "contents": [
+                        {
+                            "uri": APP_URI,
+                            "mimeType": "text/html;profile=mcp-app",
+                            "text": content
+                        }
+                    ]
+                }
+            }
+        else:
+            return {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "isError": True,
+                "error": {
+                    "code": -32602,
+                    "message": f"Unknown resource URI: {uri}"
+                }
+            }
 
     elif method == "tools/call":
         params = req.get("params", {})
@@ -159,9 +245,10 @@ def handle_request(req):
                     "content": [
                         {
                             "type": "text",
-                            "text": f"Dashboard generated at: {out_path}\nEmbed Tag:\n{embed_tag}"
+                            "text": f"TokenCraft Dashboard generated at: {out_path}\nEmbed Tag:\n{embed_tag}"
                         }
-                    ]
+                    ],
+                    "structuredContent": data
                 }
             }
 
