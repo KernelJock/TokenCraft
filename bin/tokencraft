@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""TokenCraft: Local-First AI Telemetry Cockpit & Hardware Calibration CLI."""
+
+import argparse
+import sys
+import os
+
+# Ensure package is importable across symlinks
+real_bin_dir = os.path.dirname(os.path.realpath(__file__))
+project_root = os.path.dirname(real_bin_dir)
+sys.path.insert(0, project_root)
+
+from tokencraft.doctor import run_doctor
+from tokencraft.audit import find_transcript, parse_transcript, print_audit_report
+from tokencraft.dashboard import generate_dashboard_html
+
+def main():
+    parser = argparse.ArgumentParser(
+        prog="tokencraft",
+        description="TokenCraft: Local-First AI Telemetry Cockpit & Environment Calibration"
+    )
+    subparsers = parser.add_subparsers(dest="command", help="Available subcommands")
+
+    # doctor
+    sub_doc = subparsers.add_parser("doctor", help="Run hardware, VRAM, and model/context calibration diagnostics")
+
+    # audit
+    sub_audit = subparsers.add_parser("audit", help="Audit cloud vs local token consumption and cache hit rates")
+    sub_audit.add_argument("--session", type=str, default=None, help="Target session ID (default: active session)")
+    sub_audit.add_argument("--path", type=str, default=None, help="Explicit path to transcript.jsonl")
+
+    # dashboard
+    sub_dash = subparsers.add_parser("dashboard", help="Generate the interactive SVG gauge dashboard")
+    sub_dash.add_argument("--session", type=str, default=None, help="Target session ID (default: active session)")
+    sub_dash.add_argument("--out", type=str, default=None, help="Output HTML file path")
+
+    args = parser.parse_args()
+
+    if args.command == "doctor":
+        run_doctor()
+    elif args.command == "audit":
+        tpath = find_transcript(session_id=args.session, explicit_path=args.path)
+        if not tpath:
+            print("❌ Error: No transcript found. Provide --session or --path.")
+            sys.exit(1)
+        data = parse_transcript(tpath)
+        print_audit_report(data)
+    elif args.command == "dashboard":
+        tpath = find_transcript(session_id=args.session)
+        if not tpath:
+            print("❌ Error: No transcript found. Provide --session.")
+            sys.exit(1)
+        data = parse_transcript(tpath)
+        out_path = generate_dashboard_html(data, output_path=args.out)
+        print(f"✅ Dashboard generated at: {out_path}")
+        print(f"👉 Inline Embed Tag:\n<agent-embed src=\"file://{out_path}\"></agent-embed>")
+    else:
+        parser.print_help()
+
+if __name__ == "__main__":
+    main()
