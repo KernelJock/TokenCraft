@@ -21,7 +21,7 @@
   - Cached prefix tokens (`cache_read_tokens`) & cache hit efficiency
   - Generated output tokens
   - Model variants used
-- **Local Telemetry**: Queries Ollama (`http://127.0.0.1:11434`) for:
+- **Local Telemetry**: Queries Ollama (`http://127.0.0.1:11434`) and local ledger (`~/.tokencraft/local_telemetry.jsonl`) for:
   - Tokens evaluated locally (`prompt_eval_count`, `eval_count`)
   - Inference velocity (`tok/s`)
   - Memory footprint & Metal GPU offload percentage
@@ -48,21 +48,21 @@
 
 ```mermaid
 flowchart TD
-    subgraph Phase1["Phase 1: Antigravity Plugin & Core Engine (Current)"]
+    subgraph Phase1["Phase 1: Antigravity Native Plugin & CLI (Completed)"]
         A[Transcript Parser Engine] --> B[Ollama Telemetry Hook]
         B --> C[Generative UI Gauge Dashboard]
         C --> D[Antigravity Plugin plugin.json + Skill]
-        D --> E[hybridcraft doctor CLI]
+        D --> E[tokencraft doctor CLI]
     end
 
-    subgraph Phase2["Phase 2: Background Daemon & Shared Database"]
-        F[Lightweight SQLite Telemetry Store]
-        G[Local MCP Server for Token Stats]
+    subgraph Phase2["Phase 2: Centralized Ledger & Local MCP Server (Completed)"]
+        F[Local JSONL Telemetry Ledger]
+        G[Native Stdio MCP Server]
         E --> F
         F --> G
     end
 
-    subgraph Phase3["Phase 3: Multi-IDE Extensions"]
+    subgraph Phase3["Phase 3: Multi-IDE Extensions (In Progress)"]
         G --> H[VS Code Extension: Status Bar + Webview]
         G --> I[Xcode Companion / Menu Bar App]
         G --> J[JetBrains Plugin]
@@ -74,30 +74,28 @@ flowchart TD
     Phase3 --> Phase4
 ```
 
-### Phase 1: Antigravity Native Plugin & CLI
-- [x] Session transcript auditor (`audit_telemetry.py`).
-- [x] Interactive SVG Gauge Dashboard (`telemetry_dashboard.html`).
+### Phase 1: Antigravity Native Plugin & CLI (Completed ✅)
+- [x] Session transcript auditor (`tokencraft audit`).
+- [x] Interactive SVG Gauge Dashboard (`tokencraft dashboard`).
 - [x] Apple Silicon M5 memory & context benchmarking (32K context on `gemma4:26b-a4b-it-qat`).
-- [ ] Package as an official Antigravity Plugin in `~/.gemini/config/plugins/tokencraft/`:
-  - `plugin.json`: Metadata, versioning, permissions.
+- [x] Global CLI tool: `~/.local/bin/tokencraft` with `doctor`, `audit`, and `dashboard`.
+- [x] Packaged as an official Antigravity Plugin in `~/.gemini/config/plugins/tokencraft/`:
+  - `plugin.json`: Metadata, versioning, MCP server hooks.
   - `skills/tokencraft/SKILL.md`: Skill allowing Antigravity to run checkups and display telemetry on demand.
-  - `/telemetry` or `/tokens` slash command integration.
-- [ ] Implement `tokencraft doctor` CLI script to auto-diagnose any developer's Mac.
+  - `mcp_config.json`: Model Context Protocol server exposing `tokencraft_doctor`, `tokencraft_audit`, `tokencraft_render_dashboard`.
 
-### Phase 2: Centralized Telemetry Store & Local MCP Server
-- Build a lightweight local SQLite database (`~/.tokencraft/telemetry.db`).
-- Centralize event logging across multiple Antigravity sessions and local Ollama runs.
-- Expose an MCP server (`tokencraft-mcp`) with tools:
-  - `get_telemetry_summary(time_range="today|session|all")`
-  - `run_environment_diagnostics()`
-  - `tune_model_context(model_name, target_ctx)`
+### Phase 2: Centralized Telemetry Ledger & Local MCP Server (Completed ✅)
+- [x] Local JSONL Telemetry Ledger (`~/.tokencraft/local_telemetry.jsonl`) recording prompt tokens, eval tokens, and tok/s velocity.
+- [x] Integrated `agy-local` automatic telemetry instrumentation.
+- [x] Native Python stdio MCP server (`tokencraft/mcp_server.py`) serving Antigravity and other MCP clients.
+- [ ] Migrate local ledger to SQLite (`~/.tokencraft/telemetry.db`) for multi-month trend analysis.
 
-### Phase 3: VS Code & Xcode Extensions
-- **VS Code Extension**:
-  - Real-time status bar widget displaying: `☁️ 12.4k | 💻 38.1k (75% Local)`.
-  - Webview dashboard with the same circular SVG gauges.
-  - One-click configuration to point Continue / Roo Code / Cline to local Ollama endpoints.
-- **Xcode & macOS Menu Bar App**:
+### Phase 3: Multi-IDE Extensions (In Progress 🟡)
+- [x] **VS Code Extension Scaffolded (`extensions/vscode/`)**:
+  - Live status bar widget (`💻 local tokens`).
+  - Webview panel showing circular SVG gauges.
+  - Integrated `tokencraft.runDoctor` command.
+- [ ] **Xcode & macOS Menu Bar App**:
   - Native macOS menu bar monitor for Apple Silicon GPU load, loaded models, and active context.
   - Xcode Source Editor extension helper.
 

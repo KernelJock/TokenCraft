@@ -1,0 +1,48 @@
+{
+  "name": "tokencraft",
+  "displayName": "TokenCraft: Local & Cloud AI Telemetry",
+  "description": "Real-time AI token telemetry (Cloud vs. Local Ollama) & gauge dashboard for VS Code.",
+  "version": "0.1.0",
+  "publisher": "antigravity",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Machine Learning",
+    "Programming Languages",
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "tokencraft.showDashboard",
+        "title": "TokenCraft: Show Telemetry Dashboard",
+        "category": "TokenCraft"
+      },
+      {
+        "command": "tokencraft.runDoctor",
+        "title": "TokenCraft: Run Hardware & Environment Doctor",
+        "category": "TokenCraft"
+      }
+    ],
+    "configuration": {
+      "title": "TokenCraft",
+      "properties": {
+        "tokencraft.refreshIntervalSeconds": {
+          "type": "number",
+          "default": 10,
+          "description": "How often to poll local and cloud telemetry files (in seconds)."
+        },
+        "tokencraft.ollamaEndpoint": {
+          "type": "string",
+          "default": "http://127.0.0.1:11434",
+          "description": "Local Ollama server API base URL."
+        }
+      }
+    }
+  }
+}
