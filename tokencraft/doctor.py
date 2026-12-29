@@ -180,4 +180,20 @@ def run_doctor():
     print("=" * 60)
 
 if __name__ == "__main__":
-    run_doctor()
+    import argparse
+    parser = argparse.ArgumentParser(description="TokenCraft Doctor")
+    parser.add_argument("--json", action="store_true", help="Output JSON diagnosis")
+    args = parser.parse_args()
+
+    if args.json:
+        hw = check_hardware()
+        ol = check_ollama()
+        ag = check_agy_local()
+        print(json.dumps({
+            "hardware": hw,
+            "ollama": ol,
+            "agy_local": ag,
+            "status": "OPTIMIZED" if ag.get("default_ctx") and ag["default_ctx"] <= 32768 else "ATTENTION_REQUIRED"
+        }, indent=2))
+    else:
+        run_doctor()
