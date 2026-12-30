@@ -3,9 +3,11 @@
 import json
 import os
 import platform
+import re
 import shutil
 import sqlite3
 import subprocess
+import time
 import urllib.request
 
 def check_hardware():
@@ -126,6 +128,94 @@ def _get_env_var(name):
         except Exception:
             pass
     return os.environ.get(name)
+
+
+def _read_vm_stat_swap():
+    out = subprocess.check_output(["vm_stat"], text=True, stderr=subprocess.DEVNULL, timeout=3)
+    si_m = re.search(r"Swapins:\s+(\d+)", out)
+    so_m = re.search(r"Swapouts:\s+(\d+)", out)
+    return (int(si_m.group(1)) if si_m else 0, int(so_m.group(1)) if so_m else 0)
+
+
+def check_memory_thrashing(sample_seconds: float = 0.5):
+    """Detects active macOS swap thrashing and Ollama CPU spill (ignores static idle swap)."""
+    if platform.system() != "Darwin":
+        return {"supported": False, "status": "UNSUPPORTED", "thrashing": False}
+
+    pressure_level = "UNKNOWN"
+    static_swap_gb = None
+    swapin_per_sec = 0
+    swapout_per_sec = 0
+    gpu_offload_pct = None
+
+    try:
+        lvl = subprocess.check_output(
+            ["sysctl", "-n", "kern.memorystatus_vm_pressure_level"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        ).strip()
+        pressure_level = {"1": "OK", "2": "WARN", "4": "CRITICAL"}.get(lvl, lvl)
+    except Exception:
+        pass
+
+    try:
+        swap_out = subprocess.check_output(
+            ["sysctl", "-n", "vm.swapusage"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        ).strip()
+        used_m = re.search(r"used\s*=\s*([0-9.]+)M", swap_out)
+        if used_m:
+            static_swap_gb = round(float(used_m.group(1)) / 1024.0, 1)
+    except Exception:
+        pass
+
+    try:
+        si0, so0 = _read_vm_stat_swap()
+        if sample_seconds > 0:
+            time.sleep(sample_seconds)
+        si1, so1 = _read_vm_stat_swap()
+        divisor = sample_seconds if sample_seconds > 0 else 1.0
+        swapin_per_sec = max(0, round((si1 - si0) / divisor))
+        swapout_per_sec = max(0, round((so1 - so0) / divisor))
+    except Exception:
+        pass
+
+    try:
+        req = urllib.request.Request("http://127.0.0.1:11434/api/ps")
+        with urllib.request.urlopen(req, timeout=1) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            models = data.get("models") or []
+            if models:
+                size = float(models[0].get("size", 0) or 0)
+                vram = float(models[0].get("size_vram", 0) or 0)
+                if size > 0:
+                    gpu_offload_pct = round((vram / size) * 100.0, 1)
+    except Exception:
+        pass
+
+    active_io = (swapin_per_sec + swapout_per_sec) > 100
+    cpu_spill = gpu_offload_pct is not None and gpu_offload_pct < 100.0
+    thrashing = active_io or cpu_spill or pressure_level in ("WARN", "CRITICAL")
+    if active_io or cpu_spill or pressure_level == "CRITICAL":
+        status = "THRASHING"
+    elif pressure_level == "WARN":
+        status = "PRESSURE"
+    else:
+        status = "HEALTHY"
+
+    return {
+        "supported": True,
+        "status": status,
+        "thrashing": thrashing,
+        "pressure_level": pressure_level,
+        "swapin_per_sec": swapin_per_sec,
+        "swapout_per_sec": swapout_per_sec,
+        "static_swap_gb": static_swap_gb,
+        "gpu_offload_pct": gpu_offload_pct,
+    }
 
 
 def _read_json(path):
@@ -279,6 +369,17 @@ def check_hybrid_stack():
         "event_count": event_count,
     }
 
+    # 7. Active Memory / Swap Thrashing
+    mem = check_memory_thrashing()
+    if mem.get("thrashing"):
+        warnings.append(
+            f"Active memory thrashing detected ({mem.get('status')}, "
+            f"pressure={mem.get('pressure_level')}, "
+            f"swap={mem.get('swapin_per_sec', 0)}/{mem.get('swapout_per_sec', 0)} pg/s"
+            + (f", gpu={mem.get('gpu_offload_pct')}%" if mem.get("gpu_offload_pct") is not None else "")
+            + "): consider `agy-local --fast` (16k) or `ollama stop`."
+        )
+
     if issues:
         status = "NEEDS_SETUP"
     elif warnings:
@@ -293,6 +394,7 @@ def check_hybrid_stack():
         "opencode": opencode,
         "zed": zed,
         "telemetry_db": telemetry_db,
+        "memory_thrashing": mem,
         "summary": {
             "status": status,
             "issues": issues,
@@ -364,6 +466,16 @@ def run_doctor(json_output: bool = False):
             print(f"     Context: {ollama['active_context']} tokens")
     else:
         print("  ⚪ No model currently resident in RAM (idle / ready to load).")
+    mem = hybrid.get("memory_thrashing") or {}
+    if mem.get("supported"):
+        m_icon = "✅" if mem.get("status") == "HEALTHY" else ("⚠️ " if mem.get("status") == "PRESSURE" else "🔥")
+        gpu_str = f" | gpu={mem['gpu_offload_pct']}%" if mem.get("gpu_offload_pct") is not None else ""
+        swap_str = f" | static_swap={mem['static_swap_gb']} GB" if mem.get("static_swap_gb") is not None else ""
+        print(
+            f"  {m_icon} Memory: {mem.get('status')} (pressure={mem.get('pressure_level')}, "
+            f"swapin={mem.get('swapin_per_sec', 0)}/s, swapout={mem.get('swapout_per_sec', 0)}/s"
+            f"{gpu_str}{swap_str})"
+        )
 
     # 4. agy-local Runner
     print(f"\n[4] Local Runner (~/.local/bin/agy-local)")

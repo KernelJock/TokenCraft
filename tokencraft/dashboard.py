@@ -943,6 +943,9 @@ def generate_dashboard_html(data=None, output_path=None):
         ['OpenCode', hy.opencode && hy.opencode.installed ? (hy.opencode.default_model || 'installed') : 'missing'],
         ['Zed', hy.zed && hy.zed.config_exists ? (hy.zed.default_model || 'configured') : 'missing'],
         ['Telemetry DB', hy.telemetry_db && hy.telemetry_db.exists ? (hy.telemetry_db.event_count + ' events') : 'missing'],
+        ['Memory Health', hy.memory_thrashing && hy.memory_thrashing.supported
+          ? (hy.memory_thrashing.status + ' (' + hy.memory_thrashing.pressure_level + ', ' + ((hy.memory_thrashing.swapin_per_sec || 0) + (hy.memory_thrashing.swapout_per_sec || 0)) + ' pg/s)')
+          : 'n/a'],
       ];
       grid.innerHTML = rows.map(([k, v]) => (
         '<div class="check-row"><span class="check-key">' + esc(k) + '</span><span class="check-val">' + esc(v) + '</span></div>'

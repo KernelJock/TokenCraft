@@ -1,13 +1,50 @@
 import os
-from tokencraft.doctor import check_hybrid_stack
+from unittest.mock import patch
+from tokencraft.doctor import check_hybrid_stack, check_memory_thrashing
 from tokencraft.init_project import init_project
 
 
 def test_check_hybrid_stack_keys():
     res = check_hybrid_stack()
-    for key in ("ollama_env", "rtk", "graphify", "opencode", "zed", "telemetry_db", "summary"):
+    for key in ("ollama_env", "rtk", "graphify", "opencode", "zed", "telemetry_db", "memory_thrashing", "summary"):
         assert key in res
     assert res["summary"]["status"] in ("READY", "DEGRADED", "NEEDS_SETUP")
+
+
+def test_check_memory_thrashing_healthy():
+    with patch("platform.system", return_value="Darwin"), \
+         patch("subprocess.check_output", side_effect=[
+             "1\n",
+             "total = 16384.00M  used = 12288.00M  free = 4096.00M\n",
+             "Swapins: 1000.\nSwapouts: 2000.\n",
+             "Swapins: 1004.\nSwapouts: 2002.\n",
+         ]), \
+         patch("urllib.request.urlopen", side_effect=Exception("offline")):
+        res = check_memory_thrashing(sample_seconds=0)
+        assert res["supported"] is True
+        assert res["status"] == "HEALTHY"
+        assert res["thrashing"] is False
+        assert res["pressure_level"] == "OK"
+        assert res["static_swap_gb"] == 12.0
+        assert res["swapin_per_sec"] == 4
+        assert res["swapout_per_sec"] == 2
+
+
+def test_check_memory_thrashing_active():
+    with patch("platform.system", return_value="Darwin"), \
+         patch("subprocess.check_output", side_effect=[
+             "2\n",
+             "total = 16384.00M  used = 14336.00M  free = 2048.00M\n",
+             "Swapins: 1000.\nSwapouts: 2000.\n",
+             "Swapins: 1120.\nSwapouts: 2250.\n",
+         ]), \
+         patch("urllib.request.urlopen", side_effect=Exception("offline")):
+        res = check_memory_thrashing(sample_seconds=0)
+        assert res["supported"] is True
+        assert res["status"] == "THRASHING"
+        assert res["thrashing"] is True
+        assert res["pressure_level"] == "WARN"
+        assert res["swapin_per_sec"] + res["swapout_per_sec"] == 370
 
 
 def test_init_project_fresh_and_idempotent(tmp_path):
