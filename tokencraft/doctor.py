@@ -3,6 +3,8 @@
 import json
 import os
 import platform
+import shutil
+import sqlite3
 import subprocess
 import urllib.request
 
@@ -112,14 +114,215 @@ def check_agy_local():
         "default_ctx": default_ctx
     }
 
-def run_doctor():
+def _get_env_var(name):
+    """Reads a persistent macOS launchctl env var, falling back to os.environ."""
+    if platform.system() == "Darwin":
+        try:
+            val = subprocess.check_output(
+                ["launchctl", "getenv", name], text=True, stderr=subprocess.DEVNULL
+            ).strip()
+            if val:
+                return val
+        except Exception:
+            pass
+    return os.environ.get(name)
+
+
+def _read_json(path):
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def check_hybrid_stack():
+    """Checks the full local-first hybrid stack (Ollama env, rtk, graphify, OpenCode, Zed, telemetry DB)."""
+    issues = []
+    warnings = []
+
+    # 1. Ollama persistent env tuning
+    env_keys = [
+        "OLLAMA_FLASH_ATTENTION",
+        "OLLAMA_KV_CACHE_TYPE",
+        "OLLAMA_MAX_LOADED_MODELS",
+        "OLLAMA_KEEP_ALIVE",
+        "OLLAMA_CONTEXT_LENGTH",
+    ]
+    ollama_env = {k: _get_env_var(k) for k in env_keys}
+    if ollama_env.get("OLLAMA_FLASH_ATTENTION") != "1":
+        warnings.append("OLLAMA_FLASH_ATTENTION is not set to 1.")
+    if ollama_env.get("OLLAMA_KV_CACHE_TYPE") != "q8_0":
+        warnings.append("OLLAMA_KV_CACHE_TYPE is not set to q8_0.")
+    ctx_val = ollama_env.get("OLLAMA_CONTEXT_LENGTH")
+    if ctx_val:
+        try:
+            if int(ctx_val) > 24576:
+                warnings.append(f"OLLAMA_CONTEXT_LENGTH={ctx_val} exceeds 24576 (swap risk on 24 GB).")
+        except ValueError:
+            warnings.append(f"OLLAMA_CONTEXT_LENGTH={ctx_val!r} is not an integer.")
+
+    # 2. rtk (Rust Token Killer)
+    rtk_path = shutil.which("rtk")
+    rtk_version = None
+    if rtk_path:
+        try:
+            rtk_version = subprocess.check_output(
+                [rtk_path, "--version"], text=True, stderr=subprocess.STDOUT, timeout=5
+            ).strip()
+        except Exception:
+            rtk_version = "unknown"
+    else:
+        issues.append("rtk binary not found in PATH.")
+
+    agy_rtk_hook = os.path.expanduser("~/.gemini/config/plugins/rtk/hooks.json")
+    oc_rtk_plugin = os.path.expanduser("~/.config/opencode/plugins/rtk.ts")
+    rtk = {
+        "installed": bool(rtk_path),
+        "path": rtk_path,
+        "version": rtk_version,
+        "antigravity_hook": os.path.exists(agy_rtk_hook),
+        "opencode_plugin": os.path.exists(oc_rtk_plugin),
+    }
+    if rtk["installed"] and not rtk["antigravity_hook"]:
+        warnings.append("rtk Antigravity plugin hook missing (~/.gemini/config/plugins/rtk/hooks.json).")
+    if rtk["installed"] and not rtk["opencode_plugin"]:
+        warnings.append("rtk OpenCode plugin missing (~/.config/opencode/plugins/rtk.ts).")
+
+    # 3. graphify & graphify-mcp
+    graphify_path = shutil.which("graphify")
+    graphify_mcp_path = shutil.which("graphify-mcp")
+    agy_mcp_cfg = _read_json(os.path.expanduser("~/.gemini/config/mcp_config.json")) or {}
+    zed_cfg = _read_json(os.path.expanduser("~/.config/zed/settings.json")) or {}
+    agy_has_graphify = "graphify" in (agy_mcp_cfg.get("mcpServers") or {})
+    zed_has_graphify = "graphify" in (zed_cfg.get("context_servers") or {})
+    if not graphify_path:
+        warnings.append("graphify binary not found in PATH.")
+    if not graphify_mcp_path:
+        warnings.append("graphify-mcp binary not found in PATH.")
+    if graphify_mcp_path and not agy_has_graphify:
+        warnings.append("graphify MCP not registered in ~/.gemini/config/mcp_config.json.")
+    if graphify_mcp_path and not zed_has_graphify:
+        warnings.append("graphify MCP not registered in ~/.config/zed/settings.json.")
+    graphify = {
+        "installed": bool(graphify_path),
+        "path": graphify_path,
+        "mcp_installed": bool(graphify_mcp_path),
+        "mcp_path": graphify_mcp_path,
+        "antigravity_mcp": agy_has_graphify,
+        "zed_mcp": zed_has_graphify,
+    }
+
+    # 4. OpenCode
+    opencode_path = shutil.which("opencode")
+    oc_cfg = _read_json(os.path.expanduser("~/.config/opencode/opencode.json")) or {}
+    oc_ollama = ((oc_cfg.get("provider") or {}).get("ollama") or {})
+    oc_plugin_path = os.path.expanduser("~/.config/opencode/plugins/opencode-tokencraft.js")
+    oc_model = oc_cfg.get("model")
+    if isinstance(oc_model, dict):
+        oc_model_str = f"{oc_model.get('providerID', '')}/{oc_model.get('model', '')}".strip("/")
+    else:
+        oc_model_str = oc_model
+    opencode = {
+        "installed": bool(opencode_path),
+        "path": opencode_path,
+        "config_exists": bool(oc_cfg),
+        "default_model": oc_model_str,
+        "base_url": (oc_ollama.get("options") or {}).get("baseURL"),
+        "websearch": oc_cfg.get("websearch"),
+        "lsp": oc_cfg.get("lsp"),
+        "telemetry_plugin": os.path.exists(oc_plugin_path),
+    }
+    if not opencode["installed"]:
+        warnings.append("opencode binary not found in PATH.")
+    elif not opencode["telemetry_plugin"]:
+        warnings.append("OpenCode TokenCraft telemetry plugin missing.")
+
+    # 5. Zed
+    zed_default = ((zed_cfg.get("agent") or {}).get("default_model") or {})
+    zed_ctx = ((zed_cfg.get("language_models") or {}).get("ollama") or {}).get("context_window")
+    zed = {
+        "config_exists": bool(zed_cfg),
+        "default_provider": zed_default.get("provider"),
+        "default_model": zed_default.get("model"),
+        "context_window": zed_ctx,
+        "graphify_mcp": zed_has_graphify,
+    }
+
+    # 6. Unified Telemetry DB
+    db_path = os.path.expanduser(os.environ.get("TOKENCRAFT_DB_PATH", "~/.tokencraft/telemetry.db"))
+    db_exists = os.path.exists(db_path)
+    has_events_table = False
+    event_count = 0
+    if db_exists:
+        try:
+            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2.0)
+            try:
+                row = conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name='events'"
+                ).fetchone()
+                if row:
+                    has_events_table = True
+                    event_count = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+            finally:
+                conn.close()
+        except Exception as e:
+            warnings.append(f"Could not read telemetry DB ({db_path}): {e}")
+    else:
+        issues.append(f"Unified telemetry DB missing: {db_path}")
+    telemetry_db = {
+        "path": db_path,
+        "exists": db_exists,
+        "has_events_table": has_events_table,
+        "event_count": event_count,
+    }
+
+    if issues:
+        status = "NEEDS_SETUP"
+    elif warnings:
+        status = "DEGRADED"
+    else:
+        status = "READY"
+
+    return {
+        "ollama_env": ollama_env,
+        "rtk": rtk,
+        "graphify": graphify,
+        "opencode": opencode,
+        "zed": zed,
+        "telemetry_db": telemetry_db,
+        "summary": {
+            "status": status,
+            "issues": issues,
+            "warnings": warnings,
+        },
+    }
+
+
+def run_doctor(json_output: bool = False):
     """Runs all checks and prints an actionable diagnosis report."""
+    hw = check_hardware()
+    ollama = check_ollama()
+    agy = check_agy_local()
+    hybrid = check_hybrid_stack()
+
+    if json_output:
+        print(json.dumps({
+            "hardware": hw,
+            "ollama": ollama,
+            "agy_local": agy,
+            "hybrid": hybrid,
+            "status": hybrid["summary"]["status"],
+        }, indent=2))
+        return
+
     print("=" * 60)
     print("🩺 TokenCraft Doctor: Hybrid Environment Health Check")
     print("=" * 60)
 
     # 1. Hardware
-    hw = check_hardware()
     print(f"\n[1] Hardware & Memory Architecture")
     if hw["is_apple_silicon"]:
         print(f"  ✅ Chip: {hw['chip']} ({hw['arch']})")
@@ -129,7 +332,6 @@ def run_doctor():
         print(f"  ℹ️  Platform: {hw['os']} ({hw['chip']}) - {hw['ram_gb']} GB RAM")
 
     # 2. Ollama Status
-    ollama = check_ollama()
     print(f"\n[2] Local Ollama Engine")
     if ollama["running"]:
         print(f"  ✅ Ollama daemon: Connected (http://127.0.0.1:11434)")
@@ -151,6 +353,9 @@ def run_doctor():
         print("  ❌ Ollama daemon is NOT running.")
         print("     Run: `ollama serve` to enable local zero-quota inference.")
 
+    env_str = ", ".join(f"{k}={v or 'unset'}" for k, v in hybrid["ollama_env"].items())
+    print(f"  ⚙️  Env: {env_str}")
+
     # 3. Context & Active Process
     print(f"\n[3] Active Inference & Context Calibration")
     if ollama.get("active_model"):
@@ -161,7 +366,6 @@ def run_doctor():
         print("  ⚪ No model currently resident in RAM (idle / ready to load).")
 
     # 4. agy-local Runner
-    agy = check_agy_local()
     print(f"\n[4] Local Runner (~/.local/bin/agy-local)")
     if agy["exists"] and agy["executable"]:
         print(f"  ✅ Script: Installed ({agy['path']})")
@@ -175,8 +379,61 @@ def run_doctor():
     else:
         print("  ❌ agy-local script missing or not executable.")
 
+    # 5. Hybrid Context & Compression
+    print(f"\n[5] Hybrid Context & Compression (rtk / graphify)")
+    rtk = hybrid["rtk"]
+    if rtk["installed"]:
+        print(f"  ✅ rtk: {rtk['version']} ({rtk['path']})")
+    else:
+        print("  ❌ rtk: Not found in PATH")
+    print(f"     • Antigravity hook: {'✅' if rtk['antigravity_hook'] else '⚠️ missing'}")
+    print(f"     • OpenCode plugin:  {'✅' if rtk['opencode_plugin'] else '⚠️ missing'}")
+
+    gf = hybrid["graphify"]
+    if gf["installed"]:
+        print(f"  ✅ graphify: {gf['path']}")
+    else:
+        print("  ⚠️  graphify: Not found in PATH")
+    if gf["mcp_installed"]:
+        print(f"  ✅ graphify-mcp: {gf['mcp_path']}")
+    else:
+        print("  ⚠️  graphify-mcp: Not found in PATH")
+    print(f"     • Antigravity MCP:  {'✅' if gf['antigravity_mcp'] else '⚠️ missing'}")
+    print(f"     • Zed MCP:          {'✅' if gf['zed_mcp'] else '⚠️ missing'}")
+
+    # 6. Client Calibration
+    print(f"\n[6] Client Calibration (OpenCode / Zed)")
+    oc = hybrid["opencode"]
+    if oc["installed"]:
+        print(f"  ✅ OpenCode: {oc['path']} | model={oc['default_model']} | lsp={oc['lsp']} | websearch={oc['websearch']}")
+        print(f"     • Telemetry plugin: {'✅' if oc['telemetry_plugin'] else '⚠️ missing'}")
+    else:
+        print("  ⚠️  OpenCode: Not found in PATH")
+
+    zed = hybrid["zed"]
+    if zed["config_exists"]:
+        print(f"  ✅ Zed: {zed['default_provider']}/{zed['default_model']} | context={zed['context_window']} | graphify_mcp={'✅' if zed['graphify_mcp'] else '⚠️'}")
+    else:
+        print("  ⚠️  Zed: ~/.config/zed/settings.json not found")
+
+    # 7. Unified Telemetry
+    print(f"\n[7] Unified Telemetry ({hybrid['telemetry_db']['path']})")
+    tdb = hybrid["telemetry_db"]
+    if tdb["exists"] and tdb["has_events_table"]:
+        print(f"  ✅ SQLite ready ({tdb['event_count']} events)")
+    elif tdb["exists"]:
+        print("  ⚠️  SQLite file exists but missing `events` table")
+    else:
+        print(f"  ❌ Telemetry DB not found at {tdb['path']}")
+
+    summary = hybrid["summary"]
     print("\n" + "=" * 60)
-    print("✨ Diagnosis: Environment is OPTIMIZED for zero-quota local inference.")
+    icon = {"READY": "✨", "DEGRADED": "⚠️", "NEEDS_SETUP": "❌"}.get(summary["status"], "ℹ️")
+    print(f"{icon} Diagnosis: {summary['status']}")
+    for issue in summary["issues"]:
+        print(f"   ❌ {issue}")
+    for warn in summary["warnings"]:
+        print(f"   ⚠️  {warn}")
     print("=" * 60)
 
 if __name__ == "__main__":
@@ -184,16 +441,4 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="TokenCraft Doctor")
     parser.add_argument("--json", action="store_true", help="Output JSON diagnosis")
     args = parser.parse_args()
-
-    if args.json:
-        hw = check_hardware()
-        ol = check_ollama()
-        ag = check_agy_local()
-        print(json.dumps({
-            "hardware": hw,
-            "ollama": ol,
-            "agy_local": ag,
-            "status": "OPTIMIZED" if ag.get("default_ctx") and ag["default_ctx"] <= 32768 else "ATTENTION_REQUIRED"
-        }, indent=2))
-    else:
-        run_doctor()
+    run_doctor(json_output=args.json)

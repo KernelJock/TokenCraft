@@ -11,8 +11,7 @@ project_root = os.path.dirname(real_bin_dir)
 sys.path.insert(0, project_root)
 
 from tokencraft.doctor import run_doctor
-from tokencraft.audit import find_transcript, parse_transcript, print_audit_report
-from tokencraft.dashboard import generate_dashboard_html
+from tokencraft.init_project import init_project, print_init_report
 
 def main():
     parser = argparse.ArgumentParser(
@@ -22,7 +21,15 @@ def main():
     subparsers = parser.add_subparsers(dest="command", help="Available subcommands")
 
     # doctor
-    sub_doc = subparsers.add_parser("doctor", help="Run hardware, VRAM, and model/context calibration diagnostics")
+    sub_doc = subparsers.add_parser("doctor", help="Run hardware, VRAM, and hybrid environment preflight diagnostics")
+    sub_doc.add_argument("--json", action="store_true", help="Output JSON diagnosis")
+
+    # init
+    sub_init = subparsers.add_parser("init", help="Bootstrap local-first rules, ignores, rust-fixer agent, and graphify index in a repo")
+    sub_init.add_argument("path", nargs="?", default=".", help="Target repository directory (default: current directory)")
+    sub_init.add_argument("--skip-graphify", action="store_true", help="Skip running `graphify update .`")
+    sub_init.add_argument("--with-rust-fixer", action="store_true", help="Create .agents/agents/rust-fixer.md even without Cargo.toml")
+    sub_init.add_argument("--dry-run", action="store_true", help="Preview changes without writing files")
 
     # audit
     sub_audit = subparsers.add_parser("audit", help="Audit cloud vs local token consumption and cache hit rates")
@@ -37,8 +44,17 @@ def main():
     args = parser.parse_args()
 
     if args.command == "doctor":
-        run_doctor()
+        run_doctor(json_output=args.json)
+    elif args.command == "init":
+        report = init_project(
+            args.path,
+            skip_graphify=args.skip_graphify,
+            with_rust_fixer=args.with_rust_fixer,
+            dry_run=args.dry_run,
+        )
+        print_init_report(report)
     elif args.command == "audit":
+        from tokencraft.audit import find_transcript, parse_transcript, print_audit_report
         tpath = find_transcript(session_id=args.session, explicit_path=args.path)
         if not tpath:
             print("❌ Error: No transcript found. Provide --session or --path.")
@@ -46,6 +62,8 @@ def main():
         data = parse_transcript(tpath)
         print_audit_report(data)
     elif args.command == "dashboard":
+        from tokencraft.audit import find_transcript, parse_transcript
+        from tokencraft.dashboard import generate_dashboard_html
         tpath = find_transcript(session_id=args.session)
         if not tpath:
             print("❌ Error: No transcript found. Provide --session.")

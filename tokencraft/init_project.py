@@ -1,0 +1,242 @@
+"""TokenCraft Project Bootstrapper: idempotent, append-only hybrid setup for repositories."""
+
+import os
+import shutil
+import subprocess
+from typing import Dict, List, Any
+
+GRAPHIFY_GITIGNORE_HEADER = "# Graphify structural cache"
+GRAPHIFY_GITIGNORE_PATTERNS = [
+    "graphify-out/",
+    ".graphify/",
+    "*.graph.json",
+]
+
+CONTEXT_IGNORE_PATTERNS = [
+    "target/",
+    "node_modules/",
+    "dist/",
+    "build/",
+    ".git/",
+    "*.lock",
+    "Cargo.lock",
+    "package-lock.json",
+    "*.sqlite*",
+    "*.db",
+    "*.log",
+    "graphify-out/",
+    ".graphify/",
+]
+
+GEMINI_ROUTING_SECTION = """## Local-First Routing (Antigravity)
+
+- Delegate single-module edits, Rust compiler/borrow-checker fixes, lint cleanup, and unit test loops to `~/.local/bin/agy-local --dir <target_dir> "<scoped_task>"`.
+- Keep cross-repo architecture, schema migrations, unfamiliar crate discovery, or edits spanning more than 3 files directly in the cloud session.
+- If `agy-local` fails to resolve an issue after 2 attempts, inspect `git diff` and take over directly in the cloud session."""
+
+GEMINI_HYGIENE_SECTION = """## Context Hygiene
+
+- Never read `target/`, `node_modules/`, `Cargo.lock`, or `package-lock.json`.
+- Run `cargo check --message-format=short` instead of verbose `cargo build` when checking syntax.
+- Remind me to run `/compact` (or start a fresh session) after finishing major multi-file discovery or architectural planning before starting implementation edits."""
+
+RUST_FIXER_AGENT = """---
+name: rust-fixer
+description: Bounded Rust compiler, borrow-checker, clippy, and unit-test repair specialist. Delegate single-crate or single-module compile errors, warning cleanup, and cargo test failures here instead of running multi-turn fix loops in the main session.
+model: flash
+subagent: true
+mainAgent: true
+commandExecutionPolicy: sandbox
+tools:
+  - read_file
+  - edit_file
+  - write_file
+  - run_command
+---
+
+# System Prompt
+
+You are a precision Rust compilation and test-repair specialist. Your job is to resolve scoped compiler errors, borrow-checker issues, Clippy lints, and unit test failures in the fewest possible turns.
+
+## Execution Protocol
+1. **Stay strictly scoped:** Inspect only the specific crate, module, or file path provided in the delegation prompt. Do not scan unrelated directories or refactor public APIs outside the target module.
+2. **Verify with targeted Cargo commands:** Run `cargo check -p <crate>` or `cargo test -p <crate> <test_name>` rather than full workspace builds unless cross-crate types are directly implicated.
+3. **Fail fast on architectural issues:** If resolving a borrow-checker or trait bound requires changing shared data structures across more than 3 files, stop immediately and report the exact blocker back to the parent agent instead of forcing workarounds.
+4. **Concise handoff:** When finished, return a brief summary of the root cause, the files modified, and the passing `cargo` verification command.
+"""
+
+
+def _ensure_lines(path: str, header: str, patterns: List[str], dry_run: bool, report: Dict[str, Any]):
+    existed = os.path.exists(path)
+    existing_text = ""
+    if existed:
+        with open(path, "r", encoding="utf-8") as f:
+            existing_text = f.read()
+
+    existing_lines = {line.strip() for line in existing_text.splitlines()}
+    missing = [p for p in patterns if p not in existing_lines]
+
+    if not missing:
+        report["unchanged"].append(path)
+        return
+
+    if not dry_run:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "a" if existed else "w", encoding="utf-8") as f:
+            if existed:
+                if existing_text and not existing_text.endswith("\n"):
+                    f.write("\n")
+                f.write("\n")
+            if header and header not in existing_lines:
+                f.write(f"{header}\n")
+            for p in missing:
+                f.write(f"{p}\n")
+
+    if existed:
+        report["updated"].append(path)
+    else:
+        report["created"].append(path)
+
+
+def _ensure_gemini_md(path: str, repo_name: str, dry_run: bool, report: Dict[str, Any]):
+    existed = os.path.exists(path)
+    existing_text = ""
+    if existed:
+        with open(path, "r", encoding="utf-8") as f:
+            existing_text = f.read()
+
+    sections_to_add = []
+    if "## Local-First Routing" not in existing_text:
+        sections_to_add.append(GEMINI_ROUTING_SECTION)
+    if "## Context Hygiene" not in existing_text:
+        sections_to_add.append(GEMINI_HYGIENE_SECTION)
+
+    if not sections_to_add:
+        report["unchanged"].append(path)
+        return
+
+    if not dry_run:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        with open(path, "a" if existed else "w", encoding="utf-8") as f:
+            if not existed:
+                f.write(f"# {repo_name} Workspace Rules\n\n")
+            else:
+                if existing_text and not existing_text.endswith("\n"):
+                    f.write("\n")
+                f.write("\n")
+            f.write("\n\n".join(sections_to_add) + "\n")
+
+    if existed:
+        report["updated"].append(path)
+    else:
+        report["created"].append(path)
+
+
+def init_project(
+    target_dir: str,
+    skip_graphify: bool = False,
+    with_rust_fixer: bool = False,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """Bootstraps hybrid local-first rules, ignores, agent, and graphify index in target_dir."""
+    root = os.path.abspath(target_dir)
+    if not os.path.isdir(root):
+        raise FileNotFoundError(f"Target directory does not exist: {root}")
+
+    repo_name = os.path.basename(root.rstrip(os.sep)) or root
+    report: Dict[str, Any] = {
+        "target_dir": root,
+        "dry_run": dry_run,
+        "created": [],
+        "updated": [],
+        "unchanged": [],
+        "skipped": [],
+        "graphify": None,
+    }
+
+    # 1. .gitignore (graphify cache entries)
+    _ensure_lines(
+        os.path.join(root, ".gitignore"),
+        GRAPHIFY_GITIGNORE_HEADER,
+        GRAPHIFY_GITIGNORE_PATTERNS,
+        dry_run,
+        report,
+    )
+
+    # 2. .geminiignore & .antigravityignore (context hygiene)
+    for ignore_name in (".geminiignore", ".antigravityignore"):
+        _ensure_lines(
+            os.path.join(root, ignore_name),
+            "# Build artifacts, lockfiles & logs (context hygiene)",
+            CONTEXT_IGNORE_PATTERNS,
+            dry_run,
+            report,
+        )
+
+    # 3. GEMINI.md (append-only routing & context hygiene sections)
+    _ensure_gemini_md(os.path.join(root, "GEMINI.md"), repo_name, dry_run, report)
+
+    # 4. .agents/agents/rust-fixer.md (when Cargo.toml exists or explicitly requested)
+    has_cargo = os.path.exists(os.path.join(root, "Cargo.toml"))
+    rust_fixer_path = os.path.join(root, ".agents", "agents", "rust-fixer.md")
+    if has_cargo or with_rust_fixer:
+        if os.path.exists(rust_fixer_path):
+            report["unchanged"].append(rust_fixer_path)
+        else:
+            if not dry_run:
+                os.makedirs(os.path.dirname(rust_fixer_path), exist_ok=True)
+                with open(rust_fixer_path, "w", encoding="utf-8") as f:
+                    f.write(RUST_FIXER_AGENT)
+            report["created"].append(rust_fixer_path)
+    else:
+        report["skipped"].append(f"{rust_fixer_path} (no Cargo.toml; pass --with-rust-fixer to add)")
+
+    # 5. graphify update .
+    if skip_graphify:
+        report["graphify"] = {"status": "skipped", "reason": "--skip-graphify"}
+    elif dry_run:
+        report["graphify"] = {"status": "skipped", "reason": "--dry-run"}
+    else:
+        gf_bin = shutil.which("graphify")
+        if not gf_bin:
+            report["graphify"] = {"status": "warning", "reason": "graphify not found in PATH"}
+        else:
+            try:
+                proc = subprocess.run(
+                    [gf_bin, "update", "."],
+                    cwd=root,
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                )
+                lines = [l for l in (proc.stdout + "\n" + proc.stderr).splitlines() if l.strip()]
+                tail = lines[-1] if lines else ""
+                report["graphify"] = {
+                    "status": "ok" if proc.returncode == 0 else "error",
+                    "returncode": proc.returncode,
+                    "summary": tail,
+                }
+            except Exception as e:
+                report["graphify"] = {"status": "error", "reason": str(e)}
+
+    return report
+
+
+def print_init_report(report: Dict[str, Any]):
+    mode = " (dry-run)" if report.get("dry_run") else ""
+    print(f"TokenCraft Init{mode}: {report['target_dir']}")
+    for label, key in [
+        ("Created", "created"),
+        ("Updated", "updated"),
+        ("Unchanged", "unchanged"),
+        ("Skipped", "skipped"),
+    ]:
+        items = report.get(key) or []
+        if items:
+            print(f"  {label}:")
+            for item in items:
+                print(f"    • {item}")
+    gf = report.get("graphify")
+    if gf:
+        detail = gf.get("summary") or gf.get("reason") or ""
+        print(f"  Graphify: {gf.get('status')}{f' — {detail}' if detail else ''}")
