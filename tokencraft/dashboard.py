@@ -4,7 +4,7 @@ import html as html_lib
 import json
 import os
 from .audit import find_transcript, parse_transcript
-from .doctor import check_hardware, check_agy_local
+from .doctor import check_hardware, check_agy_local, check_hybrid_stack, check_ollama
 
 
 def _render_model_rows(models, empty_label):
@@ -79,6 +79,36 @@ def generate_dashboard_html(data=None, output_path=None):
 
     hw = check_hardware()
     agy = check_agy_local()
+    try:
+        ol = check_ollama()
+        hybrid = check_hybrid_stack()
+    except Exception:
+        ol = {"running": False, "models": []}
+        hybrid = {}
+    mem = hybrid.get("memory_thrashing") or {}
+    mem_status = str(mem.get("status", "UNKNOWN"))
+    mem_badge_cls = "ok" if mem_status == "HEALTHY" else ("warn" if mem_status == "PRESSURE" else ("err" if mem_status == "THRASHING" else ""))
+    mem_pressure = html_lib.escape(str(mem.get("pressure_level", "UNKNOWN")))
+    mem_si = int(mem.get("swapin_per_sec", 0) or 0)
+    mem_so = int(mem.get("swapout_per_sec", 0) or 0)
+    mem_swap = mem.get("static_swap_gb")
+    mem_meta_text = (
+        f"Pressure: {mem_pressure} · Swap I/O: {mem_si}/{mem_so} pg/s"
+        + (f" · Static swap: {mem_swap} GB" if mem_swap is not None else "")
+        if mem.get("supported")
+        else "Swap sensor unavailable"
+    )
+    mem_warnings = (hybrid.get("summary") or {}).get("warnings") or []
+    mem_alert_text = html_lib.escape(mem_warnings[0]) if mem.get("thrashing") and mem_warnings else ""
+    mem_alert_cls = "" if mem_alert_text else " hidden"
+    initial_doctor = {
+        "hardware": hw,
+        "ollama": ol,
+        "runner": agy,
+        "hybrid": hybrid,
+        "status": (hybrid.get("summary") or {}).get("status", "READY"),
+    }
+    initial_doctor_json = json.dumps(initial_doctor).replace("</", "<\\/")
     chip_name = html_lib.escape(str(hw.get("chip", "Apple Silicon")))
     ram_gb = hw.get("ram_gb", 24.0)
     gpu_budget_gb = hw.get("gpu_budget_gb", 18.7)
@@ -703,10 +733,12 @@ def generate_dashboard_html(data=None, output_path=None):
           <div class="hw-title">
             <span>{chip_name}</span>
             <span class="badge ok">Metal GPU</span>
+            <span id="mem-badge" class="badge {mem_badge_cls}">{html_lib.escape(mem_status)}</span>
           </div>
           <div class="hw-meta">
-            Unified RAM: <span class="mono">{ram_gb} GB</span> · Safe GPU Ceiling: <span class="mono">{gpu_budget_gb} GB</span>
+            Unified RAM: <span class="mono">{ram_gb} GB</span> · Safe GPU Ceiling: <span class="mono">{gpu_budget_gb} GB</span> · <span id="mem-meta">{mem_meta_text}</span>
           </div>
+          <div id="mem-alert" class="doctor-notes{mem_alert_cls}" style="margin-top:4px">{mem_alert_text}</div>
         </div>
       </div>
       <div class="hw-right">
@@ -797,6 +829,7 @@ def generate_dashboard_html(data=None, output_path=None):
     const CIRCUMFERENCE = {circumference:.2f};
     const BUDGET_CAP = {budget_cap};
     const INITIAL_DATA = {initial_json};
+    const INITIAL_DOCTOR = {initial_doctor_json};
 
     let autoSyncTimer = null;
     let nextRpcId = 10;
@@ -956,6 +989,26 @@ def generate_dashboard_html(data=None, output_path=None):
         .concat((summary.issues || []).map(x => 'Issue: ' + x))
         .concat((summary.warnings || []).map(x => 'Warning: ' + x));
       notes.textContent = msgs.join(' · ');
+
+      const mem = hy.memory_thrashing || {{}};
+      const memBadge = document.getElementById('mem-badge');
+      const memMeta = document.getElementById('mem-meta');
+      const memAlert = document.getElementById('mem-alert');
+      if (memBadge && mem.supported) {{
+        const ms = mem.status || 'UNKNOWN';
+        memBadge.textContent = ms;
+        memBadge.className = 'badge ' + (ms === 'HEALTHY' ? 'ok' : (ms === 'PRESSURE' ? 'warn' : (ms === 'THRASHING' ? 'err' : '')));
+      }}
+      if (memMeta && mem.supported) {{
+        memMeta.textContent = 'Pressure: ' + (mem.pressure_level || 'UNKNOWN') +
+          ' · Swap I/O: ' + (mem.swapin_per_sec || 0) + '/' + (mem.swapout_per_sec || 0) + ' pg/s' +
+          (mem.static_swap_gb != null ? ' · Static swap: ' + mem.static_swap_gb + ' GB' : '');
+      }}
+      if (memAlert) {{
+        const warnText = mem.thrashing && summary.warnings && summary.warnings[0] ? summary.warnings[0] : '';
+        memAlert.textContent = warnText;
+        memAlert.classList.toggle('hidden', !warnText);
+      }}
     }}
 
     function callServerTool(name, args) {{
@@ -1009,14 +1062,17 @@ def generate_dashboard_html(data=None, output_path=None):
         return;
       }}
       panel.classList.remove('hidden');
+      if (INITIAL_DOCTOR) renderDoctor(INITIAL_DOCTOR);
       try {{
         const res = await callServerTool('tokencraft_doctor', {{}});
         const text = res && res.content && res.content[0] && res.content[0].text;
         if (text) renderDoctor(JSON.parse(text));
       }} catch (_err) {{
-        document.getElementById('doctor-status').textContent = 'UNAVAILABLE';
-        document.getElementById('doctor-grid').innerHTML =
-          '<div class="empty-row">Open inside Antigravity to run live MCP doctor checks.</div>';
+        if (!INITIAL_DOCTOR) {{
+          document.getElementById('doctor-status').textContent = 'UNAVAILABLE';
+          document.getElementById('doctor-grid').innerHTML =
+            '<div class="empty-row">Open inside Antigravity to run live MCP doctor checks.</div>';
+        }}
       }}
     }}
 
@@ -1041,6 +1097,11 @@ def generate_dashboard_html(data=None, output_path=None):
         }}, '*');
         notifySize();
         refreshAudit();
+        return;
+      }}
+
+      if (msg.id === 1 && msg.error) {{
+        document.getElementById('bridge-status').textContent = 'Handshake error: ' + (msg.error.message || 'rejected');
         return;
       }}
 
@@ -1084,8 +1145,8 @@ def generate_dashboard_html(data=None, output_path=None):
         method: 'ui/initialize',
         params: {{
           appInfo: {{ name: 'TokenCraft', version: '0.1.0' }},
-          protocolVersion: '2024-11-05',
-          capabilities: {{}},
+          protocolVersion: '2026-01-26',
+          appCapabilities: {{}},
         }},
       }}, '*');
     }}
