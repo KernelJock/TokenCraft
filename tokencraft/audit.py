@@ -1,29 +1,70 @@
+from datetime import datetime, timedelta, timezone
 import glob
 import json
 import os
 import shutil
 import sqlite3
 import subprocess
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, Tuple
 from tokencraft.db import DB_PATH
 
 LEDGER_PATH = os.path.expanduser("~/.tokencraft/local_telemetry.jsonl")
 BRAIN_GLOB = os.path.expanduser("~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl")
+VALID_WINDOWS = ("session", "today", "7d", "30d", "all")
 
 
-def get_local_telemetry(db_path: str = DB_PATH, ledger_path: str = LEDGER_PATH) -> Dict[str, Any]:
+def _parse_iso_utc(ts: Optional[str]) -> Optional[datetime]:
+    if not ts or not isinstance(ts, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except ValueError:
+        return None
+
+
+def _window_bounds(window: str) -> Tuple[Optional[datetime], str]:
+    w = (window or "session").strip().lower()
+    if w == "today":
+        local_now = datetime.now().astimezone()
+        local_midnight = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+        return local_midnight.astimezone(timezone.utc), "Today"
+    if w == "7d":
+        return datetime.now(timezone.utc) - timedelta(days=7), "Last 7 days"
+    if w == "30d":
+        return datetime.now(timezone.utc) - timedelta(days=30), "Last 30 days"
+    if w == "all":
+        return None, "All time"
+    return None, "This Session"
+
+
+def get_local_telemetry(
+    db_path: str = DB_PATH,
+    ledger_path: str = LEDGER_PATH,
+    since_utc: Optional[datetime] = None,
+) -> Dict[str, Any]:
     """Reads local Ollama runs from unified SQLite DB first, falling back to JSONL."""
     if os.path.exists(db_path):
         try:
             conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2.0)
             try:
-                rows = conn.execute(
-                    "SELECT model_name, prompt_tokens, completion_tokens "
-                    "FROM events WHERE source='local' AND event_type='token_usage'"
-                ).fetchall()
+                if since_utc is not None:
+                    cutoff = since_utc.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+                    rows = conn.execute(
+                        "SELECT model_name, prompt_tokens, completion_tokens "
+                        "FROM events WHERE source='local' AND event_type='token_usage' AND timestamp >= ?",
+                        (cutoff,),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT model_name, prompt_tokens, completion_tokens "
+                        "FROM events WHERE source='local' AND event_type='token_usage'"
+                    ).fetchall()
             finally:
                 conn.close()
-            if rows:
+            if rows or since_utc is not None:
                 runs = 0
                 prompt_tokens = 0
                 eval_tokens = 0
@@ -47,7 +88,7 @@ def get_local_telemetry(db_path: str = DB_PATH, ledger_path: str = LEDGER_PATH) 
         except Exception:
             pass
 
-    # Fallback: legacy JSONL ledger (only used when SQLite has zero local rows)
+    # Fallback: legacy JSONL ledger (only used when SQLite is absent/unreadable or empty all-time)
     if not os.path.exists(ledger_path):
         return {
             "runs": 0,
@@ -62,6 +103,7 @@ def get_local_telemetry(db_path: str = DB_PATH, ledger_path: str = LEDGER_PATH) 
     prompt_tokens = 0
     eval_tokens = 0
     models = {}
+    since_ts = since_utc.timestamp() if since_utc is not None else None
 
     with open(ledger_path, "r", encoding="utf-8") as f:
         for line in f:
@@ -70,6 +112,10 @@ def get_local_telemetry(db_path: str = DB_PATH, ledger_path: str = LEDGER_PATH) 
                 continue
             try:
                 entry = json.loads(line)
+                if since_ts is not None:
+                    ts = float(entry.get("timestamp", 0) or 0)
+                    if ts < since_ts:
+                        continue
                 runs += 1
                 p_in = int(entry.get("prompt_eval_count", 0) or 0)
                 e_out = int(entry.get("eval_count", 0) or 0)
@@ -77,7 +123,7 @@ def get_local_telemetry(db_path: str = DB_PATH, ledger_path: str = LEDGER_PATH) 
                 eval_tokens += e_out
                 m = entry.get("model", "unknown")
                 models[m] = models.get(m, 0) + p_in + e_out
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, TypeError, ValueError):
                 continue
 
     return {
@@ -88,6 +134,64 @@ def get_local_telemetry(db_path: str = DB_PATH, ledger_path: str = LEDGER_PATH) 
         "models": models,
         "source": "jsonl",
     }
+
+
+def get_rtk_telemetry(since_utc: Optional[datetime] = None) -> Dict[str, Any]:
+    """Reads live CLI output compression stats from `rtk gain` (filtered by date when since_utc is set)."""
+    empty = {
+        "installed": False,
+        "total_commands": 0,
+        "total_input": 0,
+        "total_output": 0,
+        "total_saved": 0,
+        "avg_savings_pct": 0.0,
+    }
+    rtk_bin = shutil.which("rtk")
+    if not rtk_bin:
+        return empty
+
+    try:
+        args = [rtk_bin, "gain", "--daily", "--format", "json"] if since_utc is not None else [rtk_bin, "gain", "--format", "json"]
+        out = subprocess.check_output(
+            args,
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+        payload = json.loads(out)
+        if since_utc is not None:
+            cutoff_date = since_utc.astimezone().strftime("%Y-%m-%d")
+            total_commands = 0
+            total_input = 0
+            total_output = 0
+            total_saved = 0
+            for row in payload.get("daily") or []:
+                if str(row.get("date", "")) >= cutoff_date:
+                    total_commands += int(row.get("commands", 0) or 0)
+                    total_input += int(row.get("input_tokens", 0) or 0)
+                    total_output += int(row.get("output_tokens", 0) or 0)
+                    total_saved += int(row.get("saved_tokens", 0) or 0)
+            avg_pct = round((float(total_saved) / float(total_input)) * 100.0, 1) if total_input > 0 else 0.0
+            return {
+                "installed": True,
+                "total_commands": total_commands,
+                "total_input": total_input,
+                "total_output": total_output,
+                "total_saved": total_saved,
+                "avg_savings_pct": avg_pct,
+            }
+
+        summary = payload.get("summary") or {}
+        return {
+            "installed": True,
+            "total_commands": int(summary.get("total_commands", 0) or 0),
+            "total_input": int(summary.get("total_input", 0) or 0),
+            "total_output": int(summary.get("total_output", 0) or 0),
+            "total_saved": int(summary.get("total_saved", 0) or 0),
+            "avg_savings_pct": round(float(summary.get("avg_savings_pct", 0.0) or 0.0), 1),
+        }
+    except Exception:
+        return {**empty, "installed": True}
 
 
 def find_transcript(session_id: Optional[str] = None, explicit_path: Optional[str] = None) -> Optional[str]:
@@ -128,66 +232,16 @@ def _derive_session_id(tpath: str) -> str:
     return "unknown"
 
 
-def get_rtk_telemetry() -> Dict[str, Any]:
-    """Reads live CLI output compression stats from `rtk gain --format json`."""
-    empty = {
-        "installed": False,
-        "total_commands": 0,
-        "total_input": 0,
-        "total_output": 0,
-        "total_saved": 0,
-        "avg_savings_pct": 0.0,
-    }
-    rtk_bin = shutil.which("rtk")
-    if not rtk_bin:
-        return empty
-
-    try:
-        out = subprocess.check_output(
-            [rtk_bin, "gain", "--format", "json"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-            timeout=5,
-        )
-        payload = json.loads(out)
-        summary = payload.get("summary") or {}
-        return {
-            "installed": True,
-            "total_commands": int(summary.get("total_commands", 0) or 0),
-            "total_input": int(summary.get("total_input", 0) or 0),
-            "total_output": int(summary.get("total_output", 0) or 0),
-            "total_saved": int(summary.get("total_saved", 0) or 0),
-            "avg_savings_pct": round(float(summary.get("avg_savings_pct", 0.0) or 0.0), 1),
-        }
-    except Exception:
-        return {**empty, "installed": True}
-
-
-def parse_transcript(tpath: str) -> Dict[str, Any]:
-    """Parses a JSONL transcript file and combines cloud metrics with local + RTK telemetry."""
-    local = get_local_telemetry()
-    rtk = get_rtk_telemetry()
-    data: Dict[str, Any] = {
-        "session_id": _derive_session_id(tpath),
-        "transcript_path": tpath,
-        "cache_hit_rate": 0.0,
-        "input_tokens": 0,
-        "cache_read_tokens": 0,
-        "output_tokens": 0,
-        "billed_tokens": 0,
-        "total_cloud_tokens": 0,
-        "total_turns": 0,
-        "cloud_models": {},
-        "local": local,
-        "rtk": rtk,
-        "offload_ratio": 0.0,
-    }
-
+def _accumulate_transcript(
+    tpath: str,
+    agg: Dict[str, Any],
+    since_utc: Optional[datetime] = None,
+) -> Tuple[Optional[datetime], int]:
+    """Accumulates token rows from one transcript file; returns (earliest_dt, matched_turns)."""
+    earliest: Optional[datetime] = None
+    matched = 0
     if not os.path.exists(tpath):
-        return data
-
-    explicit_billed_sum = 0
-    saw_explicit_billed = False
+        return earliest, matched
 
     with open(tpath, "r", encoding="utf-8") as f:
         for line in f:
@@ -200,7 +254,11 @@ def parse_transcript(tpath: str) -> Dict[str, Any]:
                 continue
 
             if entry.get("session_id"):
-                data["session_id"] = entry["session_id"]
+                agg["session_id"] = entry["session_id"]
+
+            dt = _parse_iso_utc(entry.get("created_at"))
+            if since_utc is not None and dt is not None and dt < since_utc:
+                continue
 
             in_tokens = int(entry.get("input_tokens", 0) or 0)
             cache_read = int(entry.get("cache_read_tokens", 0) or 0)
@@ -209,33 +267,132 @@ def parse_transcript(tpath: str) -> Dict[str, Any]:
             if in_tokens == 0 and cache_read == 0 and out_tokens == 0:
                 continue
 
-            if "billed_tokens" in entry and entry["billed_tokens"] is not None:
-                explicit_billed_sum += int(entry["billed_tokens"])
-                saw_explicit_billed = True
+            if dt is not None and (earliest is None or dt < earliest):
+                earliest = dt
 
-            data["input_tokens"] += in_tokens
-            data["cache_read_tokens"] += cache_read
-            data["output_tokens"] += out_tokens
-            data["total_turns"] += 1
+            if "billed_tokens" in entry and entry["billed_tokens"] is not None:
+                agg["_explicit_billed_sum"] += int(entry["billed_tokens"])
+                agg["_saw_explicit_billed"] = True
+
+            agg["input_tokens"] += in_tokens
+            agg["cache_read_tokens"] += cache_read
+            agg["output_tokens"] += out_tokens
+            agg["total_turns"] += 1
+            matched += 1
 
             model = entry.get("model") or "unknown"
-            data["cloud_models"][model] = data["cloud_models"].get(model, 0) + in_tokens + out_tokens
+            agg["cloud_models"][model] = agg["cloud_models"].get(model, 0) + in_tokens + out_tokens
 
-    data["billed_tokens"] = (
-        explicit_billed_sum if saw_explicit_billed else (data["input_tokens"] + data["output_tokens"])
-    )
-    data["total_cloud_tokens"] = data["input_tokens"] + data["cache_read_tokens"] + data["output_tokens"]
+    return earliest, matched
 
-    prompt_total = data["input_tokens"] + data["cache_read_tokens"]
+
+def _finalize_audit(agg: Dict[str, Any], local: Dict[str, Any], rtk: Dict[str, Any]) -> Dict[str, Any]:
+    explicit_sum = agg.pop("_explicit_billed_sum", 0)
+    saw_explicit = agg.pop("_saw_explicit_billed", False)
+    agg["billed_tokens"] = explicit_sum if saw_explicit else (agg["input_tokens"] + agg["output_tokens"])
+    agg["total_cloud_tokens"] = agg["input_tokens"] + agg["cache_read_tokens"] + agg["output_tokens"]
+
+    prompt_total = agg["input_tokens"] + agg["cache_read_tokens"]
     if prompt_total > 0:
-        data["cache_hit_rate"] = round((float(data["cache_read_tokens"]) / float(prompt_total)) * 100.0, 1)
+        agg["cache_hit_rate"] = round((float(agg["cache_read_tokens"]) / float(prompt_total)) * 100.0, 1)
 
     local_total = int(local.get("total_tokens", 0) or 0)
-    combined = local_total + data["billed_tokens"]
+    combined = local_total + agg["billed_tokens"]
     if combined > 0:
-        data["offload_ratio"] = round((float(local_total) / float(combined)) * 100.0, 1)
+        agg["offload_ratio"] = round((float(local_total) / float(combined)) * 100.0, 1)
 
-    return data
+    agg["local"] = local
+    agg["rtk"] = rtk
+    return agg
+
+
+def parse_transcript(
+    tpath: str,
+    since_utc: Optional[datetime] = None,
+    window: str = "session",
+    window_label: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Parses a JSONL transcript file and combines cloud metrics with matching local + RTK telemetry."""
+    label = window_label or _window_bounds(window)[1]
+    agg: Dict[str, Any] = {
+        "session_id": _derive_session_id(tpath),
+        "transcript_path": tpath,
+        "window": window,
+        "window_label": label,
+        "session_count": 1,
+        "cache_hit_rate": 0.0,
+        "input_tokens": 0,
+        "cache_read_tokens": 0,
+        "output_tokens": 0,
+        "billed_tokens": 0,
+        "total_cloud_tokens": 0,
+        "total_turns": 0,
+        "cloud_models": {},
+        "offload_ratio": 0.0,
+        "_explicit_billed_sum": 0,
+        "_saw_explicit_billed": False,
+    }
+
+    earliest, _ = _accumulate_transcript(tpath, agg, since_utc=since_utc)
+    effective_since = since_utc if since_utc is not None else (earliest if window == "session" else None)
+    local = get_local_telemetry(since_utc=effective_since)
+    rtk = get_rtk_telemetry(since_utc=effective_since)
+    return _finalize_audit(agg, local, rtk)
+
+
+def collect_audit(
+    window: str = "session",
+    session_id: Optional[str] = None,
+    explicit_path: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    """Collects unified Cloud + Local + RTK telemetry for a given timeframe window."""
+    w = (window or "session").strip().lower()
+    if w not in VALID_WINDOWS:
+        w = "session"
+
+    if w == "session" or session_id or explicit_path:
+        tpath = find_transcript(session_id=session_id, explicit_path=explicit_path)
+        if not tpath:
+            return None
+        since_utc, label = _window_bounds(w)
+        return parse_transcript(tpath, since_utc=since_utc, window=w, window_label=label)
+
+    since_utc, label = _window_bounds(w)
+    candidates = glob.glob(BRAIN_GLOB)
+    if since_utc is not None:
+        cutoff_mtime = since_utc.timestamp()
+        candidates = [p for p in candidates if os.path.getmtime(p) >= cutoff_mtime]
+
+    agg: Dict[str, Any] = {
+        "session_id": "0 sessions",
+        "transcript_path": "",
+        "window": w,
+        "window_label": label,
+        "session_count": 0,
+        "cache_hit_rate": 0.0,
+        "input_tokens": 0,
+        "cache_read_tokens": 0,
+        "output_tokens": 0,
+        "billed_tokens": 0,
+        "total_cloud_tokens": 0,
+        "total_turns": 0,
+        "cloud_models": {},
+        "offload_ratio": 0.0,
+        "_explicit_billed_sum": 0,
+        "_saw_explicit_billed": False,
+    }
+
+    session_count = 0
+    for path in candidates:
+        _, matched = _accumulate_transcript(path, agg, since_utc=since_utc)
+        if matched > 0:
+            session_count += 1
+
+    agg["session_count"] = session_count
+    agg["session_id"] = f"{session_count} sessions" if session_count != 1 else "1 session"
+    local = get_local_telemetry(since_utc=since_utc)
+    rtk = get_rtk_telemetry(since_utc=since_utc)
+    return _finalize_audit(agg, local, rtk)
 
 
 def print_audit_report(data: Dict[str, Any]):
@@ -244,6 +401,7 @@ def print_audit_report(data: Dict[str, Any]):
     print("=" * 60)
     print("📊 TokenCraft Audit: Cloud vs Local Token Usage")
     print("=" * 60)
+    print(f"Timeframe:          {data.get('window_label', 'This Session')}")
     print(f"Session:            {data.get('session_id', 'unknown')}")
     print(f"\n[Cloud — Antigravity]")
     print(f"  Turns:            {data.get('total_turns', 0):,}")

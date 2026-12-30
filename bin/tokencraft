@@ -33,11 +33,13 @@ def main():
 
     # audit
     sub_audit = subparsers.add_parser("audit", help="Audit cloud vs local token consumption and cache hit rates")
+    sub_audit.add_argument("--window", choices=["session", "today", "7d", "30d", "all"], default="session", help="Timeframe window (default: session)")
     sub_audit.add_argument("--session", type=str, default=None, help="Target session ID (default: active session)")
     sub_audit.add_argument("--path", type=str, default=None, help="Explicit path to transcript.jsonl")
 
     # dashboard
     sub_dash = subparsers.add_parser("dashboard", help="Generate the interactive SVG gauge dashboard")
+    sub_dash.add_argument("--window", choices=["session", "today", "7d", "30d", "all"], default="session", help="Timeframe window (default: session)")
     sub_dash.add_argument("--session", type=str, default=None, help="Target session ID (default: active session)")
     sub_dash.add_argument("--out", type=str, default=None, help="Output HTML file path")
 
@@ -54,23 +56,22 @@ def main():
         )
         print_init_report(report)
     elif args.command == "audit":
-        from tokencraft.audit import find_transcript, parse_transcript, print_audit_report
-        tpath = find_transcript(session_id=args.session, explicit_path=args.path)
-        if not tpath:
+        from tokencraft.audit import collect_audit, print_audit_report
+        data = collect_audit(window=args.window, session_id=args.session, explicit_path=args.path)
+        if not data:
             print("❌ Error: No transcript found. Provide --session or --path.")
             sys.exit(1)
-        data = parse_transcript(tpath)
         print_audit_report(data)
     elif args.command == "dashboard":
-        from tokencraft.audit import find_transcript, parse_transcript
+        from tokencraft.audit import collect_audit
         from tokencraft.dashboard import generate_dashboard_html
-        tpath = find_transcript(session_id=args.session)
-        if not tpath:
+        data = collect_audit(window=args.window, session_id=args.session)
+        if not data:
             print("❌ Error: No transcript found. Provide --session.")
             sys.exit(1)
-        data = parse_transcript(tpath)
+        slug = data.get("window", "session") if data.get("window") != "session" else data.get("session_id", "unknown")
         out_path = args.out or os.path.expanduser(
-            f"~/.gemini/antigravity/brain/{data.get('session_id', 'unknown')}/tokencraft_dashboard.html"
+            f"~/.gemini/antigravity/brain/{slug}/tokencraft_dashboard.html"
         )
         generate_dashboard_html(data, output_path=out_path)
         print(f"✅ Dashboard generated at: {out_path}")

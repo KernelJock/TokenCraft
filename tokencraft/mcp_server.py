@@ -10,7 +10,7 @@ if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
 from tokencraft.doctor import check_hardware, check_ollama, check_agy_local, check_hybrid_stack
-from tokencraft.audit import find_transcript, parse_transcript
+from tokencraft.audit import collect_audit, find_transcript, parse_transcript
 from tokencraft.dashboard import generate_dashboard_html
 
 APP_URI = "ui://tokencraft/app.html"
@@ -34,6 +34,11 @@ TOOLS = [
                 "session_id": {
                     "type": "string",
                     "description": "Optional session ID to inspect. Defaults to active session."
+                },
+                "window": {
+                    "type": "string",
+                    "enum": ["session", "today", "7d", "30d", "all"],
+                    "description": "Timeframe window (default: session)."
                 }
             },
             "additionalProperties": False
@@ -65,6 +70,11 @@ TOOLS = [
                 "session_id": {
                     "type": "string",
                     "description": "Optional session ID. Defaults to active session."
+                },
+                "window": {
+                    "type": "string",
+                    "enum": ["session", "today", "7d", "30d", "all"],
+                    "description": "Timeframe window (default: session)."
                 }
             },
             "additionalProperties": False
@@ -197,8 +207,13 @@ def handle_request(req):
 
         elif tool_name == "tokencraft_audit":
             session = args.get("session_id")
-            tpath = find_transcript(session_id=session)
-            if not tpath:
+            window = args.get("window") or "session"
+            if window != "session" and not session:
+                data = collect_audit(window=window)
+            else:
+                tpath = find_transcript(session_id=session)
+                data = parse_transcript(tpath) if tpath else None
+            if not data:
                 return {
                     "jsonrpc": "2.0",
                     "id": msg_id,
@@ -207,7 +222,6 @@ def handle_request(req):
                         "content": [{"type": "text", "text": "No transcript located."}]
                     }
                 }
-            data = parse_transcript(tpath)
             return {
                 "jsonrpc": "2.0",
                 "id": msg_id,
@@ -223,8 +237,13 @@ def handle_request(req):
 
         elif tool_name == "tokencraft_render_dashboard":
             session = args.get("session_id")
-            tpath = find_transcript(session_id=session)
-            if not tpath:
+            window = args.get("window") or "session"
+            if window != "session" and not session:
+                data = collect_audit(window=window)
+            else:
+                tpath = find_transcript(session_id=session)
+                data = parse_transcript(tpath) if tpath else None
+            if not data:
                 return {
                     "jsonrpc": "2.0",
                     "id": msg_id,
@@ -233,9 +252,9 @@ def handle_request(req):
                         "content": [{"type": "text", "text": "No transcript located."}]
                     }
                 }
-            data = parse_transcript(tpath)
+            slug = window if window != "session" else data.get("session_id", "unknown")
             out_path = os.path.expanduser(
-                f"~/.gemini/antigravity/brain/{data.get('session_id', 'unknown')}/tokencraft_dashboard.html"
+                f"~/.gemini/antigravity/brain/{slug}/tokencraft_dashboard.html"
             )
             generate_dashboard_html(data, output_path=out_path)
             embed_tag = f'<agent-embed src="file://{out_path}"></agent-embed>'

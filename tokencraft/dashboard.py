@@ -86,6 +86,14 @@ def generate_dashboard_html(data=None, output_path=None):
     calibrated_ctx = int(agy.get("default_ctx") or 16384)
     esc_session = html_lib.escape(session_id)
     esc_source = html_lib.escape(local_source)
+    window_id = str(data.get("window", "session") or "session")
+    window_label = html_lib.escape(str(data.get("window_label", "This Session") or "This Session"))
+    esc_window = html_lib.escape(window_id)
+    window_pills = "".join(
+        f'<button type="button" class="win-btn{" active" if wid == window_id else ""}" '
+        f'data-window="{wid}" onclick="setWindow(\'{wid}\')">{lbl}</button>'
+        for wid, lbl in [("session", "Session"), ("today", "Today"), ("7d", "7d"), ("30d", "30d"), ("all", "All")]
+    )
 
     cloud_rows_html = _render_model_rows(cloud_models, "No cloud turns recorded yet.")
     local_rows_html = _render_model_rows(local_models, "No local runs recorded yet.")
@@ -265,6 +273,36 @@ def generate_dashboard_html(data=None, output_path=None):
     }}
 
     .toggle input {{ margin: 0; accent-color: var(--accent-blue); }}
+
+    .win-bar {{
+      display: inline-flex;
+      align-items: center;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }}
+
+    .win-btn {{
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      font-weight: 500;
+      padding: 3px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+    }}
+
+    .win-btn:hover {{ color: var(--text-primary); }}
+    .win-btn.active {{
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+      font-weight: 600;
+    }}
 
     /* Gauges Grid */
     .gauges {{
@@ -583,12 +621,14 @@ def generate_dashboard_html(data=None, output_path=None):
           <h1 class="title">
             TokenCraft Cockpit
             <span class="badge">v0.1.0</span>
+            <span id="window-badge" class="badge ok">{window_label}</span>
           </h1>
           <p class="subtitle">Local-First AI Telemetry &amp; Hardware Calibration · <span id="session-id" class="mono">{esc_session}</span></p>
         </div>
       </div>
 
       <div class="controls">
+        <div class="win-bar" role="tablist" aria-label="Timeframe">{window_pills}</div>
         <button id="refresh-btn" class="btn" type="button" onclick="refreshAudit()">
           <span id="refresh-icon">↻</span>
           <span>Refresh</span>
@@ -761,7 +801,16 @@ def generate_dashboard_html(data=None, output_path=None):
     let autoSyncTimer = null;
     let nextRpcId = 10;
     let bridgeConnected = false;
+    let activeWindow = '{esc_window}';
     const pendingRpc = new Map();
+
+    function setWindow(win) {{
+      activeWindow = win;
+      document.querySelectorAll('.win-btn').forEach(btn => {{
+        btn.classList.toggle('active', btn.dataset.window === win);
+      }});
+      refreshAudit();
+    }}
 
     function esc(str) {{
       return String(str)
@@ -860,6 +909,15 @@ def generate_dashboard_html(data=None, output_path=None):
         document.getElementById('session-id').textContent = data.session_id;
         document.getElementById('footer-session').textContent = String(data.session_id).slice(0, 8);
       }}
+      if (data.window_label) {{
+        document.getElementById('window-badge').textContent = data.window_label;
+      }}
+      if (data.window) {{
+        activeWindow = data.window;
+        document.querySelectorAll('.win-btn').forEach(btn => {{
+          btn.classList.toggle('active', btn.dataset.window === activeWindow);
+        }});
+      }}
 
       renderModelList('cloud-models', data.cloud_models, 'No cloud turns recorded yet.');
       renderModelList('local-models', local.models, 'No local runs recorded yet.');
@@ -921,7 +979,7 @@ def generate_dashboard_html(data=None, output_path=None):
       const icon = document.getElementById('refresh-icon');
       icon.classList.add('spin');
       try {{
-        const res = await callServerTool('tokencraft_audit', {{}});
+        const res = await callServerTool('tokencraft_audit', {{ window: activeWindow }});
         const text = res && res.content && res.content[0] && res.content[0].text;
         if (text) updateDashboard(JSON.parse(text));
       }} catch (_err) {{
