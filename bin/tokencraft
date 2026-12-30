@@ -69,7 +69,10 @@ def main():
             print("❌ Error: No transcript found. Provide --session.")
             sys.exit(1)
         data = parse_transcript(tpath)
-        out_path = generate_dashboard_html(data, output_path=args.out)
+        out_path = args.out or os.path.expanduser(
+            f"~/.gemini/antigravity/brain/{data.get('session_id', 'unknown')}/tokencraft_dashboard.html"
+        )
+        generate_dashboard_html(data, output_path=out_path)
         print(f"✅ Dashboard generated at: {out_path}")
         print(f"👉 Inline Embed Tag:\n<agent-embed src=\"file://{out_path}\"></agent-embed>")
     else:

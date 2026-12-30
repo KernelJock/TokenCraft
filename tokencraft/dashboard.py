@@ -100,7 +100,7 @@ def generate_dashboard_html(data=None, output_path=None):
             TokenCraft Cockpit
             <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">v0.1.0</span>
           </h1>
-          <p class="text-[11px] text-[var(--text-muted)]">Local-First AI Telemetry & Hardware Calibration</p>
+          <p class="text-[11px] text-[var(--text-muted)]">Local-First AI Telemetry & Hardware Calibration · Session <span id="session-id" class="font-mono">{session_id}</span></p>
         </div>
       </div>
 
@@ -396,7 +396,7 @@ def generate_dashboard_html(data=None, output_path=None):
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
         with open(output_path, "w", encoding="utf-8") as f:
             f.write(html)
-        return output_path
     except Exception as e:
         print(f"Error saving dashboard: {e}")
-        return None
+
+    return html

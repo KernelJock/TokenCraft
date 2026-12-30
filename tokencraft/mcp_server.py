@@ -9,7 +9,7 @@ project_root = os.path.dirname(real_bin_dir)
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from tokencraft.doctor import check_hardware, check_ollama, check_agy_local
+from tokencraft.doctor import check_hardware, check_ollama, check_agy_local, check_hybrid_stack
 from tokencraft.audit import find_transcript, parse_transcript
 from tokencraft.dashboard import generate_dashboard_html
 
@@ -95,11 +95,7 @@ def get_dashboard_html_content(session_id=None):
     if not tpath:
         return "<html><body><h3>No active Antigravity session transcript found.</h3></body></html>"
     data = parse_transcript(tpath)
-    out_path = generate_dashboard_html(data)
-    if out_path and os.path.exists(out_path):
-        with open(out_path, "r", encoding="utf-8") as f:
-            return f.read()
-    return "<html><body><h3>Unable to generate dashboard.</h3></body></html>"
+    return generate_dashboard_html(data)
 
 def handle_request(req):
     method = req.get("method")
@@ -178,11 +174,13 @@ def handle_request(req):
             hw = check_hardware()
             ol = check_ollama()
             agy = check_agy_local()
+            hybrid = check_hybrid_stack()
             report = {
                 "hardware": hw,
                 "ollama": ol,
                 "runner": agy,
-                "status": "OPTIMIZED" if agy["default_ctx"] and agy["default_ctx"] <= 32768 else "ATTENTION_REQUIRED"
+                "hybrid": hybrid,
+                "status": hybrid["summary"]["status"]
             }
             return {
                 "jsonrpc": "2.0",
@@ -236,7 +234,10 @@ def handle_request(req):
                     }
                 }
             data = parse_transcript(tpath)
-            out_path = generate_dashboard_html(data)
+            out_path = os.path.expanduser(
+                f"~/.gemini/antigravity/brain/{data.get('session_id', 'unknown')}/tokencraft_dashboard.html"
+            )
+            generate_dashboard_html(data, output_path=out_path)
             embed_tag = f'<agent-embed src="file://{out_path}"></agent-embed>'
             return {
                 "jsonrpc": "2.0",
