@@ -1,11 +1,28 @@
-"""TokenCraft Dashboard Generator: Dynamic SVG Gauge & Metric Cockpit HTML View."""
+"""TokenCraft Dashboard Generator: Self-contained, theme-aware MCP App HTML cockpit."""
 
+import html as html_lib
+import json
 import os
 from .audit import find_transcript, parse_transcript
-from .doctor import check_hardware, check_ollama, check_agy_local
+from .doctor import check_hardware, check_agy_local
+
+
+def _render_model_rows(models, empty_label):
+    if not models:
+        return f'<div class="empty-row">{html_lib.escape(empty_label)}</div>'
+    rows = []
+    for name, tokens in sorted(models.items(), key=lambda x: -x[1]):
+        rows.append(
+            '<div class="model-row">'
+            f'<span class="model-name" title="{html_lib.escape(str(name))}">{html_lib.escape(str(name))}</span>'
+            f'<span class="model-val">{int(tokens):,}</span>'
+            "</div>"
+        )
+    return "\n".join(rows)
+
 
 def generate_dashboard_html(data=None, output_path=None):
-    """Generates an interactive, auto-refreshing HTML cockpit with live SVG gauges."""
+    """Generates a self-contained HTML cockpit compatible with Antigravity MCP Apps CSP."""
     if not data:
         tpath = find_transcript()
         data = parse_transcript(tpath) if tpath else None
@@ -20,39 +37,52 @@ def generate_dashboard_html(data=None, output_path=None):
             "billed_tokens": 0,
             "total_cloud_tokens": 0,
             "total_turns": 0,
-            "local": {"runs": 0, "total_tokens": 0, "prompt_tokens": 0, "eval_tokens": 0},
-            "offload_ratio": 0.0
+            "cloud_models": {},
+            "local": {"runs": 0, "total_tokens": 0, "prompt_tokens": 0, "eval_tokens": 0, "models": {}, "source": "none"},
+            "offload_ratio": 0.0,
         }
 
-    session_id = data.get("session_id", "unknown")
-    cache_rate = data.get("cache_hit_rate", 0.0)
-    input_tokens = data.get("input_tokens", 0)
-    cache_tokens = data.get("cache_read_tokens", 0)
-    output_tokens = data.get("output_tokens", 0)
-    billed_tokens = data.get("billed_tokens", 0)
-    total_turns = data.get("total_turns", 0)
-    local = data.get("local", {})
-    local_tokens = local.get("total_tokens", 0)
-    local_runs = local.get("runs", 0)
-    offload_rate = data.get("offload_ratio", 0.0)
+    session_id = str(data.get("session_id", "unknown"))
+    cache_rate = float(data.get("cache_hit_rate", 0.0) or 0.0)
+    input_tokens = int(data.get("input_tokens", 0) or 0)
+    cache_tokens = int(data.get("cache_read_tokens", 0) or 0)
+    output_tokens = int(data.get("output_tokens", 0) or 0)
+    billed_tokens = int(data.get("billed_tokens", 0) or 0)
+    total_turns = int(data.get("total_turns", 0) or 0)
+    cloud_models = data.get("cloud_models") or {}
+    local = data.get("local") or {}
+    local_tokens = int(local.get("total_tokens", 0) or 0)
+    local_runs = int(local.get("runs", 0) or 0)
+    local_models = local.get("models") or {}
+    local_source = str(local.get("source", "none"))
+    offload_rate = float(data.get("offload_ratio", 0.0) or 0.0)
 
-    # Circumference of r=40 is ~251.32
-    circumference = 251.32
-    cache_offset = max(0, circumference - (circumference * (cache_rate / 100.0)))
-    local_offset = max(0, circumference - (circumference * (min(100.0, offload_rate) / 100.0)))
+    # r=38 -> circumference = 2 * pi * 38 = 238.76
+    circumference = 238.76
+    cache_offset = max(0.0, circumference - (circumference * (min(100.0, cache_rate) / 100.0)))
+    local_offset = max(0.0, circumference - (circumference * (min(100.0, offload_rate) / 100.0)))
+    budget_cap = 1_000_000
+    budget_usage = min(100.0, round((billed_tokens / budget_cap) * 100.0, 1)) if billed_tokens else 0.0
+    budget_offset = max(0.0, circumference - (circumference * (budget_usage / 100.0)))
 
-    # Session budget estimation
-    budget_usage = min(100.0, round((billed_tokens / 1_000_000) * 100, 1)) if billed_tokens else 0.0
-    budget_offset = max(0, circumference - (circumference * (budget_usage / 100.0)))
+    cache_rate_disp = f"{cache_rate:.0f}%" if cache_rate == int(cache_rate) else f"{cache_rate:.1f}%"
+    offload_rate_disp = f"{offload_rate:.0f}%" if offload_rate == int(offload_rate) else f"{offload_rate:.1f}%"
+    budget_disp = f"{budget_usage:.0f}%" if budget_usage == int(budget_usage) else f"{budget_usage:.1f}%"
 
-    # System specs
     hw = check_hardware()
     agy = check_agy_local()
-    chip_name = hw.get("chip", "Apple Silicon")
+    chip_name = html_lib.escape(str(hw.get("chip", "Apple Silicon")))
     ram_gb = hw.get("ram_gb", 24.0)
     gpu_budget_gb = hw.get("gpu_budget_gb", 18.7)
-    model_name = agy.get("default_model", "gemma4:26b-a4b-it-qat")
-    calibrated_ctx = agy.get("default_ctx", 32768)
+    model_name = html_lib.escape(str(agy.get("default_model", "gemma4:26b-a4b-it-qat")))
+    calibrated_ctx = int(agy.get("default_ctx") or 16384)
+    esc_session = html_lib.escape(session_id)
+    esc_source = html_lib.escape(local_source)
+
+    cloud_rows_html = _render_model_rows(cloud_models, "No cloud turns recorded yet.")
+    local_rows_html = _render_model_rows(local_models, "No local runs recorded yet.")
+
+    initial_json = json.dumps(data).replace("</", "<\\/")
 
     html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -60,316 +90,894 @@ def generate_dashboard_html(data=None, output_path=None):
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TokenCraft Telemetry Cockpit</title>
-  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
   <style>
     :root {{
-      --bg: var(--color-background-primary, #0f172a);
-      --card-bg: var(--color-background-secondary, #1e293b);
-      --border-col: var(--color-border-primary, rgba(255, 255, 255, 0.1));
-      --text-main: var(--color-text-primary, #f8fafc);
-      --text-muted: var(--color-text-secondary, #94a3b8);
+      color-scheme: dark light;
+      --bg-primary: var(--color-background-primary, #111318);
+      --bg-secondary: var(--color-background-secondary, #1a1d24);
+      --bg-tertiary: var(--color-background-tertiary, #232732);
+      --text-primary: var(--color-text-primary, #e6e8ec);
+      --text-secondary: var(--color-text-secondary, #98a0ad);
+      --border-primary: var(--color-border-primary, rgba(255, 255, 255, 0.1));
+      --accent-green: #10b981;
+      --accent-blue: #3b82f6;
+      --accent-purple: #8b5cf6;
+      --accent-amber: #f59e0b;
+      --accent-red: #ef4444;
+      --font-sans: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --radius: 10px;
     }}
-    body {{
-      background-color: var(--bg);
-      color: var(--text-main);
-      font-family: var(--font-sans, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+
+    * {{ box-sizing: border-box; }}
+
+    html, body {{
+      margin: 0;
+      padding: 0;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
     }}
-    .gauge-circle {{
-      transition: stroke-dashoffset 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+
+    .shell {{
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }}
+
+    .hidden {{ display: none !important; }}
+
+    /* Header */
+    .header {{
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-primary);
+    }}
+
+    .brand {{
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }}
+
+    .dot {{
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      flex-shrink: 0;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+    }}
+
+    .title {{
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }}
+
+    .badge {{
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.14);
+      color: var(--accent-blue);
+      border: 1px solid rgba(59, 130, 246, 0.28);
+    }}
+
+    .badge.ok {{
+      background: rgba(16, 185, 129, 0.14);
+      color: var(--accent-green);
+      border-color: rgba(16, 185, 129, 0.28);
+    }}
+
+    .badge.warn {{
+      background: rgba(245, 158, 11, 0.14);
+      color: var(--accent-amber);
+      border-color: rgba(245, 158, 11, 0.3);
+    }}
+
+    .badge.err {{
+      background: rgba(239, 68, 68, 0.14);
+      color: var(--accent-red);
+      border-color: rgba(239, 68, 68, 0.3);
+    }}
+
+    .subtitle {{
+      margin: 1px 0 0;
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 440px;
+    }}
+
+    .mono {{ font-family: var(--font-mono); }}
+
+    .controls {{
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }}
+
+    .btn {{
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 500;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }}
+
+    .btn:hover {{ background: var(--bg-tertiary); }}
+    .btn.doctor-btn {{
+      color: var(--accent-purple);
+      border-color: rgba(139, 92, 246, 0.32);
+      background: rgba(139, 92, 246, 0.08);
+    }}
+    .btn.doctor-btn:hover {{ background: rgba(139, 92, 246, 0.16); }}
+
+    .toggle {{
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: 7px;
+      cursor: pointer;
+      user-select: none;
+    }}
+
+    .toggle input {{ margin: 0; accent-color: var(--accent-blue); }}
+
+    /* Gauges Grid */
+    .gauges {{
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }}
+
+    @media (max-width: 520px) {{
+      .gauges {{ grid-template-columns: 1fr; }}
+    }}
+
+    .card {{
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: var(--radius);
+      padding: 12px;
+    }}
+
+    .gauge-card {{
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }}
+
+    .gauge-wrap {{
+      position: relative;
+      width: 88px;
+      height: 88px;
+      margin-bottom: 8px;
+    }}
+
+    .gauge-svg {{
+      width: 88px;
+      height: 88px;
+      display: block;
+    }}
+
+    .gauge-track {{
+      stroke: var(--border-primary);
+      opacity: 0.9;
+    }}
+
+    .gauge-fill {{
       transform: rotate(-90deg);
       transform-origin: 50% 50%;
+      transition: stroke-dashoffset 0.55s cubic-bezier(0.4, 0, 0.2, 1);
     }}
-    .spinning {{
-      animation: spin 1s linear infinite;
+
+    .gauge-center {{
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
     }}
+
+    .gauge-value {{
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }}
+
+    .gauge-tag {{
+      font-size: 9px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-top: 1px;
+    }}
+
+    .gauge-title {{
+      font-size: 12px;
+      font-weight: 600;
+    }}
+
+    .gauge-sub {{
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }}
+
+    /* Hardware banner */
+    .hw-banner {{
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-primary);
+      border-radius: var(--radius);
+    }}
+
+    .hw-left {{
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }}
+
+    .hw-chip {{
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      color: var(--accent-blue);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 11px;
+      font-family: var(--font-mono);
+      flex-shrink: 0;
+    }}
+
+    .hw-title {{
+      font-weight: 600;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }}
+
+    .hw-meta {{
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 1px;
+    }}
+
+    .hw-right {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }}
+
+    .hw-right strong {{
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-left: 3px;
+    }}
+
+    /* KPI row */
+    .stats {{
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }}
+
+    @media (max-width: 580px) {{
+      .stats {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+    }}
+
+    .stat-label {{
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      margin-bottom: 3px;
+    }}
+
+    .stat-val {{
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }}
+
+    .stat-note {{
+      font-size: 10px;
+      margin-top: 2px;
+      color: var(--text-secondary);
+    }}
+
+    .c-green {{ color: var(--accent-green); }}
+    .c-blue {{ color: var(--accent-blue); }}
+    .c-purple {{ color: var(--accent-purple); }}
+    .c-amber {{ color: var(--accent-amber); }}
+    .c-red {{ color: var(--accent-red); }}
+
+    /* Models breakdown */
+    .models-grid {{
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }}
+
+    @media (max-width: 560px) {{
+      .models-grid {{ grid-template-columns: 1fr; }}
+    }}
+
+    .section-title {{
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      margin: 0 0 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }}
+
+    .model-row {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 0;
+      border-bottom: 1px solid var(--border-primary);
+      font-size: 11.5px;
+    }}
+
+    .model-row:last-child {{ border-bottom: none; padding-bottom: 0; }}
+
+    .model-name {{
+      font-family: var(--font-mono);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }}
+
+    .model-val {{
+      font-family: var(--font-mono);
+      font-weight: 600;
+      flex-shrink: 0;
+    }}
+
+    .empty-row {{
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-style: italic;
+      padding: 4px 0;
+    }}
+
+    /* Doctor panel */
+    .doctor-header {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--border-primary);
+    }}
+
+    .doctor-title {{
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }}
+
+    .doctor-grid {{
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px 14px;
+      font-size: 11.5px;
+    }}
+
+    @media (max-width: 520px) {{
+      .doctor-grid {{ grid-template-columns: 1fr; }}
+    }}
+
+    .check-row {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 0;
+      border-bottom: 1px solid var(--border-primary);
+    }}
+
+    .check-key {{ color: var(--text-secondary); }}
+    .check-val {{ font-family: var(--font-mono); font-size: 11px; }}
+
+    .doctor-notes {{
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--accent-amber);
+    }}
+
+    .spin {{
+      display: inline-block;
+      animation: spin 0.9s linear infinite;
+    }}
+
     @keyframes spin {{
       from {{ transform: rotate(0deg); }}
       to {{ transform: rotate(360deg); }}
     }}
+
+    /* Footer */
+    .footer {{
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      padding-top: 2px;
+    }}
   </style>
 </head>
-<body class="antialiased p-3 m-0 min-h-screen">
-  <div class="max-w-4xl mx-auto space-y-4">
-    
-    <!-- Header -->
-    <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border-col)]">
-      <div class="flex items-center gap-2.5">
-        <div class="w-3 h-3 rounded-full bg-emerald-500 animate-pulse"></div>
-        <div>
-          <h1 class="text-base font-bold tracking-tight text-[var(--text-main)] flex items-center gap-2">
+<body>
+  <div class="shell">
+    <header class="header">
+      <div class="brand">
+        <span class="dot"></span>
+        <div style="min-width:0">
+          <h1 class="title">
             TokenCraft Cockpit
-            <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">v0.1.0</span>
+            <span class="badge">v0.1.0</span>
           </h1>
-          <p class="text-[11px] text-[var(--text-muted)]">Local-First AI Telemetry & Hardware Calibration · Session <span id="session-id" class="font-mono">{session_id}</span></p>
+          <p class="subtitle">Local-First AI Telemetry &amp; Hardware Calibration · <span id="session-id" class="mono">{esc_session}</span></p>
         </div>
       </div>
 
-      <!-- Action Buttons & Badges -->
-      <div class="flex items-center gap-2 text-xs">
-        <button id="refresh-btn" onclick="manualRefresh()" 
-          class="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--card-bg)] hover:bg-slate-700 border border-[var(--border-col)] text-[var(--text-main)] transition shadow-sm cursor-pointer">
-          <svg id="refresh-icon" class="w-3.5 h-3.5 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-          <span id="refresh-text">Refresh</span>
+      <div class="controls">
+        <button id="refresh-btn" class="btn" type="button" onclick="refreshAudit()">
+          <span id="refresh-icon">↻</span>
+          <span>Refresh</span>
         </button>
-
-        <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--card-bg)] border border-[var(--border-col)] cursor-pointer text-[11px]">
-          <input type="checkbox" id="auto-sync" checked onchange="toggleAutoSync(this.checked)" class="rounded text-blue-500 focus:ring-0">
-          <span class="text-[var(--text-muted)]">Auto (3s)</span>
+        <label class="toggle">
+          <input type="checkbox" id="auto-sync" onchange="toggleAutoSync(this.checked)">
+          <span>Auto (5s)</span>
         </label>
-
-        <button onclick="toggleDoctorModal()" 
-          class="flex items-center gap-1 px-2.5 py-1 rounded-md bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 border border-purple-500/30 transition shadow-sm cursor-pointer">
-          <span>🩺 Doctor</span>
+        <button class="btn doctor-btn" type="button" onclick="toggleDoctor()">
+          <span>Doctor</span>
         </button>
       </div>
     </header>
 
-    <!-- Gauges Row -->
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      <!-- Gauge 1: Context Cache Hit Rate -->
-      <div class="bg-[var(--card-bg)] border border-[var(--border-col)] rounded-xl p-3 flex flex-col items-center text-center shadow-sm">
-        <div class="relative w-24 h-24 mb-1.5">
-          <svg class="w-24 h-24" viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="40" stroke="currentColor" stroke-width="8" class="text-slate-700/40" fill="transparent" />
-            <circle id="cache-circle" cx="50" cy="50" r="40" stroke="#10b981" stroke-width="8" stroke-linecap="round" fill="transparent"
-              stroke-dasharray="251.32" stroke-dashoffset="{cache_offset:.2f}" class="gauge-circle" />
+    <section class="gauges">
+      <div class="card gauge-card">
+        <div class="gauge-wrap">
+          <svg class="gauge-svg" width="88" height="88" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="38" stroke-width="8" fill="none" class="gauge-track" />
+            <circle id="cache-circle" cx="50" cy="50" r="38" stroke="#10b981" stroke-width="8"
+              stroke-linecap="round" fill="none" stroke-dasharray="{circumference:.2f}"
+              stroke-dashoffset="{cache_offset:.2f}" class="gauge-fill" />
           </svg>
-          <div class="absolute inset-0 flex flex-col items-center justify-center">
-            <span id="cache-rate-text" class="text-xl font-bold font-mono tracking-tight text-[var(--text-main)]">{cache_rate}%</span>
-            <span class="text-[9px] text-emerald-400 uppercase tracking-wider font-semibold">Cached</span>
+          <div class="gauge-center">
+            <span id="cache-rate-text" class="gauge-value">{cache_rate_disp}</span>
+            <span class="gauge-tag c-green">Cached</span>
           </div>
         </div>
-        <div class="text-xs font-semibold text-[var(--text-main)]">Context Cache Hit Rate</div>
-        <div class="text-[11px] text-[var(--text-muted)] mt-0.5">
-          <span id="cache-tokens-label">{cache_tokens:,}</span> tokens reused zero-cost
-        </div>
+        <div class="gauge-title">Context Cache Hit Rate</div>
+        <div class="gauge-sub"><span id="cache-tokens-label">{cache_tokens:,}</span> reused</div>
       </div>
 
-      <!-- Gauge 2: Local Hardware Offload -->
-      <div class="bg-[var(--card-bg)] border border-[var(--border-col)] rounded-xl p-3 flex flex-col items-center text-center shadow-sm">
-        <div class="relative w-24 h-24 mb-1.5">
-          <svg class="w-24 h-24" viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="40" stroke="currentColor" stroke-width="8" class="text-slate-700/40" fill="transparent" />
-            <circle id="local-circle" cx="50" cy="50" r="40" stroke="#3b82f6" stroke-width="8" stroke-linecap="round" fill="transparent"
-              stroke-dasharray="251.32" stroke-dashoffset="{local_offset:.2f}" class="gauge-circle" />
+      <div class="card gauge-card">
+        <div class="gauge-wrap">
+          <svg class="gauge-svg" width="88" height="88" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="38" stroke-width="8" fill="none" class="gauge-track" />
+            <circle id="local-circle" cx="50" cy="50" r="38" stroke="#3b82f6" stroke-width="8"
+              stroke-linecap="round" fill="none" stroke-dasharray="{circumference:.2f}"
+              stroke-dashoffset="{local_offset:.2f}" class="gauge-fill" />
           </svg>
-          <div class="absolute inset-0 flex flex-col items-center justify-center">
-            <span id="offload-rate-text" class="text-xl font-bold font-mono tracking-tight text-[var(--text-main)]">{offload_rate}%</span>
-            <span class="text-[9px] text-blue-400 uppercase tracking-wider font-semibold">Local</span>
+          <div class="gauge-center">
+            <span id="offload-rate-text" class="gauge-value">{offload_rate_disp}</span>
+            <span class="gauge-tag c-blue">Local</span>
           </div>
         </div>
-        <div class="text-xs font-semibold text-[var(--text-main)]">Hardware Offload Share</div>
-        <div class="text-[11px] text-[var(--text-muted)] mt-0.5">
-          <span id="local-runs-label">{local_runs}</span> local runs (<span id="local-tokens-label">{local_tokens:,}</span> tok)
-        </div>
+        <div class="gauge-title">Hardware Offload Share</div>
+        <div class="gauge-sub"><span id="local-runs-label">{local_runs}</span> local runs (<span id="local-tokens-label">{local_tokens:,}</span> tok)</div>
       </div>
 
-      <!-- Gauge 3: Cloud Quota Headroom -->
-      <div class="bg-[var(--card-bg)] border border-[var(--border-col)] rounded-xl p-3 flex flex-col items-center text-center shadow-sm">
-        <div class="relative w-24 h-24 mb-1.5">
-          <svg class="w-24 h-24" viewBox="0 0 100 100">
-            <circle cx="50" cy="50" r="40" stroke="currentColor" stroke-width="8" class="text-slate-700/40" fill="transparent" />
-            <circle id="budget-circle" cx="50" cy="50" r="40" stroke="#8b5cf6" stroke-width="8" stroke-linecap="round" fill="transparent"
-              stroke-dasharray="251.32" stroke-dashoffset="{budget_offset:.2f}" class="gauge-circle" />
+      <div class="card gauge-card">
+        <div class="gauge-wrap">
+          <svg class="gauge-svg" width="88" height="88" viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="38" stroke-width="8" fill="none" class="gauge-track" />
+            <circle id="budget-circle" cx="50" cy="50" r="38" stroke="#8b5cf6" stroke-width="8"
+              stroke-linecap="round" fill="none" stroke-dasharray="{circumference:.2f}"
+              stroke-dashoffset="{budget_offset:.2f}" class="gauge-fill" />
           </svg>
-          <div class="absolute inset-0 flex flex-col items-center justify-center">
-            <span id="budget-usage-text" class="text-xl font-bold font-mono tracking-tight text-[var(--text-main)]">{budget_usage}%</span>
-            <span class="text-[9px] text-purple-400 uppercase tracking-wider font-semibold">Budget</span>
+          <div class="gauge-center">
+            <span id="budget-usage-text" class="gauge-value">{budget_disp}</span>
+            <span class="gauge-tag c-purple">of 1M</span>
           </div>
         </div>
-        <div class="text-xs font-semibold text-[var(--text-main)]">Session Quota Budget</div>
-        <div class="text-[11px] text-[var(--text-muted)] mt-0.5">
-          <span id="budget-remain-label">{100 - budget_usage:.1f}%</span> headroom remaining
-        </div>
+        <div class="gauge-title">Session Billed Tokens</div>
+        <div class="gauge-sub"><span id="billed-label">{billed_tokens:,}</span> billed</div>
       </div>
-    </div>
+    </section>
 
-    <!-- Apple Silicon Calibration Banner -->
-    <div class="p-3 rounded-xl bg-gradient-to-r from-blue-900/20 via-slate-800/40 to-purple-900/20 border border-[var(--border-col)] flex flex-wrap items-center justify-between gap-3 text-xs">
-      <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-lg bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold text-sm">
-          
-        </div>
+    <section class="hw-banner">
+      <div class="hw-left">
+        <div class="hw-chip">M</div>
         <div>
-          <div class="font-semibold text-[var(--text-main)] flex items-center gap-1.5">
+          <div class="hw-title">
             <span>{chip_name}</span>
-            <span class="text-[10px] px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-medium">100% Metal GPU</span>
+            <span class="badge ok">Metal GPU</span>
           </div>
-          <div class="text-[11px] text-[var(--text-muted)]">
-            Unified RAM: <span class="text-[var(--text-main)] font-mono">{ram_gb} GB</span> | Safe GPU Limit: <span class="text-[var(--text-main)] font-mono">{gpu_budget_gb} GB</span>
+          <div class="hw-meta">
+            Unified RAM: <span class="mono">{ram_gb} GB</span> · Safe GPU Ceiling: <span class="mono">{gpu_budget_gb} GB</span>
           </div>
         </div>
       </div>
+      <div class="hw-right">
+        <span>Runner:<strong class="c-blue">{model_name}</strong></span>
+        <span>Context:<strong class="c-green">{calibrated_ctx:,} tok</strong></span>
+      </div>
+    </section>
 
-      <div class="flex items-center gap-4 text-[11px]">
-        <div>
-          <span class="text-[var(--text-muted)]">Model:</span>
-          <span class="font-mono text-blue-300 font-medium ml-1">{model_name}</span>
+    <section class="stats">
+      <div class="card">
+        <div class="stat-label">Uncached Input</div>
+        <div id="stat-input" class="stat-val">{input_tokens:,}</div>
+        <div class="stat-note c-amber">Cold cloud prompt</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Cache Read</div>
+        <div id="stat-cache" class="stat-val c-green">{cache_tokens:,}</div>
+        <div class="stat-note c-green">Prefix reused</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Output Tokens</div>
+        <div id="stat-output" class="stat-val">{output_tokens:,}</div>
+        <div id="stat-turns" class="stat-note">{total_turns:,} turns</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Local GPU Tokens</div>
+        <div id="stat-local" class="stat-val c-blue">{local_tokens:,}</div>
+        <div id="stat-local-src" class="stat-note c-blue">Source: {esc_source}</div>
+      </div>
+    </section>
+
+    <section class="models-grid">
+      <div class="card">
+        <h2 class="section-title">
+          <span>Cloud Models (Billed)</span>
+          <span class="c-purple mono">{billed_tokens:,}</span>
+        </h2>
+        <div id="cloud-models">{cloud_rows_html}</div>
+      </div>
+      <div class="card">
+        <h2 class="section-title">
+          <span>Local Models (Zero Quota)</span>
+          <span class="c-blue mono">{local_tokens:,}</span>
+        </h2>
+        <div id="local-models">{local_rows_html}</div>
+      </div>
+    </section>
+
+    <section id="doctor-panel" class="card hidden">
+      <div class="doctor-header">
+        <div class="doctor-title">
+          <span>Hybrid Preflight Report</span>
+          <span id="doctor-status" class="badge">CHECKING</span>
         </div>
-        <div>
-          <span class="text-[var(--text-muted)]">Context:</span>
-          <span class="font-mono text-emerald-400 font-medium ml-1">{calibrated_ctx:,} tok</span>
-        </div>
+        <button class="btn" type="button" onclick="toggleDoctor()">Close</button>
       </div>
-    </div>
+      <div id="doctor-grid" class="doctor-grid"></div>
+      <div id="doctor-notes" class="doctor-notes"></div>
+    </section>
 
-    <!-- Detailed Telemetry Breakdown Cards -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-      <div class="p-2.5 rounded-lg bg-[var(--card-bg)] border border-[var(--border-col)] shadow-sm">
-        <div class="text-[11px] text-[var(--text-muted)] mb-0.5">Input Fresh Tokens</div>
-        <div id="stat-input" class="text-base font-bold font-mono text-[var(--text-main)]">{input_tokens:,}</div>
-        <div class="text-[10px] text-amber-400 font-medium mt-0.5">Cold input</div>
-      </div>
-
-      <div class="p-2.5 rounded-lg bg-[var(--card-bg)] border border-[var(--border-col)] shadow-sm">
-        <div class="text-[11px] text-[var(--text-muted)] mb-0.5">Context Cache Read</div>
-        <div id="stat-cache" class="text-base font-bold font-mono text-emerald-400">{cache_tokens:,}</div>
-        <div class="text-[10px] text-emerald-400 font-medium mt-0.5">Reused from cache</div>
-      </div>
-
-      <div class="p-2.5 rounded-lg bg-[var(--card-bg)] border border-[var(--border-col)] shadow-sm">
-        <div class="text-[11px] text-[var(--text-muted)] mb-0.5">Output Tokens</div>
-        <div id="stat-output" class="text-base font-bold font-mono text-[var(--text-main)]">{output_tokens:,}</div>
-        <div id="stat-turns" class="text-[10px] text-[var(--text-muted)] mt-0.5">{total_turns} turns</div>
-      </div>
-
-      <div class="p-2.5 rounded-lg bg-[var(--card-bg)] border border-[var(--border-col)] shadow-sm">
-        <div class="text-[11px] text-[var(--text-muted)] mb-0.5">Local M5 GPU Tokens</div>
-        <div id="stat-local" class="text-base font-bold font-mono text-blue-400">{local_tokens:,}</div>
-        <div class="text-[10px] text-blue-400 font-medium mt-0.5">Zero cloud quota</div>
-      </div>
-    </div>
-
-    <!-- Doctor Diagnostics Modal (Collapsible) -->
-    <div id="doctor-modal" class="hidden p-4 rounded-xl bg-[var(--card-bg)] border border-[var(--border-col)] space-y-3">
-      <div class="flex items-center justify-between pb-2 border-b border-[var(--border-col)]">
-        <div class="font-bold text-sm text-[var(--text-main)] flex items-center gap-2">
-          <span>🩺 Hardware & Model Calibration Report</span>
-          <span id="doc-status" class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">CHECKING...</span>
-        </div>
-        <button onclick="toggleDoctorModal()" class="text-[var(--text-muted)] hover:text-[var(--text-main)] text-sm">✕</button>
-      </div>
-      <div id="doctor-content" class="text-xs font-mono text-[var(--text-muted)] space-y-2 whitespace-pre-wrap">Loading diagnostics...</div>
-    </div>
-
-    <!-- Footer -->
-    <footer class="pt-2 text-center text-[10px] text-[var(--text-muted)] flex items-center justify-between">
-      <span>Session: <span class="font-mono">{session_id[:8]}</span></span>
-      <span>TokenCraft Cockpit • Powered by Apple Silicon & Antigravity</span>
+    <footer class="footer">
+      <span>Session: <span id="footer-session" class="mono">{html_lib.escape(session_id[:8])}</span></span>
+      <span id="bridge-status">Standalone view</span>
       <span id="last-updated">Updated just now</span>
     </footer>
   </div>
 
   <script>
+    const CIRCUMFERENCE = {circumference:.2f};
+    const BUDGET_CAP = {budget_cap};
+    const INITIAL_DATA = {initial_json};
+
     let autoSyncTimer = null;
-    const CIRCUMFERENCE = 251.32;
+    let nextRpcId = 10;
+    let bridgeConnected = false;
+    const pendingRpc = new Map();
 
-    function updateGauges(data) {{
-      if (!data) return;
-      const cacheRate = data.cache_hit_rate || 0;
-      const offloadRate = data.offload_ratio || 0;
-      const billed = data.billed_tokens || 0;
-      const budgetUsage = Math.min(100.0, Math.round((billed / 1000000) * 1000) / 10);
+    function esc(str) {{
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }}
 
-      // Circles
-      const cacheOffset = Math.max(0, CIRCUMFERENCE - (CIRCUMFERENCE * (cacheRate / 100)));
-      const localOffset = Math.max(0, CIRCUMFERENCE - (CIRCUMFERENCE * (Math.min(100, offloadRate) / 100)));
-      const budgetOffset = Math.max(0, CIRCUMFERENCE - (CIRCUMFERENCE * (budgetUsage / 100)));
+    function fmtPct(v) {{
+      const n = Number(v) || 0;
+      return (Number.isInteger(n) ? n.toFixed(0) : n.toFixed(1)) + '%';
+    }}
 
-      document.getElementById('cache-circle').style.strokeDashoffset = cacheOffset.toFixed(2);
-      document.getElementById('local-circle').style.strokeDashoffset = localOffset.toFixed(2);
-      document.getElementById('budget-circle').style.strokeDashoffset = budgetOffset.toFixed(2);
-
-      // Labels
-      document.getElementById('cache-rate-text').textContent = cacheRate + '%';
-      document.getElementById('offload-rate-text').textContent = offloadRate + '%';
-      document.getElementById('budget-usage-text').textContent = budgetUsage + '%';
-
-      if (data.cache_read_tokens) {{
-        document.getElementById('cache-tokens-label').textContent = data.cache_read_tokens.toLocaleString();
-        document.getElementById('stat-cache').textContent = data.cache_read_tokens.toLocaleString();
+    function applyHostStyles(ctx) {{
+      if (!ctx || typeof ctx !== 'object') return;
+      if (ctx.theme) {{
+        document.documentElement.setAttribute('data-theme', ctx.theme);
       }}
-      if (data.input_tokens) {{
-        document.getElementById('stat-input').textContent = data.input_tokens.toLocaleString();
+      const vars = ctx.styles && ctx.styles.variables;
+      if (vars && typeof vars === 'object') {{
+        const root = document.documentElement.style;
+        for (const [key, val] of Object.entries(vars)) {{
+          if (typeof val === 'string') root.setProperty(key, val);
+        }}
       }}
-      if (data.output_tokens) {{
-        document.getElementById('stat-output').textContent = data.output_tokens.toLocaleString();
+    }}
+
+    function renderModelList(elId, models, emptyText) {{
+      const el = document.getElementById(elId);
+      if (!el) return;
+      const entries = Object.entries(models || {{}}).sort((a, b) => (b[1] || 0) - (a[1] || 0));
+      if (!entries.length) {{
+        el.innerHTML = '<div class="empty-row">' + esc(emptyText) + '</div>';
+        return;
       }}
-      if (data.total_turns) {{
-        document.getElementById('stat-turns').textContent = data.total_turns + ' turns';
-      }}
-      if (data.local) {{
-        const runs = data.local.runs || 0;
-        const tok = data.local.total_tokens || 0;
-        document.getElementById('local-runs-label').textContent = runs;
-        document.getElementById('local-tokens-label').textContent = tok.toLocaleString();
-        document.getElementById('stat-local').textContent = tok.toLocaleString();
+      el.innerHTML = entries
+        .map(([name, tok]) => (
+          '<div class="model-row">' +
+            '<span class="model-name" title="' + esc(name) + '">' + esc(name) + '</span>' +
+            '<span class="model-val">' + Number(tok || 0).toLocaleString() + '</span>' +
+          '</div>'
+        ))
+        .join('');
+    }}
+
+    function updateDashboard(data) {{
+      if (!data || typeof data !== 'object') return;
+      const cacheRate = Number(data.cache_hit_rate) || 0;
+      const offloadRate = Number(data.offload_ratio) || 0;
+      const inputTokens = Number(data.input_tokens) || 0;
+      const cacheTokens = Number(data.cache_read_tokens) || 0;
+      const outputTokens = Number(data.output_tokens) || 0;
+      const billedTokens = Number(data.billed_tokens) || 0;
+      const totalTurns = Number(data.total_turns) || 0;
+      const local = data.local || {{}};
+      const localRuns = Number(local.runs) || 0;
+      const localTokens = Number(local.total_tokens) || 0;
+      const budgetUsage = Math.min(100, Math.round((billedTokens / BUDGET_CAP) * 1000) / 10);
+
+      document.getElementById('cache-circle').style.strokeDashoffset =
+        Math.max(0, CIRCUMFERENCE - (CIRCUMFERENCE * Math.min(100, cacheRate) / 100)).toFixed(2);
+      document.getElementById('local-circle').style.strokeDashoffset =
+        Math.max(0, CIRCUMFERENCE - (CIRCUMFERENCE * Math.min(100, offloadRate) / 100)).toFixed(2);
+      document.getElementById('budget-circle').style.strokeDashoffset =
+        Math.max(0, CIRCUMFERENCE - (CIRCUMFERENCE * budgetUsage / 100)).toFixed(2);
+
+      document.getElementById('cache-rate-text').textContent = fmtPct(cacheRate);
+      document.getElementById('offload-rate-text').textContent = fmtPct(offloadRate);
+      document.getElementById('budget-usage-text').textContent = fmtPct(budgetUsage);
+
+      document.getElementById('cache-tokens-label').textContent = cacheTokens.toLocaleString();
+      document.getElementById('local-runs-label').textContent = localRuns.toLocaleString();
+      document.getElementById('local-tokens-label').textContent = localTokens.toLocaleString();
+      document.getElementById('billed-label').textContent = billedTokens.toLocaleString();
+
+      document.getElementById('stat-input').textContent = inputTokens.toLocaleString();
+      document.getElementById('stat-cache').textContent = cacheTokens.toLocaleString();
+      document.getElementById('stat-output').textContent = outputTokens.toLocaleString();
+      document.getElementById('stat-turns').textContent = totalTurns.toLocaleString() + ' turns';
+      document.getElementById('stat-local').textContent = localTokens.toLocaleString();
+      document.getElementById('stat-local-src').textContent = 'Source: ' + (local.source || 'none');
+
+      if (data.session_id) {{
+        document.getElementById('session-id').textContent = data.session_id;
+        document.getElementById('footer-session').textContent = String(data.session_id).slice(0, 8);
       }}
 
-      document.getElementById('budget-remain-label').textContent = (100 - budgetUsage).toFixed(1) + '%';
+      renderModelList('cloud-models', data.cloud_models, 'No cloud turns recorded yet.');
+      renderModelList('local-models', local.models, 'No local runs recorded yet.');
       document.getElementById('last-updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
     }}
 
-    async function fetchTelemetry() {{
-      const icon = document.getElementById('refresh-icon');
-      icon.classList.add('spinning');
-      try {{
-        const resp = await fetch('/api/telemetry');
-        if (resp.ok) {{
-          const data = await resp.json();
-          updateGauges(data);
-        }}
-      }} catch (err) {{
-        // Running statically or outside sidecar
-      }} finally {{
-        icon.classList.remove('spinning');
-      }}
+    function renderDoctor(doc) {{
+      const badge = document.getElementById('doctor-status');
+      const grid = document.getElementById('doctor-grid');
+      const notes = document.getElementById('doctor-notes');
+      const status = (doc && doc.status) || 'UNKNOWN';
+      badge.textContent = status;
+      badge.className = 'badge ' + (status === 'READY' ? 'ok' : (status === 'DEGRADED' ? 'warn' : 'err'));
+
+      const hy = (doc && doc.hybrid) || {{}};
+      const rows = [
+        ['Ollama', doc && doc.ollama && doc.ollama.running ? 'Connected' : 'Offline'],
+        ['Context Env', (hy.ollama_env && hy.ollama_env.OLLAMA_CONTEXT_LENGTH) || 'default'],
+        ['KV Cache', (hy.ollama_env && hy.ollama_env.OLLAMA_KV_CACHE_TYPE) || 'default'],
+        ['rtk', hy.rtk && hy.rtk.installed ? (hy.rtk.version || 'installed') : 'missing'],
+        ['rtk Hooks', (hy.rtk && hy.rtk.antigravity_hook ? 'AGY OK' : 'AGY --') + ' · ' + (hy.rtk && hy.rtk.opencode_plugin ? 'OC OK' : 'OC --')],
+        ['graphify MCP', (hy.graphify && hy.graphify.antigravity_mcp ? 'AGY OK' : 'AGY --') + ' · ' + (hy.graphify && hy.graphify.zed_mcp ? 'Zed OK' : 'Zed --')],
+        ['OpenCode', hy.opencode && hy.opencode.installed ? (hy.opencode.default_model || 'installed') : 'missing'],
+        ['Zed', hy.zed && hy.zed.config_exists ? (hy.zed.default_model || 'configured') : 'missing'],
+        ['Telemetry DB', hy.telemetry_db && hy.telemetry_db.exists ? (hy.telemetry_db.event_count + ' events') : 'missing'],
+      ];
+      grid.innerHTML = rows.map(([k, v]) => (
+        '<div class="check-row"><span class="check-key">' + esc(k) + '</span><span class="check-val">' + esc(v) + '</span></div>'
+      )).join('');
+
+      const summary = hy.summary || {{}};
+      const msgs = []
+        .concat((summary.issues || []).map(x => 'Issue: ' + x))
+        .concat((summary.warnings || []).map(x => 'Warning: ' + x));
+      notes.textContent = msgs.join(' · ');
     }}
 
-    function manualRefresh() {{
-      fetchTelemetry();
+    function callServerTool(name, args) {{
+      if (!window.parent || window.parent === window || !bridgeConnected) {{
+        return Promise.reject(new Error('MCP host bridge not connected'));
+      }}
+      const id = nextRpcId++;
+      return new Promise((resolve, reject) => {{
+        const timer = setTimeout(() => {{
+          pendingRpc.delete(id);
+          reject(new Error('Tool call timed out: ' + name));
+        }}, 15000);
+        pendingRpc.set(id, {{ resolve, reject, timer }});
+        window.parent.postMessage({{
+          jsonrpc: '2.0',
+          id,
+          method: 'tools/call',
+          params: {{ name, arguments: args || {{}} }},
+        }}, '*');
+      }});
+    }}
+
+    async function refreshAudit() {{
+      const icon = document.getElementById('refresh-icon');
+      icon.classList.add('spin');
+      try {{
+        const res = await callServerTool('tokencraft_audit', {{}});
+        const text = res && res.content && res.content[0] && res.content[0].text;
+        if (text) updateDashboard(JSON.parse(text));
+      }} catch (_err) {{
+        document.getElementById('bridge-status').textContent = bridgeConnected ? 'Refresh failed' : 'Standalone view';
+      }} finally {{
+        icon.classList.remove('spin');
+      }}
     }}
 
     function toggleAutoSync(enabled) {{
-      if (autoSyncTimer) clearInterval(autoSyncTimer);
-      if (enabled) {{
-        autoSyncTimer = setInterval(fetchTelemetry, 3000);
+      if (autoSyncTimer) {{
+        clearInterval(autoSyncTimer);
+        autoSyncTimer = null;
+      }}
+      if (enabled && bridgeConnected) {{
+        autoSyncTimer = setInterval(refreshAudit, 5000);
       }}
     }}
 
-    async function toggleDoctorModal() {{
-      const modal = document.getElementById('doctor-modal');
-      if (modal.classList.contains('hidden')) {{
-        modal.classList.remove('hidden');
-        try {{
-          const resp = await fetch('/api/doctor');
-          if (resp.ok) {{
-            const doc = await resp.json();
-            document.getElementById('doc-status').textContent = doc.status || 'READY';
-            document.getElementById('doctor-content').textContent = JSON.stringify(doc, null, 2);
-          }}
-        }} catch (err) {{
-          document.getElementById('doctor-content').textContent = 'Failed to fetch doctor diagnostics.';
-        }}
-      }} else {{
-        modal.classList.add('hidden');
+    async function toggleDoctor() {{
+      const panel = document.getElementById('doctor-panel');
+      if (!panel.classList.contains('hidden')) {{
+        panel.classList.add('hidden');
+        return;
+      }}
+      panel.classList.remove('hidden');
+      try {{
+        const res = await callServerTool('tokencraft_doctor', {{}});
+        const text = res && res.content && res.content[0] && res.content[0].text;
+        if (text) renderDoctor(JSON.parse(text));
+      }} catch (_err) {{
+        document.getElementById('doctor-status').textContent = 'UNAVAILABLE';
+        document.getElementById('doctor-grid').innerHTML =
+          '<div class="empty-row">Open inside Antigravity to run live MCP doctor checks.</div>';
       }}
     }}
 
-    // MCP App postMessage Protocol (SEP-1865) Support
+    // Register message listener BEFORE ui/initialize so no notification is missed.
     window.addEventListener('message', (event) => {{
       const msg = event.data;
       if (!msg || typeof msg !== 'object') return;
 
-      if (msg.method === 'ui/notifications/tool-result') {{
-        const structured = msg.params?.result?.structuredContent;
-        if (structured) updateGauges(structured);
+      if (msg.method === 'ping' && msg.id !== undefined) {{
+        window.parent.postMessage({{ jsonrpc: '2.0', id: msg.id, result: {{}} }}, '*');
+        return;
+      }}
+
+      if (msg.id === 1 && msg.result) {{
+        bridgeConnected = true;
+        document.getElementById('bridge-status').textContent = 'Live MCP connected';
+        applyHostStyles(msg.result.hostContext);
+        window.parent.postMessage({{
+          jsonrpc: '2.0',
+          method: 'ui/notifications/initialized',
+          params: {{}},
+        }}, '*');
+        notifySize();
+        refreshAudit();
+        return;
+      }}
+
+      if (msg.id !== undefined && pendingRpc.has(msg.id)) {{
+        const entry = pendingRpc.get(msg.id);
+        pendingRpc.delete(msg.id);
+        clearTimeout(entry.timer);
+        if (msg.error) entry.reject(new Error(msg.error.message || 'RPC error'));
+        else entry.resolve(msg.result);
+        return;
+      }}
+
+      if (msg.method === 'ui/notifications/host-context-changed') {{
+        applyHostStyles(msg.params);
+      }} else if (msg.method === 'ui/notifications/tool-result') {{
+        const sc = msg.params && msg.params.structuredContent;
+        const alt = msg.params && msg.params.result && msg.params.result.structuredContent;
+        if (sc || alt) updateDashboard(sc || alt);
       }}
     }});
 
-    // MCP App Handshake
+    function notifySize() {{
+      if (!window.parent || window.parent === window) return;
+      const rect = document.body.getBoundingClientRect();
+      window.parent.postMessage({{
+        jsonrpc: '2.0',
+        method: 'ui/notifications/size-changed',
+        params: {{ width: Math.ceil(rect.width), height: Math.ceil(rect.height) }},
+      }}, '*');
+    }}
+
+    if (typeof ResizeObserver !== 'undefined') {{
+      new ResizeObserver(() => notifySize()).observe(document.body);
+    }}
+
+    // Start SEP-1865 handshake when framed inside Antigravity.
     if (window.parent && window.parent !== window) {{
       window.parent.postMessage({{
         jsonrpc: '2.0',
@@ -377,20 +985,20 @@ def generate_dashboard_html(data=None, output_path=None):
         method: 'ui/initialize',
         params: {{
           appInfo: {{ name: 'TokenCraft', version: '0.1.0' }},
-          protocolVersion: '2024-11-05'
-        }}
+          protocolVersion: '2024-11-05',
+          capabilities: {{}},
+        }},
       }}, '*');
     }}
-
-    // Start auto-sync
-    toggleAutoSync(true);
   </script>
 </body>
 </html>
 """
 
     if not output_path:
-        output_path = os.path.expanduser(f"~/.gemini/antigravity/brain/{session_id}/tokencraft_dashboard.html")
+        output_path = os.path.expanduser(
+            f"~/.gemini/antigravity/brain/{session_id}/tokencraft_dashboard.html"
+        )
 
     try:
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
