@@ -64,17 +64,19 @@ def generate_dashboard_html(data=None, output_path=None):
     rtk_pct = float(rtk.get("avg_savings_pct", 0.0) or 0.0)
     rtk_badge_cls = "ok" if rtk_installed else "warn"
     rtk_badge_txt = "Active" if rtk_installed else "Not Installed"
+    combined_saved = int(data.get("combined_saved_tokens", local_tokens + rtk_saved) or 0)
+    combined_ratio = float(data.get("combined_savings_ratio", offload_rate) or 0.0)
 
     # r=38 -> circumference = 2 * pi * 38 = 238.76
     circumference = 238.76
     cache_offset = max(0.0, circumference - (circumference * (min(100.0, cache_rate) / 100.0)))
-    local_offset = max(0.0, circumference - (circumference * (min(100.0, offload_rate) / 100.0)))
+    local_offset = max(0.0, circumference - (circumference * (min(100.0, combined_ratio) / 100.0)))
     budget_cap = 1_000_000
     budget_usage = min(100.0, round((billed_tokens / budget_cap) * 100.0, 1)) if billed_tokens else 0.0
     budget_offset = max(0.0, circumference - (circumference * (budget_usage / 100.0)))
 
     cache_rate_disp = f"{cache_rate:.0f}%" if cache_rate == int(cache_rate) else f"{cache_rate:.1f}%"
-    offload_rate_disp = f"{offload_rate:.0f}%" if offload_rate == int(offload_rate) else f"{offload_rate:.1f}%"
+    combined_ratio_disp = f"{combined_ratio:.0f}%" if combined_ratio == int(combined_ratio) else f"{combined_ratio:.1f}%"
     budget_disp = f"{budget_usage:.0f}%" if budget_usage == int(budget_usage) else f"{budget_usage:.1f}%"
 
     hw = check_hardware()
@@ -700,12 +702,12 @@ def generate_dashboard_html(data=None, output_path=None):
               stroke-dashoffset="{local_offset:.2f}" class="gauge-fill" />
           </svg>
           <div class="gauge-center">
-            <span id="offload-rate-text" class="gauge-value">{offload_rate_disp}</span>
-            <span class="gauge-tag c-blue">Local</span>
+            <span id="offload-rate-text" class="gauge-value">{combined_ratio_disp}</span>
+            <span class="gauge-tag c-blue">Saved</span>
           </div>
         </div>
-        <div class="gauge-title">Hardware Offload Share</div>
-        <div class="gauge-sub"><span id="local-runs-label">{local_runs}</span> local runs (<span id="local-tokens-label">{local_tokens:,}</span> tok)</div>
+        <div class="gauge-title">Total Saved (Local + RTK)</div>
+        <div class="gauge-sub"><span id="combined-saved-label">{combined_saved:,}</span> tok (<span id="local-tokens-label">{local_tokens:,}</span> local + <span id="rtk-saved-inline">{rtk_saved:,}</span> RTK · <span id="local-runs-label">{local_runs}</span> runs)</div>
       </div>
 
       <div class="card gauge-card">
@@ -902,20 +904,26 @@ def generate_dashboard_html(data=None, output_path=None):
       const local = data.local || {{}};
       const localRuns = Number(local.runs) || 0;
       const localTokens = Number(local.total_tokens) || 0;
+      const rtk = data.rtk || {{}};
+      const rtkSaved = Number(rtk.total_saved) || 0;
+      const combinedSaved = Number(data.combined_saved_tokens != null ? data.combined_saved_tokens : (localTokens + rtkSaved)) || 0;
+      const combinedRatio = Number(data.combined_savings_ratio != null ? data.combined_savings_ratio : offloadRate) || 0;
       const budgetUsage = Math.min(100, Math.round((billedTokens / BUDGET_CAP) * 1000) / 10);
 
       document.getElementById('cache-circle').style.strokeDashoffset =
         Math.max(0, CIRCUMFERENCE - (CIRCUMFERENCE * Math.min(100, cacheRate) / 100)).toFixed(2);
       document.getElementById('local-circle').style.strokeDashoffset =
-        Math.max(0, CIRCUMFERENCE - (CIRCUMFERENCE * Math.min(100, offloadRate) / 100)).toFixed(2);
+        Math.max(0, CIRCUMFERENCE - (CIRCUMFERENCE * Math.min(100, combinedRatio) / 100)).toFixed(2);
       document.getElementById('budget-circle').style.strokeDashoffset =
         Math.max(0, CIRCUMFERENCE - (CIRCUMFERENCE * budgetUsage / 100)).toFixed(2);
 
       document.getElementById('cache-rate-text').textContent = fmtPct(cacheRate);
-      document.getElementById('offload-rate-text').textContent = fmtPct(offloadRate);
+      document.getElementById('offload-rate-text').textContent = fmtPct(combinedRatio);
       document.getElementById('budget-usage-text').textContent = fmtPct(budgetUsage);
 
       document.getElementById('cache-tokens-label').textContent = cacheTokens.toLocaleString();
+      document.getElementById('combined-saved-label').textContent = combinedSaved.toLocaleString();
+      document.getElementById('rtk-saved-inline').textContent = rtkSaved.toLocaleString();
       document.getElementById('local-runs-label').textContent = localRuns.toLocaleString();
       document.getElementById('local-tokens-label').textContent = localTokens.toLocaleString();
       document.getElementById('billed-label').textContent = billedTokens.toLocaleString();
@@ -927,7 +935,6 @@ def generate_dashboard_html(data=None, output_path=None):
       document.getElementById('stat-local').textContent = localTokens.toLocaleString();
       document.getElementById('stat-local-src').textContent = 'Source: ' + (local.source || 'none');
 
-      const rtk = data.rtk || {{}};
       const rtkBadge = document.getElementById('rtk-badge');
       if (rtkBadge) {{
         const installed = Boolean(rtk.installed);

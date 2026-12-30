@@ -297,9 +297,17 @@ def _finalize_audit(agg: Dict[str, Any], local: Dict[str, Any], rtk: Dict[str, A
         agg["cache_hit_rate"] = round((float(agg["cache_read_tokens"]) / float(prompt_total)) * 100.0, 1)
 
     local_total = int(local.get("total_tokens", 0) or 0)
+    rtk_saved = int(rtk.get("total_saved", 0) or 0)
     combined = local_total + agg["billed_tokens"]
     if combined > 0:
         agg["offload_ratio"] = round((float(local_total) / float(combined)) * 100.0, 1)
+
+    combined_saved = local_total + rtk_saved
+    total_demand = combined_saved + agg["billed_tokens"]
+    agg["combined_saved_tokens"] = combined_saved
+    agg["combined_savings_ratio"] = (
+        round((float(combined_saved) / float(total_demand)) * 100.0, 1) if total_demand > 0 else 0.0
+    )
 
     agg["local"] = local
     agg["rtk"] = rtk
@@ -434,6 +442,11 @@ def print_audit_report(data: Dict[str, Any]):
         print(f"  Tokens saved:     {rtk.get('total_saved', 0):,} ({rtk.get('avg_savings_pct', 0.0)}% avg savings)")
         print(f"  Raw -> Filtered:  {rtk.get('total_input', 0):,} -> {rtk.get('total_output', 0):,}")
 
+    local_total = int(local.get("total_tokens", 0) or 0)
+    rtk_saved = int(rtk.get("total_saved", 0) or 0)
+    combined_saved = int(data.get("combined_saved_tokens", local_total + rtk_saved) or 0)
+    combined_ratio = float(data.get("combined_savings_ratio", data.get("offload_ratio", 0.0)) or 0.0)
     print(f"\n[Offload Share]")
     print(f"  Local offload:    {data.get('offload_ratio', 0.0)}% (local / (local + cloud billed))")
+    print(f"  Combined saved:   {combined_saved:,} ({combined_ratio}% | {local_total:,} local + {rtk_saved:,} RTK)")
     print("=" * 60)
