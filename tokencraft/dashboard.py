@@ -39,6 +39,7 @@ def generate_dashboard_html(data=None, output_path=None):
             "total_turns": 0,
             "cloud_models": {},
             "local": {"runs": 0, "total_tokens": 0, "prompt_tokens": 0, "eval_tokens": 0, "models": {}, "source": "none"},
+            "rtk": {"installed": False, "total_commands": 0, "total_input": 0, "total_output": 0, "total_saved": 0, "avg_savings_pct": 0.0},
             "offload_ratio": 0.0,
         }
 
@@ -56,6 +57,13 @@ def generate_dashboard_html(data=None, output_path=None):
     local_models = local.get("models") or {}
     local_source = str(local.get("source", "none"))
     offload_rate = float(data.get("offload_ratio", 0.0) or 0.0)
+    rtk = data.get("rtk") or {}
+    rtk_installed = bool(rtk.get("installed"))
+    rtk_cmds = int(rtk.get("total_commands", 0) or 0)
+    rtk_saved = int(rtk.get("total_saved", 0) or 0)
+    rtk_pct = float(rtk.get("avg_savings_pct", 0.0) or 0.0)
+    rtk_badge_cls = "ok" if rtk_installed else "warn"
+    rtk_badge_txt = "Active" if rtk_installed else "Not Installed"
 
     # r=38 -> circumference = 2 * pi * 38 = 238.76
     circumference = 238.76
@@ -690,6 +698,25 @@ def generate_dashboard_html(data=None, output_path=None):
       </div>
     </section>
 
+    <section class="hw-banner">
+      <div class="hw-left">
+        <div class="hw-chip" style="color:var(--accent-green);background:rgba(16,185,129,0.14);border-color:rgba(16,185,129,0.28)">RTK</div>
+        <div>
+          <div class="hw-title">
+            <span>CLI Output Compression</span>
+            <span id="rtk-badge" class="badge {rtk_badge_cls}">{rtk_badge_txt}</span>
+          </div>
+          <div class="hw-meta">
+            <span id="rtk-cmds" class="mono">{rtk_cmds:,}</span> commands filtered before entering model context
+          </div>
+        </div>
+      </div>
+      <div class="hw-right">
+        <span>Saved:<strong id="rtk-saved" class="c-green">{rtk_saved:,} tok</strong></span>
+        <span>Avg Savings:<strong id="rtk-pct" class="c-green">{rtk_pct:.1f}%</strong></span>
+      </div>
+    </section>
+
     <section class="models-grid">
       <div class="card">
         <h2 class="section-title">
@@ -817,6 +844,17 @@ def generate_dashboard_html(data=None, output_path=None):
       document.getElementById('stat-turns').textContent = totalTurns.toLocaleString() + ' turns';
       document.getElementById('stat-local').textContent = localTokens.toLocaleString();
       document.getElementById('stat-local-src').textContent = 'Source: ' + (local.source || 'none');
+
+      const rtk = data.rtk || {{}};
+      const rtkBadge = document.getElementById('rtk-badge');
+      if (rtkBadge) {{
+        const installed = Boolean(rtk.installed);
+        rtkBadge.textContent = installed ? 'Active' : 'Not Installed';
+        rtkBadge.className = 'badge ' + (installed ? 'ok' : 'warn');
+        document.getElementById('rtk-cmds').textContent = Number(rtk.total_commands || 0).toLocaleString();
+        document.getElementById('rtk-saved').textContent = Number(rtk.total_saved || 0).toLocaleString() + ' tok';
+        document.getElementById('rtk-pct').textContent = (Number(rtk.avg_savings_pct) || 0).toFixed(1) + '%';
+      }}
 
       if (data.session_id) {{
         document.getElementById('session-id').textContent = data.session_id;

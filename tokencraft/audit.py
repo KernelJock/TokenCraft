@@ -1,7 +1,9 @@
 import glob
 import json
 import os
+import shutil
 import sqlite3
+import subprocess
 from typing import Dict, Any, Optional
 from tokencraft.db import DB_PATH
 
@@ -126,9 +128,45 @@ def _derive_session_id(tpath: str) -> str:
     return "unknown"
 
 
+def get_rtk_telemetry() -> Dict[str, Any]:
+    """Reads live CLI output compression stats from `rtk gain --format json`."""
+    empty = {
+        "installed": False,
+        "total_commands": 0,
+        "total_input": 0,
+        "total_output": 0,
+        "total_saved": 0,
+        "avg_savings_pct": 0.0,
+    }
+    rtk_bin = shutil.which("rtk")
+    if not rtk_bin:
+        return empty
+
+    try:
+        out = subprocess.check_output(
+            [rtk_bin, "gain", "--format", "json"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+        payload = json.loads(out)
+        summary = payload.get("summary") or {}
+        return {
+            "installed": True,
+            "total_commands": int(summary.get("total_commands", 0) or 0),
+            "total_input": int(summary.get("total_input", 0) or 0),
+            "total_output": int(summary.get("total_output", 0) or 0),
+            "total_saved": int(summary.get("total_saved", 0) or 0),
+            "avg_savings_pct": round(float(summary.get("avg_savings_pct", 0.0) or 0.0), 1),
+        }
+    except Exception:
+        return {**empty, "installed": True}
+
+
 def parse_transcript(tpath: str) -> Dict[str, Any]:
-    """Parses a JSONL transcript file and combines cloud metrics with local telemetry."""
+    """Parses a JSONL transcript file and combines cloud metrics with local + RTK telemetry."""
     local = get_local_telemetry()
+    rtk = get_rtk_telemetry()
     data: Dict[str, Any] = {
         "session_id": _derive_session_id(tpath),
         "transcript_path": tpath,
@@ -141,6 +179,7 @@ def parse_transcript(tpath: str) -> Dict[str, Any]:
         "total_turns": 0,
         "cloud_models": {},
         "local": local,
+        "rtk": rtk,
         "offload_ratio": 0.0,
     }
 
@@ -229,6 +268,13 @@ def print_audit_report(data: Dict[str, Any]):
         print("  Models:")
         for m, tok in sorted(local_models.items(), key=lambda x: -x[1]):
             print(f"    • {m}: {tok:,} tokens")
+
+    rtk = data.get("rtk") or {}
+    if rtk.get("installed"):
+        print(f"\n[RTK — CLI Output Compression]")
+        print(f"  Commands:         {rtk.get('total_commands', 0):,}")
+        print(f"  Tokens saved:     {rtk.get('total_saved', 0):,} ({rtk.get('avg_savings_pct', 0.0)}% avg savings)")
+        print(f"  Raw -> Filtered:  {rtk.get('total_input', 0):,} -> {rtk.get('total_output', 0):,}")
 
     print(f"\n[Offload Share]")
     print(f"  Local offload:    {data.get('offload_ratio', 0.0)}% (local / (local + cloud billed))")

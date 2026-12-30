@@ -1,7 +1,7 @@
 import json
 import sqlite3
 from unittest.mock import patch, mock_open
-from tokencraft.audit import get_local_telemetry
+from tokencraft.audit import get_local_telemetry, get_rtk_telemetry
 
 
 def test_get_local_telemetry_empty():
@@ -79,3 +79,29 @@ def test_get_local_telemetry_sqlite(tmp_path):
     assert result["eval_tokens"] == 75
     assert result["total_tokens"] == 375
     assert result["models"] == {"ollama/gemma4-26b-24k:latest": 375}
+
+
+def test_get_rtk_telemetry_installed():
+    fake_json = json.dumps({
+        "summary": {
+            "total_commands": 54,
+            "total_input": 21574,
+            "total_output": 11432,
+            "total_saved": 10185,
+            "avg_savings_pct": 47.2096,
+        }
+    })
+    with patch("shutil.which", return_value="/opt/homebrew/bin/rtk"), \
+         patch("subprocess.check_output", return_value=fake_json):
+        res = get_rtk_telemetry()
+        assert res["installed"] is True
+        assert res["total_commands"] == 54
+        assert res["total_saved"] == 10185
+        assert res["avg_savings_pct"] == 47.2
+
+
+def test_get_rtk_telemetry_missing():
+    with patch("shutil.which", return_value=None):
+        res = get_rtk_telemetry()
+        assert res["installed"] is False
+        assert res["total_saved"] == 0
