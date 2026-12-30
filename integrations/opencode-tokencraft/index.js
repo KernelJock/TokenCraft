@@ -66,6 +66,7 @@ conn.close()
 
 const seenIds = new Set()
 const turnStarts = new Map()
+const sessionModels = new Map()
 
 function num(v) {
   const n = Number(v)
@@ -80,10 +81,39 @@ export function extractTelemetry(event) {
 
   const info = payload.info || payload.message || payload
 
+  const sessionId =
+    info.sessionID || info.sessionId || payload.sessionID || payload.sessionId || null
+
+  const rawModelId =
+    info.modelID ||
+    info.model?.id ||
+    info.model?.modelID ||
+    payload.model?.id ||
+    payload.model?.modelID ||
+    (typeof info.model === "string" ? info.model : null) ||
+    (typeof payload.model === "string" ? payload.model : null) ||
+    null
+  const rawProviderId =
+    info.providerID ||
+    info.model?.providerID ||
+    payload.model?.providerID ||
+    null
+
+  if (sessionId && rawModelId) {
+    const qualified =
+      rawProviderId && !String(rawModelId).includes("/")
+        ? `${rawProviderId}/${rawModelId}`
+        : String(rawModelId)
+    sessionModels.set(sessionId, qualified)
+    if (sessionModels.size > 500) {
+      const first = sessionModels.keys().next().value
+      sessionModels.delete(first)
+    }
+  }
+
   // Track turn start times for OpenCode v2 execution events.
-  if (type === "session.execution.started" || type === "session.status") {
-    const sid = info.sessionID || info.sessionId || payload.sessionID || payload.sessionId
-    if (sid) turnStarts.set(sid, Date.now())
+  if (type === "session.execution.started" || type === "session.step.started" || type === "session.status") {
+    if (sessionId && type !== "session.step.started") turnStarts.set(sessionId, Date.now())
     return null
   }
 
@@ -122,15 +152,12 @@ export function extractTelemetry(event) {
     }
   }
 
-  const sessionId =
-    info.sessionID || info.sessionId || payload.sessionID || payload.sessionId || null
-  const modelName =
-    info.modelID ||
-    info.model?.modelID ||
-    (typeof info.model === "string" ? info.model : null) ||
-    payload.model ||
-    null
-  const providerId = info.providerID || info.model?.providerID || null
+  const fullModelName =
+    (rawModelId
+      ? (rawProviderId && !String(rawModelId).includes("/") ? `${rawProviderId}/${rawModelId}` : String(rawModelId))
+      : (sessionId && sessionModels.get(sessionId)) || null)
+  const providerId = rawProviderId || (fullModelName && fullModelName.includes("/") ? fullModelName.split("/")[0] : null)
+  const modelName = fullModelName
 
   let durationS = 0
   if (info.time?.completed && info.time?.created) {
@@ -151,7 +178,7 @@ export function extractTelemetry(event) {
     source: isLocal ? "local" : "cloud",
     event_type: "token_usage",
     session_id: sessionId,
-    model_name: providerId && modelName ? `${providerId}/${modelName}` : modelName,
+    model_name: modelName,
     prompt_tokens: Math.round(promptTokens),
     completion_tokens: Math.round(completionTokens),
     cache_read_tokens: Math.round(cacheReadTokens),
