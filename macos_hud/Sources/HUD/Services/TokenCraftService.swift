@@ -38,6 +38,9 @@ final class TokenCraftService: ObservableObject {
     @Published var pythonMissing: Bool = false
     @Published var availableUpdateVersion: String?
     @Published var availableUpdateURL: URL?
+    @Published var availableUpdateAssetURL: URL?
+    @Published var availableUpdateAssetName: String?
+    @Published var isDownloadingUpdate: Bool = false
     @Published var isCheckingUpdates: Bool = false
     @Published var updateStatusText: String?
     @Published var benchmarkResult: BenchmarkResult?
@@ -786,14 +789,20 @@ final class TokenCraftService: ObservableObject {
                     }
                     return
                 }
+                struct GHAsset: Decodable {
+                    let name: String
+                    let browser_download_url: String
+                }
                 struct GHRelease: Decodable {
                     let tag_name: String
                     let html_url: String
+                    let assets: [GHAsset]?
                 }
                 let rel = try JSONDecoder().decode(GHRelease.self, from: data)
                 let remote = rel.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
                 UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "tokencraft.lastUpdateCheck")
 
+                let dmgAsset = rel.assets?.first(where: { $0.name.lowercased().hasSuffix(".dmg") })
                 let isNewer = remote.compare(currentVersion, options: .numeric) == .orderedDescending
                 await MainActor.run {
                     guard let self else { return }
@@ -801,6 +810,8 @@ final class TokenCraftService: ObservableObject {
                     if isNewer, let url = URL(string: rel.html_url) {
                         self.availableUpdateVersion = remote
                         self.availableUpdateURL = url
+                        self.availableUpdateAssetName = dmgAsset?.name
+                        self.availableUpdateAssetURL = dmgAsset.flatMap { URL(string: $0.browser_download_url) }
                         self.updateStatusText = "Update v\(remote) available"
                     } else if !silent {
                         self.updateStatusText = "Up to date (v\(currentVersion))"
@@ -810,6 +821,70 @@ final class TokenCraftService: ObservableObject {
                 await MainActor.run {
                     self?.isCheckingUpdates = false
                     if !silent { self?.updateStatusText = "Offline / Up to date" }
+                }
+            }
+        }
+    }
+
+    func downloadAndOpenUpdate() {
+        guard !isDownloadingUpdate else { return }
+        guard let assetURL = availableUpdateAssetURL else {
+            if let fallback = availableUpdateURL {
+                NSWorkspace.shared.open(fallback)
+            }
+            return
+        }
+        let versionLabel = availableUpdateVersion ?? "latest"
+        let filename = availableUpdateAssetName ?? "TokenCraft-\(versionLabel).dmg"
+        isDownloadingUpdate = true
+        updateStatusText = "Downloading v\(versionLabel)…"
+
+        Task.detached { [weak self] in
+            do {
+                let (tempURL, _) = try await URLSession.shared.download(from: assetURL)
+                let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                    ?? FileManager.default.temporaryDirectory
+                let destURL = downloads.appendingPathComponent(filename)
+                if FileManager.default.fileExists(atPath: destURL.path) {
+                    try? FileManager.default.removeItem(at: destURL)
+                }
+                try FileManager.default.moveItem(at: tempURL, to: destURL)
+                await MainActor.run {
+                    guard let self else { return }
+                    self.isDownloadingUpdate = false
+                    self.updateStatusText = "Opened \(filename)"
+                    NSWorkspace.shared.open(destURL)
+                }
+            } catch {
+                await MainActor.run {
+                    guard let self else { return }
+                    self.isDownloadingUpdate = false
+                    self.updateStatusText = "Download failed — opened browser"
+                    if let fallback = self.availableUpdateURL {
+                        NSWorkspace.shared.open(fallback)
+                    }
+                }
+            }
+        }
+    }
+
+    func updateStackInTerminal() {
+        Task.detached { [weak self] in
+            let result = Self.runCliJSON(["update-tools", "--dry-run", "--json"], as: UpdateToolsPlan.self)
+            await MainActor.run {
+                guard let self else { return }
+                switch result {
+                case .success(let plan):
+                    if !plan.shellCommand.isEmpty {
+                        self.runInTerminal(plan.shellCommand)
+                        self.updateStatusText = "Updating stack in Terminal…"
+                    } else {
+                        self.updateStatusText = "Registries refreshed"
+                    }
+                    self.refreshDoctor()
+                    self.refreshSetupInspect()
+                case .failure(let err):
+                    self.updateStatusText = err.localizedDescription
                 }
             }
         }

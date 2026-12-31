@@ -252,6 +252,19 @@ struct SetRoutingReport: Codable {
     }
 }
 
+struct UpdateToolsPlan: Codable {
+    let ok: Bool
+    let commands: [String]
+    let shellCommand: String
+    let refreshedRegistries: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case ok, commands
+        case shellCommand = "shell_command"
+        case refreshedRegistries = "refreshed_registries"
+    }
+}
+
 struct ModelsRecommendationReport: Codable {
     let recommendations: ModelRecommendationSet
 }

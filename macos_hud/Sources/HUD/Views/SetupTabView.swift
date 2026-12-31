@@ -141,6 +141,13 @@ struct SetupTabView: View {
                             .font(.system(size: 9.5))
                             .foregroundStyle(.green)
                     }
+                    Button("Update Stack") {
+                        service.updateStackInTerminal()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .help("Upgrade installed brew/uv tools and refresh registries")
+
                     Button("Export CSV") {
                         service.exportTelemetryCsv()
                     }

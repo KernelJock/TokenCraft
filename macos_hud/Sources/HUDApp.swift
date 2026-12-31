@@ -58,17 +58,21 @@ struct HUDPopoverView: View {
                 }
                 Spacer()
 
-                if let updateVer = service.availableUpdateVersion, let updateURL = service.availableUpdateURL {
+                if let updateVer = service.availableUpdateVersion {
                     Button {
-                        NSWorkspace.shared.open(updateURL)
+                        service.downloadAndOpenUpdate()
                     } label: {
-                        Label("v\(updateVer)", systemImage: "arrow.down.circle.fill")
-                            .font(.system(size: 10, weight: .semibold))
+                        Label(
+                            service.isDownloadingUpdate ? "Downloading…" : "v\(updateVer)",
+                            systemImage: "arrow.down.circle.fill"
+                        )
+                        .font(.system(size: 10, weight: .semibold))
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.green)
                     .controlSize(.mini)
-                    .help("Download TokenCraft v\(updateVer)")
+                    .disabled(service.isDownloadingUpdate)
+                    .help("Download and open TokenCraft v\(updateVer)")
                 }
 
                 Button {

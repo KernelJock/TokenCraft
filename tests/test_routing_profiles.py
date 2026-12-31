@@ -204,3 +204,24 @@ def test_run_benchmark_falls_back_to_docker_model_runner():
             ["ai/qwen2.5-coder"],
         )
 
+
+def test_update_tools_dry_run_targets_installed_only():
+    from tokencraft.setup_env import update_tools
+
+    def fake_which(name):
+        return f"/opt/homebrew/bin/{name}" if name in ("brew", "uv", "rtk", "graphify") else None
+
+    with patch("tokencraft.setup_env.shutil.which", side_effect=fake_which), \
+         patch("tokencraft.setup_env.check_search_tools", return_value={"ast_grep": False, "ripgrep": True, "fd": False}), \
+         patch("tokencraft.setup_env.detect_llmfit", return_value={"installed": False, "path": None}), \
+         patch("tokencraft.setup_env.check_mlx_lm", return_value={"installed": False, "path": None}), \
+         patch("tokencraft.routing_profiles.get_model_recommendations", return_value={}), \
+         patch("tokencraft.ide_registry.load_ide_registry", return_value={}):
+        plan = update_tools(dry_run=True)
+        assert plan["ok"] is True
+        assert plan["dry_run"] is True
+        assert "brew upgrade rtk ripgrep" in plan["commands"]
+        assert "uv tool upgrade graphifyy" in plan["commands"]
+        assert "llmfit" not in plan["shell_command"]
+        assert "mlx-lm" not in plan["shell_command"]
+

@@ -787,3 +787,64 @@ def set_routing_profile(
         "config_path": saved_path,
         "updated_files": updated_files,
     }
+
+
+def update_tools(dry_run: bool = False) -> Dict[str, Any]:
+    """Refreshes cached registries and upgrades installed TokenCraft-managed CLI tools."""
+    from tokencraft.ide_registry import load_ide_registry
+    from tokencraft.routing_profiles import get_model_recommendations
+
+    refreshed_registries: List[str] = []
+    try:
+        hw = check_hardware()
+        get_model_recommendations(float(hw.get("ram_gb") or 16.0), allow_remote=True)
+        refreshed_registries.append("models_catalog.json")
+    except Exception:
+        pass
+    try:
+        load_ide_registry(allow_remote=True)
+        refreshed_registries.append("ide_registry.json")
+    except Exception:
+        pass
+
+    commands: List[str] = []
+    brew_tools: List[str] = []
+    if shutil.which("brew"):
+        search = check_search_tools()
+        if shutil.which("rtk"):
+            brew_tools.append("rtk")
+        if detect_llmfit()["installed"]:
+            brew_tools.append("llmfit")
+        if search.get("ast_grep"):
+            brew_tools.append("ast-grep")
+        if search.get("ripgrep"):
+            brew_tools.append("ripgrep")
+        if search.get("fd"):
+            brew_tools.append("fd")
+        if brew_tools:
+            commands.append("brew upgrade " + " ".join(brew_tools))
+
+    uv_tools: List[str] = []
+    if shutil.which("uv"):
+        if shutil.which("graphify") or shutil.which("graphify-mcp"):
+            uv_tools.append("graphifyy")
+        if check_mlx_lm()["installed"]:
+            uv_tools.append("mlx-lm")
+        if uv_tools:
+            commands.append("uv tool upgrade " + " ".join(uv_tools))
+
+    shell_command = " && ".join(commands)
+    results: List[Dict[str, Any]] = []
+    if not dry_run:
+        for cmd in commands:
+            proc = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=300)
+            results.append({"command": cmd, "returncode": proc.returncode})
+
+    return {
+        "ok": all(r["returncode"] == 0 for r in results) if results else True,
+        "dry_run": dry_run,
+        "commands": commands,
+        "shell_command": shell_command,
+        "refreshed_registries": refreshed_registries,
+        "results": results,
+    }

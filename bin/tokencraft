@@ -86,6 +86,11 @@ def main():
     sub_models.add_argument("--refresh", action="store_true", help="Refresh fallback catalog from GitHub")
     sub_models.add_argument("--json", action="store_true")
 
+    # update-tools
+    sub_update = subparsers.add_parser("update-tools", help="Refresh registries and upgrade installed TokenCraft-managed CLI tools")
+    sub_update.add_argument("--dry-run", action="store_true", help="Refresh registries and print upgrade commands without running them")
+    sub_update.add_argument("--json", action="store_true")
+
     # db-maint
     sub_db = subparsers.add_parser("db-maint", help="Export CSV or prune old telemetry.db events")
     sub_db.add_argument("--export", type=str, default=None, help="Export CSV path")
@@ -198,6 +203,20 @@ def main():
                 note = m.get("notes") or m.get("quant") or ""
                 print(f"  • {name}" + (f" (ctx: {ctx})" if ctx else "") + (f" — {note}" if note else ""))
             print(f"\nRecommended routing: {routing_rec['profile']} (<={routing_rec['max_files']} files) — {routing_rec['reason']}")
+    elif args.command == "update-tools":
+        import json
+        from tokencraft.setup_env import update_tools
+        res = update_tools(dry_run=args.dry_run)
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            if res["refreshed_registries"]:
+                print(f"Refreshed registries: {', '.join(res['refreshed_registries'])}")
+            if res["commands"]:
+                for cmd in res["commands"]:
+                    print(f"  • {cmd}")
+            else:
+                print("No brew/uv managed tools found to upgrade.")
     elif args.command == "db-maint":
         import json
         from tokencraft.db import TelemetryDB
