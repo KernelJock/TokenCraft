@@ -1,0 +1,53 @@
+name: Upstream Drift Check
+
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-upstream:
+    name: Validate Registries & Upstream Packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Validate JSON registries
+        run: |
+          python3 - <<'PY'
+          import json
+
+          with open("tokencraft/models_catalog.json", "r", encoding="utf-8") as f:
+              cat = json.load(f)
+          assert isinstance(cat.get("tiers"), list) and len(cat["tiers"]) >= 3
+
+          with open("tokencraft/ide_registry.json", "r", encoding="utf-8") as f:
+              reg = json.load(f)
+          editors = reg.get("editors")
+          assert isinstance(editors, list) and len(editors) >= 5
+          required = {"id", "name", "detect_paths", "mcp_config_path", "mcp_key", "repo_rules_file", "repo_ignore_file"}
+          for e in editors:
+              missing = required - set(e.keys())
+              assert not missing, f"Editor {e.get('id')} missing keys: {missing}"
+          print(f"OK: {len(cat['tiers'])} model tiers, {len(editors)} editors")
+          PY
+      - name: Check upstream PyPI, Homebrew, and GitHub availability
+        run: |
+          set -euo pipefail
+          for url in \
+            "https://pypi.org/pypi/graphifyy/json" \
+            "https://pypi.org/pypi/mlx-lm/json" \
+            "https://formulae.brew.sh/api/formula/ast-grep.json" \
+            "https://formulae.brew.sh/api/formula/ripgrep.json" \
+            "https://formulae.brew.sh/api/formula/fd.json" \
+            "https://api.github.com/repos/rtk-ai/rtk" \
+            "https://api.github.com/repos/AlexsJones/llmfit"; do
+            code="$(curl -sS -o /dev/null -w "%{http_code}" "$url")"
+            echo "$code  $url"
+            test "$code" -eq 200
+          done

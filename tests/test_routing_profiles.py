@@ -132,3 +132,32 @@ def test_inspect_setup_targets_includes_new_local_tools():
         assert by_id["search_tools"]["manual_hint"] == "brew install ast-grep"
         assert by_id["mlx_lm"]["manual_hint"] in ("uv tool install mlx-lm", "pipx install mlx-lm")
 
+
+def test_load_ide_registry_schema():
+    from tokencraft.ide_registry import load_ide_registry
+
+    with patch("tokencraft.ide_registry.IDE_REGISTRY_CACHE_PATH", "/nonexistent/ide_cache.json"):
+        reg = load_ide_registry(allow_remote=False)
+    editors = reg.get("editors") or []
+    assert len(editors) == 7
+    required = {"id", "name", "detect_paths", "mcp_config_path", "mcp_key", "repo_rules_file", "repo_ignore_file"}
+    for entry in editors:
+        assert required.issubset(entry.keys())
+
+
+def test_init_project_appends_agents_md_idempotently(tmp_path):
+    from tokencraft.init_project import init_project
+
+    agents = tmp_path / "AGENTS.md"
+    agents.write_text("# Team Agent Rules\n\nPreserve this rule.\n", encoding="utf-8")
+
+    first = init_project(str(tmp_path), skip_graphify=True)
+    second = init_project(str(tmp_path), skip_graphify=True)
+
+    assert str(agents) in first["updated"]
+    assert str(agents) in second["unchanged"]
+    text = agents.read_text(encoding="utf-8")
+    assert "Preserve this rule." in text
+    assert text.count(ROUTING_START_MARKER) == 1
+    assert text.count("## Context Hygiene") == 1
+

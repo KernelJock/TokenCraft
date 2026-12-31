@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-31",
+  "note": "Declarative registry of AI editor config paths & formats. Add new editors here without waiting for a new .dmg release.",
+  "editors": [
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "detect_paths": ["~/.gemini"],
+      "mcp_config_path": "~/.gemini/config/mcp_config.json",
+      "mcp_key": "mcpServers",
+      "repo_rules_file": "GEMINI.md",
+      "repo_ignore_file": ".geminiignore"
+    },
+    {
+      "id": "claude_code",
+      "name": "Claude Code",
+      "detect_paths": ["~/.claude", "~/.claude.json"],
+      "mcp_config_path": "~/.claude.json",
+      "mcp_key": "mcpServers",
+      "repo_rules_file": "AGENTS.md",
+      "repo_ignore_file": ".gitignore"
+    },
+    {
+      "id": "cursor",
+      "name": "Cursor",
+      "detect_paths": ["/Applications/Cursor.app", "~/.cursor"],
+      "mcp_config_path": "~/.cursor/mcp.json",
+      "mcp_key": "mcpServers",
+      "repo_rules_file": ".cursor/rules/tokencraft.mdc",
+      "repo_ignore_file": ".cursorignore"
+    },
+    {
+      "id": "windsurf",
+      "name": "Windsurf",
+      "detect_paths": ["/Applications/Windsurf.app", "~/.codeium/windsurf"],
+      "mcp_config_path": "~/.codeium/windsurf/mcp_config.json",
+      "mcp_key": "mcpServers",
+      "repo_rules_file": ".windsurfrules",
+      "repo_ignore_file": ".gitignore"
+    },
+    {
+      "id": "zed",
+      "name": "Zed",
+      "detect_paths": ["/Applications/Zed.app", "~/.config/zed"],
+      "mcp_config_path": "~/.config/zed/settings.json",
+      "mcp_key": "context_servers",
+      "repo_rules_file": "AGENTS.md",
+      "repo_ignore_file": ".gitignore"
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "detect_paths": ["~/.config/opencode"],
+      "mcp_config_path": "~/.config/opencode/opencode.json",
+      "mcp_key": "mcp",
+      "repo_rules_file": "AGENTS.md",
+      "repo_ignore_file": ".gitignore"
+    },
+    {
+      "id": "continue_dev",
+      "name": "Continue.dev (JetBrains / VS Code)",
+      "detect_paths": ["~/.continue"],
+      "mcp_config_path": "~/.continue/config.yaml",
+      "mcp_key": "mcpServers",
+      "repo_rules_file": "AGENTS.md",
+      "repo_ignore_file": ".gitignore"
+    }
+  ]
+}

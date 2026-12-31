@@ -76,7 +76,7 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
 ### Download macOS App (Apple Silicon)
 Download the latest signed and notarized installer from **[GitHub Releases](https://github.com/KernelJock/TokenCraft/releases/latest)**:
 
-1. Download **`TokenCraft-0.2.0-arm64.dmg`**.
+1. Download **`TokenCraft-0.3.0-arm64.dmg`**.
 2. Open the DMG and drag **`TokenCraft.app`** into **Applications**.
 3. Launch **TokenCraft** from Applications (macOS 14+ on Apple Silicon), open the **Setup** tab, and deploy what's marked `MISSING`.
 

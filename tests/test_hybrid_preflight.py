@@ -51,18 +51,19 @@ def test_init_project_fresh_and_idempotent(tmp_path):
     (tmp_path / "Cargo.toml").write_text('[package]\nname = "demo"\n', encoding="utf-8")
 
     first = init_project(str(tmp_path), skip_graphify=True)
-    assert len(first["created"]) == 5
+    assert len(first["created"]) == 6
     assert first["updated"] == []
     assert (tmp_path / ".gitignore").exists()
     assert (tmp_path / ".geminiignore").exists()
     assert (tmp_path / ".antigravityignore").exists()
     assert (tmp_path / "GEMINI.md").exists()
+    assert (tmp_path / "AGENTS.md").exists()
     assert (tmp_path / ".agents" / "agents" / "rust-fixer.md").exists()
 
     second = init_project(str(tmp_path), skip_graphify=True)
     assert second["created"] == []
     assert second["updated"] == []
-    assert len(second["unchanged"]) == 5
+    assert len(second["unchanged"]) == 6
 
 
 def test_init_project_preserves_existing_files_append_only(tmp_path):
@@ -88,5 +89,5 @@ def test_init_project_preserves_existing_files_append_only(tmp_path):
 def test_init_project_dry_run_writes_nothing(tmp_path):
     report = init_project(str(tmp_path), skip_graphify=True, with_rust_fixer=True, dry_run=True)
     assert report["dry_run"] is True
-    assert len(report["created"]) == 5
+    assert len(report["created"]) == 6
     assert os.listdir(tmp_path) == []
