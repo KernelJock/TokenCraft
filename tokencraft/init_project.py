@@ -265,7 +265,7 @@ def init_project(
             report,
         )
 
-    # 3. GEMINI.md & AGENTS.md (append-only routing & context hygiene sections)
+    # 3. GEMINI.md, AGENTS.md & CLAUDE.md (append-only routing & context hygiene sections)
     _ensure_gemini_md(
         os.path.join(root, "GEMINI.md"),
         repo_name,
@@ -276,6 +276,13 @@ def init_project(
     _ensure_markdown_sections(
         os.path.join(root, "AGENTS.md"),
         f"{repo_name} Agent Instructions",
+        dry_run,
+        report,
+        routing_profile=routing_profile,
+    )
+    _ensure_markdown_sections(
+        os.path.join(root, "CLAUDE.md"),
+        f"{repo_name} Claude Code Rules",
         dry_run,
         report,
         routing_profile=routing_profile,

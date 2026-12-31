@@ -265,6 +265,14 @@ struct UpdateToolsPlan: Codable {
     }
 }
 
+struct CheckpointReport: Codable {
+    let ok: Bool
+    let status: String
+    let commit: String?
+    let message: String?
+    let error: String?
+}
+
 struct ModelsRecommendationReport: Codable {
     let recommendations: ModelRecommendationSet
 }

@@ -50,6 +50,8 @@ final class TokenCraftService: ObservableObject {
     @Published var isSettingRouting: Bool = false
     @Published var modelRecommendations: ModelRecommendationSet?
     @Published var isLoadingModels: Bool = false
+    @Published var checkpointStatus: String?
+    @Published var isCreatingCheckpoint: Bool = false
 
     static let sponsorURL = URL(string: "https://github.com/sponsors/KernelJock")!
     static let githubReleasesAPI = URL(string: "https://api.github.com/repos/KernelJock/TokenCraft/releases/latest")!
@@ -885,6 +887,38 @@ final class TokenCraftService: ObservableObject {
                     self.refreshSetupInspect()
                 case .failure(let err):
                     self.updateStatusText = err.localizedDescription
+                }
+            }
+        }
+    }
+
+    func createCheckpoint(for path: String) {
+        guard !isCreatingCheckpoint, !path.isEmpty else { return }
+        isCreatingCheckpoint = true
+        checkpointStatus = "Saving checkpoint…"
+        Task.detached { [weak self] in
+            let result = Self.runCliJSON(["checkpoint", path, "--json"], as: CheckpointReport.self)
+            await MainActor.run {
+                guard let self else { return }
+                self.isCreatingCheckpoint = false
+                let msg: String
+                switch result {
+                case .success(let report):
+                    if report.status == "clean" {
+                        msg = "Already clean — nothing to checkpoint."
+                    } else if report.ok, let sha = report.commit {
+                        msg = "Saved checkpoint (\(sha))."
+                    } else {
+                        msg = report.error ?? "Checkpoint failed."
+                    }
+                case .failure(let err):
+                    msg = err.localizedDescription
+                }
+                self.checkpointStatus = msg
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    guard let self, self.checkpointStatus == msg else { return }
+                    self.checkpointStatus = nil
                 }
             }
         }

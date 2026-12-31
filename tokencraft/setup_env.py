@@ -293,6 +293,15 @@ def inspect_setup_targets() -> Dict[str, Any]:
             "can_auto_deploy": False,
             "manual_hint": None if check_mlx_lm()["installed"] else ("uv tool install mlx-lm" if shutil.which("uv") else "pipx install mlx-lm"),
         },
+        {
+            "id": "safety_guard",
+            "title": "Safety Guard Hook (PreToolUse)",
+            "description": "Blocks rm -rf ~, git push --force, git reset --hard & DROP DATABASE",
+            "configured": _is_safety_guard_configured(),
+            "recommended": True,
+            "can_auto_deploy": True,
+            "manual_hint": None,
+        },
     ]
 
     unconfigured_count = sum(1 for t in targets if not t["configured"])
@@ -644,6 +653,43 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                         f.write(snippet)
             applied.append({"target": "continue_dev", "detail": f"Configured local Ollama in {cont_path}"})
 
+        elif target == "safety_guard":
+            hook_script = os.path.join(REPO_ROOT, "tokencraft", "safety_hook.py")
+            hook_cmd = f"python3 {hook_script}"
+            wired_hosts: List[str] = []
+            if not dry_run:
+                # 1. Claude Code ~/.claude/settings.json
+                claude_settings = os.path.expanduser("~/.claude/settings.json")
+                cfg = _load_json_dict(claude_settings)
+                hooks = cfg.setdefault("hooks", {})
+                if isinstance(hooks, dict):
+                    pre = hooks.setdefault("PreToolUse", [])
+                    if isinstance(pre, list) and not any("safety_hook" in json.dumps(item) for item in pre):
+                        pre.append({
+                            "matcher": "Bash",
+                            "hooks": [{"type": "command", "command": hook_cmd}],
+                        })
+                    _write_json_dict(claude_settings, cfg)
+                    wired_hosts.append("Claude Code")
+                # 2. Antigravity plugin hooks.json if plugin directory exists
+                agy_hooks = os.path.expanduser("~/.gemini/config/plugins/tokencraft/hooks/hooks.json")
+                if os.path.isdir(os.path.dirname(os.path.dirname(agy_hooks))):
+                    hcfg = _load_json_dict(agy_hooks)
+                    ahooks = hcfg.setdefault("hooks", {})
+                    if isinstance(ahooks, dict):
+                        pre = ahooks.setdefault("PreToolUse", [])
+                        if isinstance(pre, list) and not any("safety_hook" in json.dumps(item) for item in pre):
+                            pre.append({
+                                "matcher": "run_command",
+                                "hooks": [{"type": "command", "command": hook_cmd}],
+                            })
+                        _write_json_dict(agy_hooks, hcfg)
+                        wired_hosts.append("Antigravity")
+            applied.append({
+                "target": "safety_guard",
+                "detail": f"Installed PreToolUse safety guard ({', '.join(wired_hosts) if wired_hosts else 'dry-run'})",
+            })
+
     return {
         "dry_run": dry_run,
         "applied": applied,
@@ -787,6 +833,60 @@ def set_routing_profile(
         "config_path": saved_path,
         "updated_files": updated_files,
     }
+
+
+def _is_safety_guard_configured() -> bool:
+    for p in (
+        os.path.expanduser("~/.claude/settings.json"),
+        os.path.expanduser("~/.gemini/config/plugins/tokencraft/hooks/hooks.json"),
+    ):
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    if "safety_hook" in f.read():
+                        return True
+            except Exception:
+                pass
+    return False
+
+
+def create_git_checkpoint(repo_path: str, message: Optional[str] = None) -> Dict[str, Any]:
+    """Creates a local git checkpoint commit (no push) if the working tree has changes."""
+    root = os.path.abspath(os.path.expanduser(repo_path))
+    if not os.path.isdir(root):
+        return {"ok": False, "status": "error", "error": f"Directory not found: {root}"}
+    try:
+        st = subprocess.run(
+            ["git", "-C", root, "status", "--porcelain"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if st.returncode != 0:
+            return {"ok": False, "status": "error", "error": (st.stderr or "Not a git repository").strip()}
+        if not st.stdout.strip():
+            return {"ok": True, "status": "clean", "commit": None, "message": None}
+
+        commit_msg = message or "chore: tokencraft checkpoint"
+        subprocess.run(["git", "-C", root, "add", "-A"], check=True, capture_output=True, timeout=15)
+        cm = subprocess.run(
+            ["git", "-C", root, "commit", "-m", commit_msg],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if cm.returncode != 0:
+            return {"ok": False, "status": "error", "error": (cm.stderr or cm.stdout).strip()}
+        rev = subprocess.run(
+            ["git", "-C", root, "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        sha = rev.stdout.strip() if rev.returncode == 0 else None
+        return {"ok": True, "status": "created", "commit": sha, "message": commit_msg}
+    except Exception as exc:
+        return {"ok": False, "status": "error", "error": str(exc)}
 
 
 def update_tools(dry_run: bool = False) -> Dict[str, Any]:

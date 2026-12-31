@@ -206,6 +206,14 @@ struct RulesTabView: View {
                 .font(.system(size: 10))
 
                 Spacer()
+                Button(service.isCreatingCheckpoint ? "Saving…" : "Checkpoint") {
+                    service.createCheckpoint(for: service.selectedRepoPath)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(service.selectedRepoPath.isEmpty || service.isCreatingCheckpoint)
+                .help("Commit uncommitted changes locally before a big AI prompt")
+
                 Button("Preview") {
                     service.runInit(dryRun: true)
                 }
@@ -219,6 +227,12 @@ struct RulesTabView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .disabled(service.selectedRepoPath.isEmpty || service.isRunningInit)
+            }
+
+            if let cp = service.checkpointStatus {
+                Text(cp)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.blue)
             }
 
             Text("Non-destructive: appends only missing rules & ignores — never overwrites existing files.")

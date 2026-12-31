@@ -91,6 +91,12 @@ def main():
     sub_update.add_argument("--dry-run", action="store_true", help="Refresh registries and print upgrade commands without running them")
     sub_update.add_argument("--json", action="store_true")
 
+    # checkpoint
+    sub_cp = subparsers.add_parser("checkpoint", help="Create a local git checkpoint commit before big AI prompts")
+    sub_cp.add_argument("path", nargs="?", default=".", help="Repository path (default: current directory)")
+    sub_cp.add_argument("--message", type=str, default=None, help="Optional checkpoint commit message")
+    sub_cp.add_argument("--json", action="store_true")
+
     # db-maint
     sub_db = subparsers.add_parser("db-maint", help="Export CSV or prune old telemetry.db events")
     sub_db.add_argument("--export", type=str, default=None, help="Export CSV path")
@@ -217,6 +223,20 @@ def main():
                     print(f"  • {cmd}")
             else:
                 print("No brew/uv managed tools found to upgrade.")
+    elif args.command == "checkpoint":
+        import json
+        from tokencraft.setup_env import create_git_checkpoint
+        res = create_git_checkpoint(args.path, message=args.message)
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            if res["status"] == "clean":
+                print("Working tree is clean — nothing to checkpoint.")
+            elif res["ok"]:
+                print(f"Saved local checkpoint: {res['commit']} ({res['message']})")
+            else:
+                print(f"Checkpoint failed: {res.get('error', 'unknown error')}")
+                sys.exit(1)
     elif args.command == "db-maint":
         import json
         from tokencraft.db import TelemetryDB
