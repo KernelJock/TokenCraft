@@ -77,7 +77,7 @@
           <div class="card">
             <div class="card-icon">🧹</div>
             <h3>Automated RTK Setup</h3>
-            <p>Trims repetitive <code>git</code>, <code>cargo</code>, and <code>pytest</code> noise before it hits context (~64% CLI output reduction observed).</p>
+            <p>Trims repetitive <code>git</code>, <code>cargo</code>, and <code>pytest</code> noise before it hits context (<strong>72.8%</strong> CLI output reduction measured across 542 real commands via <code>rtk gain</code>).</p>
           </div>
           <div class="card">
             <div class="card-icon">🗺️</div>
@@ -213,36 +213,31 @@
           </div>
         </div>
 
-        <div class="compare-card" aria-label="Observed local session comparison before and after TokenCraft">
+        <div class="compare-card" aria-label="Verified local measurements from rtk gain and tokencraft audit">
           <div class="compare-header">
-            <h4>Before vs. After TokenCraft (Observed 50-Turn Session)</h4>
-            <span class="compare-note">Local measurement on 36 GB Apple Silicon · RTK + Graphify + calibrated local offload</span>
+            <h4>Verified Local Measurements (Real <code>rtk gain</code> &amp; <code>tokencraft audit</code> Data)</h4>
+            <span class="compare-note">Measured directly on Apple Silicon · 542 RTK commands &amp; 35 coding sessions (5,128 turns) · No estimated A/B pricing claims</span>
           </div>
           <div class="compare-grid">
             <div class="compare-item">
-              <div class="compare-metric">CLI Output in Context</div>
-              <div class="compare-values"><span class="compare-before">642K</span><span class="compare-after">230K</span></div>
-              <div class="compare-sub">−64% trimmed by RTK</div>
+              <div class="compare-metric">RTK CLI Output Trimmed</div>
+              <div class="compare-values"><span class="compare-before">217.0K</span><span class="compare-after">59.9K</span></div>
+              <div class="compare-sub">158.0K saved (−72.8%) across 542 commands</div>
             </div>
             <div class="compare-item">
-              <div class="compare-metric">Local GPU Offload</div>
-              <div class="compare-values"><span class="compare-before">0%</span><span class="compare-after">38%</span></div>
-              <div class="compare-sub">Scoped edits &amp; test loops</div>
+              <div class="compare-metric">Build &amp; Test Noise Cut</div>
+              <div class="compare-values"><span class="compare-after">83–99%</span></div>
+              <div class="compare-sub"><code>swift build</code> 83.2% · <code>cargo check</code> 89.0% · <code>cargo test</code> 91.9–99.7% · <code>git commit</code> 96.4%</div>
             </div>
             <div class="compare-item">
               <div class="compare-metric">Prompt Cache Hit Rate</div>
-              <div class="compare-values"><span class="compare-before">~58%</span><span class="compare-after">92%</span></div>
-              <div class="compare-sub">Lean MCP tax + <code>/compact</code></div>
+              <div class="compare-values"><span class="compare-after">95.6%</span></div>
+              <div class="compare-sub">1.06B cached reused vs. 48.8M uncached input (5,128 turns)</div>
             </div>
             <div class="compare-item">
-              <div class="compare-metric">macOS Swap Thrashing</div>
-              <div class="compare-values"><span class="compare-before">CPU spill</span><span class="compare-after">0 events</span></div>
-              <div class="compare-sub">Safe <code>num_ctx</code> + Auto-Free RAM</div>
-            </div>
-            <div class="compare-item">
-              <div class="compare-metric">Est. Session Cloud Cost</div>
-              <div class="compare-values"><span class="compare-before">~$4.80</span><span class="compare-after">~$1.65</span></div>
-              <div class="compare-sub">−66% observed API spend</div>
+              <div class="compare-metric">Local Metal GPU Offload</div>
+              <div class="compare-values"><span class="compare-after">177.4K tok</span></div>
+              <div class="compare-sub">53 local runs on <code>gemma4-26b-24k</code> ($0 cloud API spend)</div>
             </div>
           </div>
         </div>

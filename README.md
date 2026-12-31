@@ -34,7 +34,7 @@ Wiring **RTK**, **Graphify MCP**, **`llmfit`**, **`ast-grep` / `rg` / `fd`**, ca
 Most developers don't hit AI quota limits because their prompts are bad—they hit them because their **environment** leaks tokens on every command and file read. TokenCraft checks what's `OK` vs. `MISSING` and wires the hard parts automatically:
 
 ### 1. Automated RTK Setup — *Trim Terminal Noise Before It Hits Context*
-Every `git status`, `cargo build`, `pytest`, or compiler run dumps repetitive boilerplate straight into your model's context window. **RTK (Rust Token Killer)** sits between your shell and your AI assistant to strip that noise before the model ever sees it—keeping real errors intact (observed ~64% CLI output reduction via `rtk gain` in our own runs).
+Every `git status`, `cargo build`, `pytest`, or compiler run dumps repetitive boilerplate straight into your model's context window. **RTK (Rust Token Killer)** sits between your shell and your AI assistant to strip that noise before the model ever sees it—keeping real errors intact (measured **72.8%** CLI output reduction across 542 real commands via `rtk gain`: `217.0K` → `59.9K` tokens).
 - **What TokenCraft handles:** Detects whether RTK is installed and wired, then configures it across your supported editors and hooks automatically—no manual shell wrappers or per-IDE config hunting.
 
 ### 2. Automated Graphify & Context Mode MCP — *Code Maps + Tool-Output Diet*
@@ -80,7 +80,10 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
 - **Proof Across Every Dimension:** Circular gauges and trends for **Cache Hit Efficiency**, **Local GPU Offload**, and **Local + RTK** across `Session`, `Today`, `7d`, `30d`, and `All`, plus a **Token Usage Trend** chart and **Compute Breakdown**.
 - **Multi-Client Visibility:** Unified local reporting across **Antigravity**, **Claude Code**, **OpenAI Codex CLI**, **OpenCode**, **Zed**, and local GPU runs.
 - **Actionable Nudges & Plain-English Startup Tax / Cache-Breaker Linter:** Tells you in plain English when a chat gets bloated (1-click **Copy `/compact`**), when a rule file contains dynamic timestamps that break prompt caching, or when a `HEAVY` add-on tool (like GitHub or Playwright MCP) is adding thousands of tokens to every message—with 1-click **Turn Off** toggles (`tokencraft toggle-mcp`).
-- **Observed 50-Turn Session Impact (36 GB Apple Silicon):** CLI output hitting context `642K` → `230K` (`−64%` via RTK), Local GPU Offload `0%` → `38%`, Prompt Cache Hit Rate `~58%` → `92%`, Swap Thrashing `CPU spill` → `0 events`, Est. Session Cloud Cost `~$4.80` → `~$1.65` (`−66%`).
+- **Verified Local Measurements (Apple Silicon, via `rtk gain` & `tokencraft audit --window all`):**
+  - **RTK CLI output trimmed:** `217.0K` raw input → `59.9K` output tokens (**`158.0K` saved, `−72.8%`** across `542` commands; e.g., `swift build` `−83.2%`, `cargo check` `−89.0%`, `cargo test` `−91.9%` to `−99.7%`, `git commit` `−96.4%`).
+  - **Prompt cache efficiency:** **`95.6%`** cache hit rate across `35` sessions (`5,128` turns; `1.06B` cached tokens reused vs. `48.8M` uncached input tokens).
+  - **Local Metal GPU offload:** **`177.4K` tokens** across **`53` local runs** on `gemma4-26b-24k` at `$0` cloud API spend.
 - **Direct In-App Updates:** Checks GitHub Releases and downloads + mounts the latest signed `.dmg` straight to `~/Downloads/`.
 - **Local SQLite Ownership:** Stored strictly in `~/.tokencraft/telemetry.db` with built-in CSV export and 90-day pruning.
 
