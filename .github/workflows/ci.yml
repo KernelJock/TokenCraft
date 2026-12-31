@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  syntax-check:
+    name: Python & JS Syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check Python syntax
+        run: python3 -m py_compile bin/tokencraft tokencraft/*.py
+      - name: Check JS syntax
+        run: node --check sidecars/cockpit/main.mjs extensions/vscode/src/extension.js integrations/opencode-tokencraft/index.js
+
+  macos-hud-build:
+    name: macOS HUD Build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build SwiftUI HUD
+        working-directory: macos_hud
+        run: swift build
+
+  rust-visualizer-check:
+    name: Rust Visualizer Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cargo check
+        working-directory: visualizer_app
+        run: cargo check
