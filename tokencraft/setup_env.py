@@ -850,11 +850,34 @@ def _is_safety_guard_configured() -> bool:
     return False
 
 
+def init_git_repo(repo_path: str) -> Dict[str, Any]:
+    """Initializes a local Git repository (no remote/GitHub required)."""
+    root = os.path.abspath(os.path.expanduser(repo_path))
+    if not os.path.isdir(root):
+        return {"ok": False, "status": "error", "error": f"Directory not found: {root}"}
+    if os.path.exists(os.path.join(root, ".git")):
+        return {"ok": True, "status": "exists", "path": root}
+    try:
+        proc = subprocess.run(
+            ["git", "init", root],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if proc.returncode != 0:
+            return {"ok": False, "status": "error", "error": (proc.stderr or proc.stdout).strip()}
+        return {"ok": True, "status": "initialized", "path": root}
+    except Exception as exc:
+        return {"ok": False, "status": "error", "error": str(exc)}
+
+
 def create_git_checkpoint(repo_path: str, message: Optional[str] = None) -> Dict[str, Any]:
     """Creates a local git checkpoint commit (no push) if the working tree has changes."""
     root = os.path.abspath(os.path.expanduser(repo_path))
     if not os.path.isdir(root):
         return {"ok": False, "status": "error", "error": f"Directory not found: {root}"}
+    if not os.path.exists(os.path.join(root, ".git")):
+        return {"ok": False, "status": "not_git", "error": "Not a Git repo yet — click 'Initialize Git' first."}
     try:
         st = subprocess.run(
             ["git", "-C", root, "status", "--porcelain"],

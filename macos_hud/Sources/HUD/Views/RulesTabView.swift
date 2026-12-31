@@ -211,7 +211,7 @@ struct RulesTabView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(service.selectedRepoPath.isEmpty || service.isCreatingCheckpoint)
+                .disabled(service.selectedRepoPath.isEmpty || !service.selectedRepoIsGit || service.isCreatingCheckpoint)
                 .help("Commit uncommitted changes locally before a big AI prompt")
 
                 Button("Preview") {
@@ -227,6 +227,25 @@ struct RulesTabView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .disabled(service.selectedRepoPath.isEmpty || service.isRunningInit)
+            }
+
+            if !service.selectedRepoPath.isEmpty && !service.selectedRepoIsGit {
+                HStack(spacing: 6) {
+                    Image(systemName: "folder.badge.questionmark")
+                        .foregroundStyle(.orange)
+                    Text("Not a Git repo yet — initialize locally to enable Checkpoints & Graphify hooks.")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Initialize Git") {
+                        service.initializeGitRepo(for: service.selectedRepoPath)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.mini)
+                }
+                .padding(7)
+                .background(Color.orange.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
             }
 
             if let cp = service.checkpointStatus {

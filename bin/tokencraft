@@ -97,6 +97,11 @@ def main():
     sub_cp.add_argument("--message", type=str, default=None, help="Optional checkpoint commit message")
     sub_cp.add_argument("--json", action="store_true")
 
+    # git-init
+    sub_git_init = subparsers.add_parser("git-init", help="Initialize a local Git repo in a folder (no GitHub account needed)")
+    sub_git_init.add_argument("path", nargs="?", default=".", help="Project folder path (default: current directory)")
+    sub_git_init.add_argument("--json", action="store_true")
+
     # db-maint
     sub_db = subparsers.add_parser("db-maint", help="Export CSV or prune old telemetry.db events")
     sub_db.add_argument("--export", type=str, default=None, help="Export CSV path")
@@ -236,6 +241,20 @@ def main():
                 print(f"Saved local checkpoint: {res['commit']} ({res['message']})")
             else:
                 print(f"Checkpoint failed: {res.get('error', 'unknown error')}")
+                sys.exit(1)
+    elif args.command == "git-init":
+        import json
+        from tokencraft.setup_env import init_git_repo
+        res = init_git_repo(args.path)
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            if res["status"] == "initialized":
+                print(f"Initialized local Git repo at {res['path']}")
+            elif res["status"] == "exists":
+                print(f"Already a Git repo: {res['path']}")
+            else:
+                print(f"git init failed: {res.get('error', 'unknown error')}")
                 sys.exit(1)
     elif args.command == "db-maint":
         import json

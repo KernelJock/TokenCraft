@@ -892,6 +892,42 @@ final class TokenCraftService: ObservableObject {
         }
     }
 
+    var selectedRepoIsGit: Bool {
+        guard !selectedRepoPath.isEmpty else { return false }
+        if demoMode { return true }
+        let expanded = (selectedRepoPath as NSString).expandingTildeInPath
+        return FileManager.default.fileExists(atPath: (expanded as NSString).appendingPathComponent(".git"))
+    }
+
+    func initializeGitRepo(for path: String) {
+        guard !isCreatingCheckpoint, !path.isEmpty else { return }
+        isCreatingCheckpoint = true
+        checkpointStatus = "Initializing Git…"
+        Task.detached { [weak self] in
+            let result = Self.runCliJSON(["git-init", path, "--json"], as: CheckpointReport.self)
+            await MainActor.run {
+                guard let self else { return }
+                self.isCreatingCheckpoint = false
+                let msg: String
+                switch result {
+                case .success(let report):
+                    msg = report.ok ? "Initialized local Git repo." : (report.error ?? "git init failed.")
+                    if report.ok {
+                        self.refreshRepoScan()
+                    }
+                case .failure(let err):
+                    msg = err.localizedDescription
+                }
+                self.checkpointStatus = msg
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    guard let self, self.checkpointStatus == msg else { return }
+                    self.checkpointStatus = nil
+                }
+            }
+        }
+    }
+
     func createCheckpoint(for path: String) {
         guard !isCreatingCheckpoint, !path.isEmpty else { return }
         isCreatingCheckpoint = true

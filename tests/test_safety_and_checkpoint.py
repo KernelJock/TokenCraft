@@ -55,3 +55,20 @@ def test_init_project_appends_claude_md_idempotently(tmp_path):
     assert "Keep my custom rule." in text
     assert text.count(ROUTING_START_MARKER) == 1
     assert text.count("## Context Hygiene") == 1
+
+
+def test_checkpoint_not_git_and_init_git_repo(tmp_path):
+    from tokencraft.setup_env import init_git_repo
+
+    missing = create_git_checkpoint(str(tmp_path))
+    assert missing["ok"] is False
+    assert missing["status"] == "not_git"
+
+    first = init_git_repo(str(tmp_path))
+    assert first["ok"] is True
+    assert first["status"] == "initialized"
+    assert (tmp_path / ".git").exists()
+
+    second = init_git_repo(str(tmp_path))
+    assert second["ok"] is True
+    assert second["status"] == "exists"
