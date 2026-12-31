@@ -27,6 +27,10 @@ jobs:
           node-version: "20"
       - name: Check Python syntax
         run: python3 -m py_compile bin/tokencraft tokencraft/*.py
+      - name: Run Python unit tests
+        run: |
+          python3 -m pip install --quiet pytest
+          PYTHONPATH=. python3 -m pytest -q
       - name: Check JS syntax
         run: node --check sidecars/cockpit/main.mjs extensions/vscode/src/extension.js integrations/opencode-tokencraft/index.js
 

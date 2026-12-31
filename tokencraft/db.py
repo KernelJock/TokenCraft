@@ -111,7 +111,7 @@ class TelemetryDB:
         """Returns the most recent N metric events."""
         with self._get_connection() as conn:
             return conn.execute(
-                "SELECT * FROM events WHERE event_type IN ('token_usage', 'vram_metric', 'system_stat') ORDER BY timestamp DESC LIMIT ?", 
+                "SELECT * FROM events WHERE event_type IN ('token_usage', 'session_summary', 'vram_metric', 'system_stat') ORDER BY timestamp DESC LIMIT ?", 
                 (limit,)
             ).fetchall()
 

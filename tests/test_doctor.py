@@ -1,15 +1,16 @@
 import json
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch, MagicMock, mock_open
 from tokencraft.doctor import check_hardware, check_ollama, check_agy_local
 
 def test_check_hardware_darwin():
-    # Mocking subprocess.check_output for Darwin/Apple Silicon
-    with patch("subprocess.check_output") as mock_subproc:
+    # Mocking platform.system and subprocess.check_output for Darwin/Apple Silicon
+    with patch("platform.system", return_value="Darwin"), \
+         patch("subprocess.check_output") as mock_subproc:
         # Mock sysctl for chip
         mock_subproc.side_effect = [
-            b"Apple M5",           # sysctl -n machdep.cpu.brand_string
-            b"17179869184"         # sysctl -n hw.memsize (16GB)
+            "Apple M5",           # sysctl -n machdep.cpu.brand_string
+            "17179869184"         # sysctl -n hw.memsize (16GB)
         ]
         
         res = check_hardware()
