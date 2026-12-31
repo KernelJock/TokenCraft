@@ -9,10 +9,10 @@ Lightweight ESM plugin for OpenCode (v2 and v1) that records completed assistant
 
 ## Installation
 
-Globally symlinked at:
+Globally symlink from the TokenCraft repository root:
 
 ```sh
-ln -sf /Users/therondekok/Documents/Developer/TokenCraft/integrations/opencode-tokencraft/index.js \
+ln -sf "$(pwd)/integrations/opencode-tokencraft/index.js" \
   ~/.config/opencode/plugins/opencode-tokencraft.js
 ```
 

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { SidecarApp, Response } from 'sidecar_sdk';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const projectRoot = '/Users/therondekok/Documents/Developer/TokenCraft';
+const projectRoot = join(__dirname, '..', '..');
 
 const app = new SidecarApp();
 
