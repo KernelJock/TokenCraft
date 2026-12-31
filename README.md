@@ -45,6 +45,7 @@ Running local models on macOS defaults often spills layers onto CPU swap or wast
 Stop copying dotfiles between repos or guessing which editor has the right rules enabled.
 - **Global IDE & tool wiring:** Flags `OK` vs. `MISSING` and deploys setup for **Antigravity**, **Claude Code**, **Cursor**, **Windsurf**, **OpenCode**, **Zed**, **VS Code** (`.vsix`), **Continue.dev** (JetBrains & VS Code), and global routing rules.
 - **Automatic repo discovery & dotfiles:** Scans your local Git repositories, flags missing setup, and deploys routing & ignore rules (`GEMINI.md`, `.cursor/rules/tokencraft.mdc`, `.windsurfrules`, `.geminiignore`, `.cursorignore`) plus an optional `rust-fixer` subagent—so quick single-file fixes stay local and complex architecture goes to the cloud.
+- **Non-destructive & append-only:** Checks existing files first, appends only missing rules/patterns, never overwrites your existing customizations, and supports dry-run **Preview** (`tokencraft init --dry-run`) before writing anything.
 
 ---
 

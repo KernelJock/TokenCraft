@@ -163,6 +163,10 @@ struct RulesTabView: View {
                 .disabled(service.selectedRepoPath.isEmpty || service.isRunningInit)
             }
 
+            Text("Non-destructive: appends only missing rules & ignores — never overwrites existing files.")
+                .font(.system(size: 9.5))
+                .foregroundStyle(.secondary)
+
             if let err = service.initError {
                 Text(err)
                     .font(.system(size: 10))

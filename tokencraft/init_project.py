@@ -102,7 +102,7 @@ def _ensure_lines(path: str, header: str, patterns: List[str], dry_run: bool, re
         report["created"].append(path)
 
 
-def _ensure_gemini_md(path: str, repo_name: str, dry_run: bool, report: Dict[str, Any]):
+def _ensure_markdown_sections(path: str, title: str, dry_run: bool, report: Dict[str, Any]):
     existed = os.path.exists(path)
     existing_text = ""
     if existed:
@@ -123,7 +123,7 @@ def _ensure_gemini_md(path: str, repo_name: str, dry_run: bool, report: Dict[str
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "a" if existed else "w", encoding="utf-8") as f:
             if not existed:
-                f.write(f"# {repo_name} Workspace Rules\n\n")
+                f.write(f"# {title}\n\n")
             else:
                 if existing_text and not existing_text.endswith("\n"):
                     f.write("\n")
@@ -134,6 +134,10 @@ def _ensure_gemini_md(path: str, repo_name: str, dry_run: bool, report: Dict[str
         report["updated"].append(path)
     else:
         report["created"].append(path)
+
+
+def _ensure_gemini_md(path: str, repo_name: str, dry_run: bool, report: Dict[str, Any]):
+    _ensure_markdown_sections(path, f"{repo_name} Workspace Rules", dry_run, report)
 
 
 def init_project(
@@ -213,7 +217,7 @@ def init_project(
 
     if os.path.isdir("/Applications/Windsurf.app") or os.path.isdir(os.path.expanduser("~/.codeium/windsurf")):
         ws_path = os.path.join(root, ".windsurfrules")
-        _ensure_lines(ws_path, "# TokenCraft Local-First Routing", [GEMINI_ROUTING_SECTION, "", GEMINI_HYGIENE_SECTION], dry_run, report)
+        _ensure_markdown_sections(ws_path, "TokenCraft Local-First Routing", dry_run, report)
 
     # 4. .agents/agents/rust-fixer.md (when Cargo.toml exists or explicitly requested)
     has_cargo = os.path.exists(os.path.join(root, "Cargo.toml"))
