@@ -396,6 +396,25 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                     json.dump(plugin_json, f, indent=2)
                 with open(os.path.join(plugin_dir, "mcp_config.json"), "w", encoding="utf-8") as f:
                     json.dump(mcp_cfg, f, indent=2)
+                hooks_cfg = {
+                    "tokencraft-local-routing": {
+                        "enabled": True,
+                        "PostToolUse": [
+                            {
+                                "matcher": "run_command",
+                                "hooks": [
+                                    {
+                                        "type": "command",
+                                        "command": f"python3 {os.path.join(REPO_ROOT, 'tokencraft', 'routing_hook.py')}",
+                                        "timeout": 5,
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                }
+                with open(os.path.join(plugin_dir, "hooks.json"), "w", encoding="utf-8") as f:
+                    json.dump(hooks_cfg, f, indent=2)
                 skill_md_path = os.path.join(skill_dir, "SKILL.md")
                 if not os.path.exists(skill_md_path):
                     with open(skill_md_path, "w", encoding="utf-8") as f:
@@ -508,7 +527,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
             block = (
                 f"\n{marker}\n"
                 "## Local-First Routing (TokenCraft)\n"
-                "- Delegate single-module edits, compiler/borrow-checker fixes, lint cleanup, and unit test loops to `~/.local/bin/agy-local --dir <target_dir> \"<scoped_task>\"`.\n"
+                "- Delegate single-module edits, compiler/borrow-checker fixes, lint cleanup, and unit test loops (<=3 files with RTK + Graphify) to `~/.local/bin/agy-local --dir <target_dir> \"<scoped_task>\"`.\n"
                 "- Never read `target/`, `node_modules/`, `Cargo.lock`, or `package-lock.json` in full; grep first and read narrow line ranges.\n"
                 "# <<< TokenCraft Local-First Routing <<<\n"
             )

@@ -34,7 +34,7 @@ SWIFT_IGNORE_PATTERNS = [".build/", "DerivedData/", "Pods/", "*.xcworkspace/xcus
 
 GEMINI_ROUTING_SECTION = """## Local-First Routing (Antigravity)
 
-- Delegate single-module edits, Rust compiler/borrow-checker fixes, lint cleanup, and unit test loops to `~/.local/bin/agy-local --dir <target_dir> "<scoped_task>"`.
+- Delegate scoped edits (<=3 files with RTK + Graphify), Rust compiler/borrow-checker fixes, lint cleanup, and unit test loops to `~/.local/bin/agy-local --dir <target_dir> "<scoped_task>"`.
 - Keep cross-repo architecture, schema migrations, unfamiliar crate discovery, or edits spanning more than 3 files directly in the cloud session.
 - If `agy-local` fails to resolve an issue after 2 attempts, inspect `git diff` and take over directly in the cloud session."""
 
