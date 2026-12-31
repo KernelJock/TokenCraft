@@ -39,11 +39,18 @@
           "notes": "Sweet spot MoE model with fast Metal tok/s for <=3 file edits"
         },
         {
+          "name": "qwen3-coder:30b",
+          "quant": "Q4_K_M",
+          "ctx": 24576,
+          "est_ram_gb": 17.5,
+          "notes": "30B MoE (3B active) — fits 24 GB Macs comfortably alongside nomic-embed-text"
+        },
+        {
           "name": "qwen2.5-coder:32b",
           "quant": "Q4_K_M",
           "ctx": 24576,
           "est_ram_gb": 20.5,
-          "notes": "Strong dedicated coding model (fits best on 32-36 GB Macs)"
+          "notes": "32B dense coder — recommended for 36 GB+ Macs (tight on 24 GB)"
         }
       ]
     },
@@ -54,11 +61,11 @@
       "recommended_profile": "aggressive",
       "models": [
         {
-          "name": "qwen3-coder:30b",
-          "quant": "Q4_K_M",
+          "name": "qwen2.5-coder:32b",
+          "quant": "Q8_0",
           "ctx": 32768,
-          "est_ram_gb": 22.0,
-          "notes": "High-throughput MoE coder ideal for multi-module local edits"
+          "est_ram_gb": 36.0,
+          "notes": "Dense 32B coder with generous context headroom on 48-64 GB Macs"
         },
         {
           "name": "devstral:24b",

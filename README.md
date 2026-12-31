@@ -58,8 +58,8 @@ Running local models on macOS defaults often spills layers onto CPU swap or wast
 | Unified Memory Tier | Recommended Model Class | Safe `num_ctx` / MLX KV | Routing Preset |
 |---|---|---|---|
 | **16–18 GB (M1–M4)** | `qwen2.5-coder:7b` / `gemma4-9b-16k` | `16K` (`q8_0` / 8-bit) | Conservative (`≤2 files`) |
-| **24–36 GB (M3/M4/M5 Pro)** | `gemma4:26b-a4b-it-qat` / `qwen2.5-coder:32b` | `24K` (`q8_0` / 8-bit) | Balanced (`≤3 files`) |
-| **64 GB+ (Max / Ultra)** | `qwen3-coder:30b` / `devstral:24b` / `llama3.3:70b` | `32K–64K` (`q8_0` / 8-bit) | Aggressive (`≤6 files`) |
+| **24–36 GB (M3/M4/M5 Pro)** | `gemma4:26b-a4b-it-qat` / `qwen3-coder:30b` (MoE; `qwen2.5-coder:32b` dense on 36 GB+) | `24K` (`q8_0` / 8-bit) | Balanced (`≤3 files`) |
+| **64 GB+ (Max / Ultra)** | `qwen2.5-coder:32b` (Q8) / `devstral:24b` / `llama3.3:70b` | `32K–64K` (`q8_0` / 8-bit) | Aggressive (`≤6 files`) |
 
 ### 4. Structural Search (`ast-grep`, `ripgrep`, `fd`), Multi-IDE Wiring & Routing Profiles
 Stop copying dotfiles between repos or letting agents read 15 files just to locate one function.

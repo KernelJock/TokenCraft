@@ -184,12 +184,14 @@ struct ModelsTabView: View {
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
+                    .help("Auto-caps --prompt-cache-bytes to ~28% of free Metal RAM after weights to prevent swap. Note: --kv-bits saves RAM by disabling request batching; use oMLX for multi-request caching.")
 
                     Button("Copy MLX") {
                         service.copyOrRunMlxServe(runInTerminal: false)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.mini)
+                    .help("Copies the calibrated mlx_lm.server command with auto-sized --prompt-cache-bytes (~28% of free Metal RAM). Note: --kv-bits disables request batching; use oMLX for multi-request caching.")
                 }
 
                 Text("Unloads competing local AI apps before starting a new one to prevent Mac slowdowns.")

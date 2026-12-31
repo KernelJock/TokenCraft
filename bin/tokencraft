@@ -273,6 +273,8 @@ def main():
                 if plan.get("port_note"):
                     print(plan["port_note"])
                 print(plan["command"])
+                if plan.get("cache_note"):
+                    print(plan["cache_note"])
                 if plan.get("plist"):
                     print(f"Wrote LaunchAgent plist: {plan['plist']['plist_path']}")
     elif args.command == "toggle-mcp":

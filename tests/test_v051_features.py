@@ -62,12 +62,27 @@ def test_build_mlx_serve_omlx_and_prompt_cache_bytes():
     mlx_cmd = build_mlx_serve_command(ram_gb=36.0, profile="mlx_lm", check_port=False)
     assert mlx_cmd["profile"] == "mlx_lm"
     assert "--prompt-cache-bytes" in mlx_cmd["argv"]
-    assert mlx_cmd["prompt_cache_bytes"] == 4 * (1024 ** 3)
+    # 36 * 0.78 - 9.0 = 19.08 GB free -> 28% = 5.3 GB
+    assert mlx_cmd["prompt_cache_gb"] == 5.3
+    assert mlx_cmd["prompt_cache_bytes"] == int(5.3 * (1024 ** 3))
+    assert "disabling request batching" in mlx_cmd["cache_note"]
+    assert "--profile omlx" in mlx_cmd["cache_note"]
 
     omlx_cmd = build_mlx_serve_command(ram_gb=36.0, profile="omlx", port=8080, check_port=False)
     assert omlx_cmd["profile"] == "omlx"
     assert omlx_cmd["argv"][:2] == ["omlx", "serve"]
     assert "--max-kv-size" in omlx_cmd["argv"]
+    assert "oMLX handles dynamic prompt caching" in omlx_cmd["cache_note"]
+
+
+def test_models_catalog_24gb_prefers_qwen3_moe():
+    catalog_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "tokencraft", "models_catalog.json")
+    with open(catalog_path, "r", encoding="utf-8") as f:
+        catalog = json.load(f)
+    tier_24 = next(t for t in catalog["tiers"] if t["min_ram_gb"] == 24)
+    names = [m["name"] for m in tier_24["models"]]
+    assert "qwen3-coder:30b" in names
+    assert names.index("qwen3-coder:30b") < names.index("qwen2.5-coder:32b")
 
 
 def test_control_mlx_service_status_and_stop_missing_plist(tmp_path):

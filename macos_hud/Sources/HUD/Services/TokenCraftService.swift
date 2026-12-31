@@ -173,6 +173,16 @@ final class TokenCraftService: ObservableObject {
                     notes: "Sweet spot MoE model with fast Metal tok/s"
                 ),
                 RecommendedModel(
+                    name: "qwen3-coder:30b",
+                    quant: "Q4_K_M",
+                    quantization: nil,
+                    ctx: 24576,
+                    context: nil,
+                    estRamGb: 17.5,
+                    estimatedMemoryGb: nil,
+                    notes: "30B MoE (3B active) — fits 24–36 GB Macs with headroom for embeddings"
+                ),
+                RecommendedModel(
                     name: "qwen2.5-coder:32b",
                     quant: "Q4_K_M",
                     quantization: nil,
@@ -180,17 +190,7 @@ final class TokenCraftService: ObservableObject {
                     context: nil,
                     estRamGb: 20.5,
                     estimatedMemoryGb: nil,
-                    notes: "Strong dedicated coding model for 32-36 GB Macs"
-                ),
-                RecommendedModel(
-                    name: "qwen3-coder:30b",
-                    quant: "Q4_K_M",
-                    quantization: nil,
-                    ctx: 32768,
-                    context: nil,
-                    estRamGb: 22.0,
-                    estimatedMemoryGb: nil,
-                    notes: "High-throughput MoE coder for multi-module edits"
+                    notes: "32B dense coder — best on 36 GB+ Macs"
                 ),
             ]
         )

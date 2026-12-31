@@ -363,17 +363,20 @@ def recommended_mlx_model(ram_gb: float) -> Dict[str, Any]:
             "model": "mlx-community/Qwen2.5-Coder-32B-Instruct-4bit",
             "ctx": 32768,
             "kv_bits": 8,
+            "est_weights_gb": 18.5,
         }
     if ram_gb >= 24:
         return {
             "model": "mlx-community/Qwen2.5-Coder-14B-Instruct-4bit",
             "ctx": 24576,
             "kv_bits": 8,
+            "est_weights_gb": 9.0,
         }
     return {
         "model": "mlx-community/Qwen2.5-Coder-7B-Instruct-4bit",
         "ctx": 16384,
         "kv_bits": 8,
+        "est_weights_gb": 4.8,
     }
 
 
@@ -396,7 +399,9 @@ def build_mlx_serve_command(
     selected_kv_bits = 4 if int(kv_bits) == 4 else 8
 
     if prompt_cache_gb is None:
-        selected_cache_gb = 8.0 if ram_gb >= 48 else (4.0 if ram_gb >= 24 else 2.0)
+        metal_ceiling = float(ram_gb) * 0.78
+        remaining = max(metal_ceiling - float(rec["est_weights_gb"]), 2.0)
+        selected_cache_gb = round(max(1.0, min(remaining * 0.28, 12.0)), 1)
     else:
         selected_cache_gb = float(prompt_cache_gb)
     prompt_cache_bytes = int(selected_cache_gb * (1024 ** 3))
@@ -413,6 +418,7 @@ def build_mlx_serve_command(
             "--max-kv-size",
             str(selected_ctx),
         ]
+        cache_note = "oMLX handles dynamic prompt caching and multi-model routing automatically."
     else:
         argv = [
             "mlx_lm.server",
@@ -427,6 +433,10 @@ def build_mlx_serve_command(
             "--prompt-cache-bytes",
             str(prompt_cache_bytes),
         ]
+        cache_note = (
+            f"Auto-capped --prompt-cache-bytes to {selected_cache_gb:g} GB (~28% of free Metal RAM after weights) "
+            "to prevent swap. Note: --kv-bits saves RAM by disabling request batching; use --profile omlx for multi-request caching."
+        )
 
     cmd_str = " ".join(shlex.quote(a) for a in argv)
     return {
@@ -438,7 +448,9 @@ def build_mlx_serve_command(
         "port_note": port_info["note"],
         "max_kv_size": selected_ctx,
         "kv_bits": selected_kv_bits,
+        "prompt_cache_gb": selected_cache_gb,
         "prompt_cache_bytes": prompt_cache_bytes,
+        "cache_note": cache_note,
         "argv": argv,
         "command": cmd_str,
     }

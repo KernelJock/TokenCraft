@@ -132,7 +132,7 @@
             <ul class="feature-list">
               <li>Live runtime pills for <strong>Ollama</strong>, <strong>LM Studio</strong>, <strong>MLX / llama-server</strong>, and <strong>Docker Model Runner</strong>.</li>
               <li><strong>Auto-Free GPU Memory (no slowdowns):</strong> Automatically unloads competing local AI apps (<strong>Ollama</strong>, <strong>LM Studio</strong>, <strong>MLX</strong>, and <strong>oMLX</strong>) before starting a new one so your Mac stays snappy without swap thrashing.</li>
-              <li><strong>Apple MLX Tuning &amp; Port Guard:</strong> Builds ready-to-run <code>mlx_lm.server</code> / <code>oMLX</code> commands with smart cache sizing (<code>--prompt-cache-bytes</code>), switches ports automatically if <code>:8080</code> is busy, and syncs to your <code>16K / 24K / 32K</code> preset.</li>
+              <li><strong>Apple MLX Tuning &amp; Port Guard:</strong> Builds ready-to-run <code>mlx_lm.server</code> / <code>oMLX</code> commands with <code>--prompt-cache-bytes</code> auto-capped to ~28% of free Metal RAM after weights (with a clear note that <code>--kv-bits</code> disables request batching on upstream <code>mlx_lm.server</code>), switches ports automatically if <code>:8080</code> is busy, and syncs to your <code>16K / 24K / 32K</code> preset.</li>
               <li>Quantization, context window, and RAM estimate for each pick with 1-click <strong>Pull</strong> &amp; <strong>Copy</strong>.</li>
               <li>Instant <strong>16K / 24K / 32K</strong> context preset buttons, <strong>Benchmark</strong>, <strong>Free GPU</strong>, and <strong>Unload</strong>.</li>
             </ul>
@@ -156,7 +156,7 @@
             <div class="tier-label">Sweet Spot</div>
             <h4>24–36 GB (M3 / M4 / M5 Pro)</h4>
             <dl>
-              <div><dt>Recommended Model</dt><dd><code>gemma4:26b-a4b-it-qat</code> / <code>qwen2.5-coder:32b</code></dd></div>
+              <div><dt>Recommended Model</dt><dd><code>gemma4:26b-a4b-it-qat</code> / <code>qwen3-coder:30b</code><br><small style="color:var(--muted);"><code>qwen2.5-coder:32b</code> (dense) on 36 GB+</small></dd></div>
               <div><dt>Safe num_ctx / MLX KV</dt><dd><code>24K</code> (q8_0 KV, 8-bit MLX)</dd></div>
               <div><dt>Routing Preset</dt><dd>Balanced (<code>≤3 files</code> local)</dd></div>
             </dl>
@@ -165,7 +165,7 @@
             <div class="tier-label">Workstation</div>
             <h4>64 GB+ (Max / Ultra)</h4>
             <dl>
-              <div><dt>Recommended Model</dt><dd><code>qwen3-coder:30b</code> / <code>devstral:24b</code> / <code>llama3.3:70b</code></dd></div>
+              <div><dt>Recommended Model</dt><dd><code>qwen2.5-coder:32b</code> (Q8) / <code>devstral:24b</code> / <code>llama3.3:70b</code></dd></div>
               <div><dt>Safe num_ctx / MLX KV</dt><dd><code>32K–64K</code> (q8_0 KV, 8-bit MLX)</dd></div>
               <div><dt>Routing Preset</dt><dd>Aggressive (<code>≤6 files</code> local)</dd></div>
             </dl>
