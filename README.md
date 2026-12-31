@@ -1,51 +1,51 @@
 # TokenCraft ⚡
 
-> **Local-first AI telemetry cockpit, macOS menu bar HUD, and hybrid environment optimizer for Apple Silicon & Cloud coding agents.**
+**Stop burning cloud AI quotas on noisy logs, bloated context, and tasks your Mac can run for free.**
 
-**100% local — zero telemetry leaves your Mac.** Built for macOS Apple Silicon and hybrid AI coding workflows.
+TokenCraft is a native **macOS menu bar cockpit & automated hybrid environment optimizer**. It tunes your Mac for fast local AI, wires your favorite IDEs in one click, and gives you live visibility into every token saved across cloud and local models.
+
+**100% local · Zero telemetry leaves your Mac.**
+
+---
+
+## Why Developers Use TokenCraft
+
+Most AI coding setups waste **40–70% of their token budget** before writing a single line of code—reading giant build logs, scanning irrelevant folders, and sending simple fixes to paid cloud models when your Mac's GPU is sitting idle.
+
+TokenCraft fixes that automatically:
+
+- **One-Click Hybrid Environment Setup** — Detects your Mac's Unified Memory, configures Ollama / LM Studio / Apple MLX so models stay 100% on GPU (no slow CPU swap), and wires your IDEs (**Antigravity**, **Claude Code**, **Cursor**, **Windsurf**, **OpenCode**, **Zed**, **VS Code**, and **Continue.dev for JetBrains**).
+- **Automated RTK Setup (*"A Diet for Your Terminal Logs"*)** — **RTK (Rust Token Killer)** sits between your shell and your AI assistant, automatically stripping repetitive `git`, `cargo`, `pytest`, and build noise before it hits your context window—saving 60%+ on command output tokens without hiding real errors.
+- **Automated Graphify Setup (*"A GPS Map of Your Codebase"*)** — Instead of forcing your AI to read dozens of files just to understand how your project connects, **Graphify** builds a lightweight structural map of your code so agents jump straight to the right functions in a fraction of the tokens.
+- **Smart Repo Routing Rules** — Scans your local Git repositories, flags any missing setup, and deploys routing & ignore rules (`GEMINI.md`, `.cursor/rules/tokencraft.mdc`, `.windsurfrules`, `.geminiignore`, `.cursorignore`) so simple edits stay local and complex architecture goes to the cloud.
+- **Live Menu Bar Gauges & Alerts** — Track **Cache Hit Efficiency**, **Local GPU Offload**, **RTK Savings**, **Estimated Cost Saved**, and **Context Bloat `/compact` nudges** right from your toolbar.
 
 ---
 
 ## Screenshots
 
-| Live Metrics & Swift Charts | Selectable Setup & Plugins | Local Git Repo Routing Rules |
+| Live Metrics & Swift Charts | One-Click Setup & IDE Wiring | Local Git Repo Routing Rules |
 |---|---|---|
 | ![TokenCraft Metrics](docs/screenshots/metrics.png) | ![TokenCraft Setup](docs/screenshots/setup.png) | ![TokenCraft Agent Rules](docs/screenshots/agent-rules.png) |
 
 ---
 
-## Key Features
+## What’s Inside the Cockpit
 
-### 1. macOS Menu Bar App (`TokenCraft.app`)
-- **Toolbar Live Indicator**: Shows live combined token savings % right in the macOS menu bar.
-- **Circular Gauges & Swift Charts**:
-  - **Cache Hit Efficiency**, **Hardware Offload Share**, and **Local + RTK Savings** across `Session`, `Today`, `7d`, `30d`, and `All`.
-  - **Token Usage Trend** chart (Cloud Billed vs. Local GPU) + **Compute Breakdown** across models and RTK.
-  - **Estimated Cost Savings** (`~$X.XX saved`) and **Active Clients** strip (`Antigravity`, `Claude Code`, `Codex CLI`, `Local GPU`, `RTK CLI`).
-  - **Session Bloat & `/compact` Nudges** when context grows past 140K or cache efficiency drops.
-  - **Top Workspaces & Missed-Offload Attribution** flagging repos that missed local routing.
-- **Apple Silicon GPU Strip**:
-  - Displays Unified RAM vs. Safe Metal GPU Ceiling (~78% RAM) and live swap-thrashing health.
-  - **`16K` / `24K` / `32K`** context preset switcher, 1-click **Benchmark** (`tok/s` + GPU offload %), and **Unload** to immediately reclaim ~15 GB RAM.
+### 📊 Live Telemetry & Cost Savings
+- **Toolbar Readout**: Live combined token savings `%` right in your macOS menu bar.
+- **Circular Gauges & Trends**: Track **Cache Hit**, **Local Offload**, and **Local + RTK** across `Session`, `Today`, `7d`, `30d`, and `All`, plus a **Token Usage Trend** chart and **Compute Breakdown**.
+- **Multi-Client Tracking**: Unified reporting across **Antigravity**, **Claude Code**, **OpenAI Codex CLI**, **OpenCode**, **Zed**, and local GPU runs.
+- **Bloat & Missed-Offload Nudges**: Get alerted when a session grows too large (with 1-click **Copy `/compact`**) or when a workspace keeps sending local-eligible edits to the cloud.
+- **Apple Silicon GPU Strip**: Live RAM vs. Safe Metal GPU Ceiling bar, **`16K` / `24K` / `32K`** context switcher, 1-click **Benchmark** (`tok/s` + GPU %), and **Unload** to reclaim ~15 GB RAM before heavy builds.
 
-### 2. Guided Setup & Multi-Editor Deployment
-- Flags unconfigured items (`OK` vs. `MISSING`) with checkboxes so users choose what to deploy:
-  - **Ollama Metal & KV-Cache Env** (`launchctl` + `~/.zshrc`: FlashAttention, `q8_0` KV cache, calibrated context)
-  - **Calibrated Model Alias** (pulls RAM-matched `gemma4` model & creates `16k` / `24k` / `32k` alias)
-  - **TokenCraft CLI & `agy-local`** (`~/.local/bin/tokencraft` + `~/.local/bin/agy-local`)
-  - **Antigravity Plugin & MCP**, **OpenCode Local + Telemetry**, **Zed Ollama & Graphify MCP**, **VS Code Extension**
-  - **Global User Routing Rules** (`~/.gemini/GEMINI.md`, `~/.claude/CLAUDE.md`)
-  - **RTK CLI Compression** & **Graphify Code Graph MCP** (with Terminal **Install** & **Copy** buttons)
-- **Telemetry DB Maintenance**: Export CSV or prune events older than 90 days (`VACUUM`).
-- **Update Checker & Launch at Login**: Checks GitHub Releases (`KernelJock/TokenCraft`) and supports macOS `SMAppService` Launch at Login.
-
-### 3. Per-Repo Agent Rules (`tokencraft init` & `scan-repos`)
-- Automatically scans local developer folders (`~/Documents/Developer`, `~/Developer`, `~/Projects`, etc.) for `.git` repositories and flags which ones are missing routing rules.
-- Idempotently deploys `GEMINI.md` (local vs. remote routing & context hygiene), `.geminiignore`, `.antigravityignore`, `.gitignore`, `.agents/agents/rust-fixer.md`, and `graphify update .`.
-
-### 4. Multi-Client & Multi-Runtime Support
-- **AI Coding Clients**: Antigravity (`transcript.jsonl`), Claude Code (`~/.claude/projects/*/*.jsonl`), OpenAI Codex CLI (`~/.codex/sessions/**/*.jsonl`), OpenCode (`opencode-tokencraft`), Zed, and `agy-local` (`~/.tokencraft/telemetry.db`).
-- **Local LLM Runtimes**: Auto-detects and benchmarks **Ollama** (`:11434`), **LM Studio** (`:1234/v1`), and **Apple MLX / `llama-server`** (`:8080/v1`).
+### 🛠️ Guided Setup & Auto-Wiring
+- **Flags What’s Missing**: Shows `OK` vs. `MISSING` across every tool and lets you check exactly what to deploy:
+  - **Ollama Metal & KV-Cache Env** (`FlashAttention`, `q8_0` KV cache, calibrated context)
+  - **Calibrated Model Alias** (RAM-matched `gemma4` `16k` / `24k` / `32k` alias)
+  - **RTK** & **Graphify MCP** wired across Antigravity, Zed, Claude Code, Cursor, and Windsurf
+  - **OpenCode**, **VS Code** (`.vsix`), **Continue.dev** (JetBrains & VS Code), and **Global Routing Rules**
+  - **Database Maintenance**: Export telemetry to CSV or prune events older than 90 days.
 
 ---
 
@@ -71,22 +71,22 @@ open dist/TokenCraft.app
 ### CLI Installation & Commands
 
 ```bash
-# Link CLI into ~/.local/bin
 ln -sf "$(pwd)/bin/tokencraft" ~/.local/bin/tokencraft
 ```
 
-| Command | Purpose |
+| Command | What It Does |
 |---|---|
-| `tokencraft doctor [--json]` | Audit Apple Silicon RAM, Metal ceiling, Ollama/LM Studio/MLX, `rtk`, `graphify`, editors, and swap thrashing |
-| `tokencraft audit [--window session\|today\|7d\|30d\|all] [--json]` | Audit Cloud vs. Local + RTK usage, cache hit rate, bloat alerts, and per-repo breakdown |
-| `tokencraft setup [--targets ...] [--dry-run] [--json]` | Inspect or deploy environment vars, editor plugins, and global routing rules |
-| `tokencraft init [path] [--dry-run] [--skip-graphify] [--json]` | Deploy `GEMINI.md` routing rules, ignores, and `rust-fixer` agent into a repository |
-| `tokencraft scan-repos [--json]` | Scan local developer folders for Git repos missing routing rules |
-| `tokencraft benchmark [--json]` | Measure live `tok/s` and Metal GPU offload % on your active local runtime |
-| `tokencraft set-ctx <16k\|24k\|32k> [--json]` | Switch calibrated context preset in `agy-local` and `launchctl` |
-| `tokencraft unload [--json]` | Unload resident Ollama model to reclaim Unified Memory |
-| `tokencraft db-maint [--export out.csv] [--prune-days 90]` | Export SQLite telemetry to CSV or prune old events |
-| `tokencraft dashboard [--window ...]` | Generate standalone HTML/SVG gauge cockpit |
+| `tokencraft doctor [--json]` | Audits Apple Silicon RAM, Metal ceiling, Ollama/LM Studio/MLX, `rtk`, `graphify`, editors, and swap health |
+| `tokencraft audit [--window session\|today\|7d\|30d\|all] [--json]` | Audits Cloud vs. Local + RTK usage, cache hit rate, bloat alerts, and per-repo breakdown |
+| `tokencraft setup [--targets ...] [--dry-run] [--json]` | Inspects or deploys environment tuning, IDE plugins, `rtk`, `graphify-mcp`, and global routing rules |
+| `tokencraft init [path] [--dry-run] [--skip-graphify] [--json]` | Deploys routing rules, ignore files, and `rust-fixer` subagent into a repository |
+| `tokencraft scan-repos [--json]` | Scans local developer folders for Git repos missing routing rules or code graphs |
+| `tokencraft build-graph [path] [--json]` | Builds or updates a repo's Graphify structural map |
+| `tokencraft benchmark [--json]` | Measures live `tok/s` and Metal GPU offload % on Ollama, LM Studio, or Apple MLX |
+| `tokencraft set-ctx <16k\|24k\|32k> [--json]` | Switches calibrated context preset in `agy-local` and `launchctl` |
+| `tokencraft unload [--json]` | Unloads resident Ollama model to immediately free Unified Memory |
+| `tokencraft db-maint [--export out.csv] [--prune-days 90]` | Exports SQLite telemetry to CSV or prunes old events |
+| `tokencraft dashboard [--window ...]` | Generates standalone HTML/SVG gauge cockpit |
 
 ---
 
@@ -96,30 +96,13 @@ ln -sf "$(pwd)/bin/tokencraft" ~/.local/bin/tokencraft
 TokenCraft/
 ├── bin/tokencraft              # Executable CLI entrypoint
 ├── tokencraft/                 # Python telemetry, setup, benchmark, MCP & dashboard engine
-│   ├── audit.py                # Multi-client token aggregator, bloat alerts, repo breakdown
-│   ├── collectors.py           # Claude Code & Codex CLI JSONL collectors
-│   ├── doctor.py               # Hardware, swap-thrashing & multi-runtime preflight
-│   ├── setup_env.py            # Selectable env/plugin deployer & local Git repo scanner
-│   ├── init_project.py         # Per-repo routing rules & ignore file bootstrapper
-│   ├── benchmark.py            # Live tok/s & Metal GPU offload benchmarker + presets
-│   ├── dashboard.py            # Self-contained HTML/SVG gauge cockpit
-│   ├── db.py                   # SQLite WAL telemetry ledger (~/.tokencraft/telemetry.db)
-│   └── mcp_server.py           # SEP-1865 MCP App server for Antigravity
 ├── macos_hud/                  # Native SwiftUI MenuBarExtra app (TokenCraft.app)
-├── scripts/                    # build_app.sh, package_dmg.sh, generate_icon.py
+├── scripts/                    # build_app.sh, package_dmg.sh, package_vsix.sh, generate_icon.py
 ├── templates/                  # Bundled agy-local runner template
 ├── integrations/               # OpenCode v2 telemetry plugin
-├── extensions/vscode/          # VS Code extension scaffold
+├── extensions/vscode/          # VS Code extension
 ├── visualizer_app/             # Rust ratatui terminal telemetry viewer
 └── docs/screenshots/           # App screenshots
-```
-
----
-
-## Tests
-
-```bash
-PYTHONPATH=. .venv/bin/pytest tests/test_collectors.py tests/test_audit.py tests/test_setup_env.py tests/test_dashboard.py tests/test_mcp_server.py tests/test_hybrid_preflight.py
 ```
 
 ---
