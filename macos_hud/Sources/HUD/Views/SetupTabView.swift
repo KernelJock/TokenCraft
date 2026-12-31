@@ -53,8 +53,7 @@ struct SetupTabView: View {
                                 isSelected: service.selectedSetupTargets.contains(target.id),
                                 onToggle: { service.toggleSetupTarget(target.id) },
                                 onCopyHint: { hint in
-                                    service.copyToClipboard(hint)
-                                    service.copiedCommand = hint
+                                    service.notifyCopied(hint)
                                 },
                                 onRunHint: { hint in
                                     service.runInTerminal(hint)

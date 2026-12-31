@@ -355,57 +355,14 @@ struct MetricsTabView: View {
                         } else {
                             Text("Local: Stopped")
                         }
+                        Button("Models →") {
+                            service.selectedTab = .models
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.blue)
                     }
                     .font(.system(size: 9.5))
                     .foregroundStyle(.secondary)
-
-                    // Context Presets (16K / 24K / 32K) + Benchmark + Unload
-                    HStack(spacing: 5) {
-                        ForEach([("16K", "16k", 16384), ("24K", "24k", 24576), ("32K", "32k", 32768)], id: \.1) { label, key, ctxVal in
-                            let isCurrent = doc.agyLocal.defaultCtx == ctxVal
-                            Button(label) {
-                                service.setContextPreset(key)
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(isCurrent ? .blue : .secondary)
-                            .controlSize(.mini)
-                        }
-
-                        Spacer()
-
-                        let hasAnyBackend = doc.ollama.running || (doc.hybrid?.localBackends?.contains(where: \.running) ?? false)
-                        Button(service.isRunningBenchmark ? "Testing…" : "Benchmark") {
-                            service.runBenchmark()
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
-                        .disabled(!hasAnyBackend || service.isRunningBenchmark)
-
-                        if doc.ollama.activeModel != nil {
-                            Button("Unload") {
-                                service.unloadModel()
-                            }
-                            .buttonStyle(.bordered)
-                            .tint(.orange)
-                            .controlSize(.mini)
-                        }
-                    }
-
-                    if let bench = service.benchmarkResult {
-                        HStack(spacing: 6) {
-                            Image(systemName: bench.ok ? "speedometer" : "exclamationmark.triangle")
-                                .foregroundStyle(bench.ok ? .green : .orange)
-                                .font(.system(size: 10))
-                            if bench.ok {
-                                Text("\(String(format: "%.1f", bench.tokPerSec ?? 0)) tok/s · \(bench.status ?? "")")
-                                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                            } else {
-                                Text(bench.error ?? "Benchmark failed")
-                                    .font(.system(size: 9.5))
-                                    .foregroundStyle(.red)
-                            }
-                        }
-                    }
                 }
                 .padding(8)
                 .background(Color.primary.opacity(0.04))
@@ -452,8 +409,7 @@ struct MetricsTabView: View {
     }
 
     private func shortModelName(_ name: String) -> String {
-        name.replacingOccurrences(of: "gemini-", with: "")
-            .replacingOccurrences(of: ":latest", with: "")
+        name.replacingOccurrences(of: ":latest", with: "")
     }
 
     private func formatCompact(_ value: Int) -> String {

@@ -1,10 +1,10 @@
 import SwiftUI
 
 enum HUDTab: String, CaseIterable, Identifiable {
-    case metrics = "Metrics"
     case setup = "Setup"
     case models = "Models"
     case rules = "Rules"
+    case metrics = "Metrics"
 
     var id: String { rawValue }
 }
@@ -40,6 +40,7 @@ struct HUDApp: App {
 
 struct HUDPopoverView: View {
     @ObservedObject var service: TokenCraftService
+    var boundedScroll: Bool = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -174,15 +175,14 @@ struct HUDPopoverView: View {
             Divider()
 
             // Active Tab Content
-            switch service.selectedTab {
-            case .metrics:
-                MetricsTabView(service: service)
-            case .setup:
-                SetupTabView(service: service)
-            case .models:
-                ModelsTabView(service: service)
-            case .rules:
-                RulesTabView(service: service)
+            if boundedScroll {
+                ScrollView {
+                    activeTabContent
+                        .padding(.bottom, 2)
+                }
+                .frame(maxHeight: 560)
+            } else {
+                activeTabContent
             }
 
             Divider()
@@ -229,5 +229,19 @@ struct HUDPopoverView: View {
         }
         .padding(14)
         .frame(width: 410)
+    }
+
+    @ViewBuilder
+    private var activeTabContent: some View {
+        switch service.selectedTab {
+        case .setup:
+            SetupTabView(service: service)
+        case .models:
+            ModelsTabView(service: service)
+        case .rules:
+            RulesTabView(service: service)
+        case .metrics:
+            MetricsTabView(service: service)
+        }
     }
 }

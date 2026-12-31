@@ -11,13 +11,19 @@ struct RulesTabView: View {
                     Text("Routing Aggressiveness")
                         .font(.system(size: 11.5, weight: .semibold))
                     if let rec = service.doctor?.routing?.recommended {
-                        Text("Rec: \(rec.capitalized)")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.blue.opacity(0.15))
-                            .foregroundStyle(.blue)
-                            .clipShape(Capsule())
+                        Button {
+                            service.setRoutingProfile(rec)
+                        } label: {
+                            Text("Rec: \(rec.capitalized)")
+                                .font(.system(size: 8.5, weight: .bold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Color.blue.opacity(0.15))
+                                .foregroundStyle(.blue)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Apply recommended routing profile")
                     }
                     Spacer()
                 }
@@ -55,7 +61,7 @@ struct RulesTabView: View {
                     Text("Local Git Repositories")
                         .font(.system(size: 12, weight: .semibold))
                     if let scan = service.repoScan {
-                        Text("\(scan.totalRepos) repos found · \(scan.unconfiguredCount) need routing rules")
+                        Text("\(scan.totalRepos) repos found · \(scan.unconfiguredCount) \(scan.unconfiguredCount == 1 ? "needs" : "need") routing rules")
                             .font(.system(size: 10))
                             .foregroundStyle(scan.unconfiguredCount > 0 ? .orange : .green)
                     }

@@ -59,6 +59,9 @@ final class TokenCraftService: ObservableObject {
         if demoMode {
             populateDemoData()
         } else {
+            if showOnboarding {
+                selectedTab = .setup
+            }
             checkPythonAvailability()
             refreshAll()
             startPolling()
@@ -366,6 +369,16 @@ final class TokenCraftService: ObservableObject {
                     self.modelRecommendations = report.recommendations
                 }
             }
+        }
+    }
+
+    func notifyCopied(_ command: String) {
+        copyToClipboard(command)
+        copiedCommand = command
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard let self, self.copiedCommand == command else { return }
+            self.copiedCommand = nil
         }
     }
 

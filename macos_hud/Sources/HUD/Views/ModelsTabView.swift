@@ -108,8 +108,7 @@ struct ModelsTabView: View {
                                     .controlSize(.mini)
 
                                     Button("Copy") {
-                                        service.copyToClipboard(pullCmd)
-                                        service.copiedCommand = pullCmd
+                                        service.notifyCopied(pullCmd)
                                     }
                                     .buttonStyle(.bordered)
                                     .controlSize(.mini)

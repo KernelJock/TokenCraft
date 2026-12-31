@@ -23,7 +23,7 @@ enum ScreenshotRenderer {
 
         for (tab, filename) in tabs {
             service.selectedTab = tab
-            let root = HUDPopoverView(service: service)
+            let root = HUDPopoverView(service: service, boundedScroll: false)
                 .background(Color(red: 0.11, green: 0.12, blue: 0.14))
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(
