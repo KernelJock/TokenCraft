@@ -228,6 +228,32 @@ def _read_json(path):
         return None
 
 
+def check_local_backends():
+    """Detects running OpenAI-compatible local runtimes (Ollama :11434, LM Studio :1234, MLX/llama-server :8080)."""
+    backends = []
+    probes = [
+        ("Ollama", "http://127.0.0.1:11434/api/tags", "ollama"),
+        ("LM Studio", "http://127.0.0.1:1234/v1/models", "openai"),
+        ("MLX / llama-server", "http://127.0.0.1:8080/v1/models", "openai"),
+    ]
+    for name, url, kind in probes:
+        running = False
+        models = []
+        try:
+            req = urllib.request.Request(url)
+            with urllib.request.urlopen(req, timeout=0.6) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                running = True
+                if kind == "ollama":
+                    models = [m.get("name") for m in data.get("models", []) if m.get("name")]
+                else:
+                    models = [m.get("id") for m in data.get("data", []) if m.get("id")]
+        except Exception:
+            pass
+        backends.append({"name": name, "url": url, "running": running, "models": models[:5]})
+    return backends
+
+
 def check_hybrid_stack():
     """Checks the full local-first hybrid stack (Ollama env, rtk, graphify, OpenCode, Zed, telemetry DB)."""
     issues = []
@@ -395,6 +421,7 @@ def check_hybrid_stack():
         "zed": zed,
         "telemetry_db": telemetry_db,
         "memory_thrashing": mem,
+        "local_backends": check_local_backends(),
         "summary": {
             "status": status,
             "issues": issues,

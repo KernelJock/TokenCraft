@@ -1,0 +1,538 @@
+"""TokenCraft Environment Setup & Local GitHub Repo Scanner."""
+
+import json
+import os
+import platform
+import shutil
+import subprocess
+from typing import Any, Dict, List, Optional
+
+from tokencraft.doctor import check_agy_local, check_hardware, check_hybrid_stack, check_ollama
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+
+DEFAULT_SCAN_ROOTS = [
+    os.path.expanduser("~/Documents/Developer"),
+    os.path.expanduser("~/Developer"),
+    os.path.expanduser("~/Projects"),
+    os.path.expanduser("~/GitHub"),
+    os.path.expanduser("~/Code"),
+    os.path.expanduser("~/src"),
+]
+
+SKIP_DIRS = {
+    ".git",
+    "node_modules",
+    "target",
+    ".venv",
+    "venv",
+    "dist",
+    "build",
+    ".build",
+    "__pycache__",
+    ".next",
+    "Pods",
+}
+
+OLLAMA_ENV_BLOCK_START = "# >>> TokenCraft Ollama Metal Optimization >>>"
+OLLAMA_ENV_BLOCK_END = "# <<< TokenCraft Ollama Metal Optimization <<<"
+
+
+def _recommended_profile(ram_gb: float) -> Dict[str, Any]:
+    if ram_gb >= 48:
+        return {"base_model": "gemma4:26b-a4b-it-qat", "model": "gemma4-26b-32k:latest", "ctx": 32768, "tier": "48GB+"}
+    if ram_gb >= 24:
+        return {"base_model": "gemma4:26b-a4b-it-qat", "model": "gemma4-26b-24k:latest", "ctx": 24576, "tier": "24GB"}
+    return {"base_model": "gemma4:latest", "model": "gemma4-9b-16k:latest", "ctx": 16384, "tier": "16GB"}
+
+
+def inspect_setup_targets() -> Dict[str, Any]:
+    """Returns status of all selectable setup/deployment targets, flagging what isn't configured."""
+    hw = check_hardware()
+    ollama = check_ollama()
+    agy = check_agy_local()
+    hybrid = check_hybrid_stack()
+    profile = _recommended_profile(hw.get("ram_gb", 24.0))
+
+    # 1. Ollama Metal Env
+    ollama_env = hybrid.get("ollama_env", {})
+    env_ok = (
+        ollama_env.get("OLLAMA_FLASH_ATTENTION") == "1"
+        and ollama_env.get("OLLAMA_KV_CACHE_TYPE") == "q8_0"
+    )
+
+    # 2. agy-local + tokencraft CLI
+    cli_link = os.path.expanduser("~/.local/bin/tokencraft")
+    cli_ok = agy.get("exists") and agy.get("executable") and os.path.exists(cli_link)
+
+    # 3. Antigravity plugin
+    agy_plugin_dir = os.path.expanduser("~/.gemini/config/plugins/tokencraft")
+    agy_ok = (
+        os.path.exists(os.path.join(agy_plugin_dir, "plugin.json"))
+        and os.path.exists(os.path.join(agy_plugin_dir, "mcp_config.json"))
+        and os.path.exists(os.path.join(agy_plugin_dir, "skills", "tokencraft", "SKILL.md"))
+    )
+
+    # 4. OpenCode plugin + config
+    oc = hybrid.get("opencode", {})
+    oc_ok = bool(oc.get("config_exists") and oc.get("telemetry_plugin"))
+
+    # 5. Zed config
+    zed = hybrid.get("zed", {})
+    zed_ok = bool(zed.get("config_exists") and zed.get("default_provider") == "ollama" and zed.get("graphify_mcp"))
+
+    # 6. VS Code extension
+    vscode_ext_dir = os.path.expanduser("~/.vscode/extensions")
+    vscode_installed = False
+    if os.path.isdir(vscode_ext_dir):
+        vscode_installed = any("tokencraft" in name.lower() for name in os.listdir(vscode_ext_dir))
+    vscode_cli = shutil.which("code") is not None
+
+    # 7. RTK
+    rtk = hybrid.get("rtk", {})
+    rtk_ok = bool(rtk.get("installed") and (rtk.get("antigravity_hook") or rtk.get("opencode_plugin")))
+
+    # 8. Graphify
+    graphify = hybrid.get("graphify", {})
+    graphify_ok = bool(graphify.get("installed") and graphify.get("mcp_installed"))
+
+    # 9. Calibrated Ollama Model Alias
+    installed_names = {m.get("name", "") for m in ollama.get("models", [])}
+    model_ok = profile["model"] in installed_names or profile["model"].split(":")[0] in {
+        n.split(":")[0] for n in installed_names
+    }
+
+    # 10. Global User Rules (~/.gemini/GEMINI.md & ~/.claude/CLAUDE.md)
+    global_gemini = os.path.expanduser("~/.gemini/GEMINI.md")
+    global_rules_ok = False
+    if os.path.exists(global_gemini):
+        try:
+            with open(global_gemini, "r", encoding="utf-8", errors="ignore") as f:
+                global_rules_ok = "TokenCraft Local-First Routing" in f.read()
+        except OSError:
+            pass
+
+    targets = [
+        {
+            "id": "ollama_env",
+            "title": "Ollama Metal & KV-Cache Env",
+            "description": f"Sets launchctl + ~/.zshrc env (FlashAttention, q8_0 KV cache, {profile['ctx']} ctx)",
+            "configured": env_ok,
+            "recommended": True,
+            "can_auto_deploy": True,
+            "manual_hint": None,
+        },
+        {
+            "id": "ollama_model",
+            "title": f"Calibrated Model ({profile['model']})",
+            "description": f"Pulls {profile['base_model']} & creates {profile['ctx']} ctx alias for {profile['tier']} Mac",
+            "configured": model_ok,
+            "recommended": bool(ollama.get("running")),
+            "can_auto_deploy": bool(shutil.which("ollama")),
+            "manual_hint": None if shutil.which("ollama") else "brew install ollama",
+        },
+        {
+            "id": "cli_tools",
+            "title": "TokenCraft CLI & agy-local",
+            "description": "Installs ~/.local/bin/agy-local runner & links ~/.local/bin/tokencraft",
+            "configured": bool(cli_ok),
+            "recommended": True,
+            "can_auto_deploy": True,
+            "manual_hint": None,
+        },
+        {
+            "id": "antigravity",
+            "title": "Antigravity Plugin & MCP",
+            "description": "Deploys ~/.gemini/config/plugins/tokencraft (plugin, MCP server, /tokencraft skill)",
+            "configured": agy_ok,
+            "recommended": True,
+            "can_auto_deploy": True,
+            "manual_hint": None,
+        },
+        {
+            "id": "opencode",
+            "title": "OpenCode Local + Telemetry",
+            "description": "Links opencode-tokencraft.js plugin & configures local Ollama in ~/.config/opencode/opencode.json",
+            "configured": oc_ok,
+            "recommended": bool(oc.get("installed")),
+            "can_auto_deploy": True,
+            "manual_hint": None if oc.get("installed") else "brew install anomalyco/tap/opencode-v2",
+        },
+        {
+            "id": "zed",
+            "title": "Zed Ollama & Graphify MCP",
+            "description": "Configures Ollama provider & Graphify context server in ~/.config/zed/settings.json",
+            "configured": zed_ok,
+            "recommended": os.path.isdir(os.path.expanduser("~/.config/zed")) or os.path.isdir("/Applications/Zed.app"),
+            "can_auto_deploy": True,
+            "manual_hint": None,
+        },
+        {
+            "id": "vscode",
+            "title": "VS Code Extension",
+            "description": "Symlinks/installs extensions/vscode into ~/.vscode/extensions/tokencraft",
+            "configured": vscode_installed,
+            "recommended": vscode_cli or os.path.isdir(os.path.expanduser("~/.vscode")),
+            "can_auto_deploy": True,
+            "manual_hint": None,
+        },
+        {
+            "id": "rtk",
+            "title": "RTK CLI Compression",
+            "description": "Compresses noisy CLI output (git/cargo/pytest) before it hits LLM context",
+            "configured": rtk_ok,
+            "recommended": True,
+            "can_auto_deploy": bool(rtk.get("installed")),
+            "manual_hint": None if rtk.get("installed") else "brew install rtk-ai/tap/rtk && rtk init -g",
+        },
+        {
+            "id": "graphify",
+            "title": "Graphify Code Graph MCP",
+            "description": "Builds structural AST graphs for token-efficient repo exploration",
+            "configured": graphify_ok,
+            "recommended": True,
+            "can_auto_deploy": False,
+            "manual_hint": None if graphify_ok else 'uv tool install "graphifyy[mcp]"',
+        },
+        {
+            "id": "global_rules",
+            "title": "Global User Routing Rules",
+            "description": "Adds local-first routing & hygiene to ~/.gemini/GEMINI.md and ~/.claude/CLAUDE.md",
+            "configured": global_rules_ok,
+            "recommended": True,
+            "can_auto_deploy": True,
+            "manual_hint": None,
+        },
+    ]
+
+    unconfigured_count = sum(1 for t in targets if not t["configured"])
+    return {
+        "hardware": hw,
+        "recommended_profile": profile,
+        "unconfigured_count": unconfigured_count,
+        "targets": targets,
+    }
+
+
+def _backup_file(path: str):
+    if os.path.exists(path):
+        shutil.copy2(path, f"{path}.bak")
+
+
+def _load_json_dict(path: str) -> Dict[str, Any]:
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_json_dict(path: str, data: Dict[str, Any]):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    _backup_file(path)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+
+
+def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
+    """Deploys selected TokenCraft integrations and environment settings."""
+    hw = check_hardware()
+    profile = _recommended_profile(hw.get("ram_gb", 24.0))
+    applied: List[Dict[str, str]] = []
+    skipped: List[Dict[str, str]] = []
+    manual_commands: List[str] = []
+
+    for target in targets:
+        if target == "ollama_env":
+            env_vars = {
+                "OLLAMA_FLASH_ATTENTION": "1",
+                "OLLAMA_KV_CACHE_TYPE": "q8_0",
+                "OLLAMA_MAX_LOADED_MODELS": "1",
+                "OLLAMA_KEEP_ALIVE": "15m",
+                "OLLAMA_CONTEXT_LENGTH": str(profile["ctx"]),
+            }
+            zshrc = os.path.expanduser("~/.zshrc")
+            if not dry_run:
+                if platform.system() == "Darwin":
+                    for k, v in env_vars.items():
+                        subprocess.run(["launchctl", "setenv", k, v], check=False)
+                existing = ""
+                if os.path.exists(zshrc):
+                    with open(zshrc, "r", encoding="utf-8") as f:
+                        existing = f.read()
+                if OLLAMA_ENV_BLOCK_START not in existing:
+                    block = "\n" + OLLAMA_ENV_BLOCK_START + "\n"
+                    for k, v in env_vars.items():
+                        block += f'export {k}="{v}"\n'
+                    block += OLLAMA_ENV_BLOCK_END + "\n"
+                    with open(zshrc, "a", encoding="utf-8") as f:
+                        f.write(block)
+            applied.append({
+                "target": "ollama_env",
+                "detail": f"Configured launchctl & ~/.zshrc ({profile['ctx']} ctx, q8_0 KV, FlashAttention)",
+            })
+
+        elif target == "ollama_model":
+            ollama_bin = shutil.which("ollama")
+            if not ollama_bin:
+                skipped.append({"target": "ollama_model", "reason": "ollama binary not found"})
+                manual_commands.append("brew install ollama")
+            else:
+                if not dry_run:
+                    import tempfile
+                    ollama_info = check_ollama()
+                    installed = {m.get("name", "") for m in ollama_info.get("models", [])}
+                    if profile["base_model"] not in installed:
+                        subprocess.run([ollama_bin, "pull", profile["base_model"]], check=False)
+                    with tempfile.NamedTemporaryFile("w", suffix=".Modelfile", delete=False) as mf:
+                        mf.write(f"FROM {profile['base_model']}\nPARAMETER num_ctx {profile['ctx']}\n")
+                        mf_path = mf.name
+                    try:
+                        subprocess.run([ollama_bin, "create", profile["model"], "-f", mf_path], check=False)
+                    finally:
+                        if os.path.exists(mf_path):
+                            os.remove(mf_path)
+                applied.append({
+                    "target": "ollama_model",
+                    "detail": f"Calibrated {profile['model']} ({profile['ctx']} ctx) from {profile['base_model']}",
+                })
+
+        elif target == "cli_tools":
+            local_bin = os.path.expanduser("~/.local/bin")
+            cli_src = os.path.join(REPO_ROOT, "bin", "tokencraft")
+            cli_dst = os.path.join(local_bin, "tokencraft")
+            agy_src = os.path.join(REPO_ROOT, "templates", "agy-local")
+            agy_dst = os.path.join(local_bin, "agy-local")
+            if not dry_run:
+                os.makedirs(local_bin, exist_ok=True)
+                if os.path.exists(cli_src):
+                    if os.path.islink(cli_dst) or os.path.exists(cli_dst):
+                        if os.path.realpath(cli_dst) != os.path.realpath(cli_src):
+                            os.remove(cli_dst)
+                            os.symlink(cli_src, cli_dst)
+                    else:
+                        os.symlink(cli_src, cli_dst)
+                if os.path.exists(agy_src) and not os.path.exists(agy_dst):
+                    shutil.copy2(agy_src, agy_dst)
+                    os.chmod(agy_dst, 0o755)
+            applied.append({"target": "cli_tools", "detail": f"Installed {agy_dst} & linked {cli_dst}"})
+
+        elif target == "antigravity":
+            plugin_dir = os.path.expanduser("~/.gemini/config/plugins/tokencraft")
+            skill_dir = os.path.join(plugin_dir, "skills", "tokencraft")
+            if not dry_run:
+                os.makedirs(skill_dir, exist_ok=True)
+                plugin_json = {
+                    "name": "tokencraft",
+                    "displayName": "TokenCraft",
+                    "version": "0.2.0",
+                    "description": "Local-first AI token telemetry cockpit, gauge dashboard, and hardware calibration doctor.",
+                    "author": "TokenCraft",
+                    "skills": ["skills/tokencraft"],
+                    "mcpServers": ["tokencraft"],
+                }
+                mcp_cfg = {
+                    "mcpServers": {
+                        "tokencraft": {
+                            "command": "python3",
+                            "args": [os.path.join(REPO_ROOT, "tokencraft", "mcp_server.py")],
+                        }
+                    }
+                }
+                with open(os.path.join(plugin_dir, "plugin.json"), "w", encoding="utf-8") as f:
+                    json.dump(plugin_json, f, indent=2)
+                with open(os.path.join(plugin_dir, "mcp_config.json"), "w", encoding="utf-8") as f:
+                    json.dump(mcp_cfg, f, indent=2)
+                skill_md_path = os.path.join(skill_dir, "SKILL.md")
+                if not os.path.exists(skill_md_path):
+                    with open(skill_md_path, "w", encoding="utf-8") as f:
+                        f.write(
+                            "---\nname: tokencraft\n"
+                            "description: Audit AI token usage, inspect context cache efficiency, render interactive SVG gauge dashboards, and diagnose local hardware limits with tokencraft doctor.\n"
+                            "---\n\nRun `tokencraft audit` or call `tokencraft_render_dashboard`.\n"
+                        )
+            applied.append({"target": "antigravity", "detail": f"Deployed Antigravity plugin to {plugin_dir}"})
+
+        elif target == "opencode":
+            oc_dir = os.path.expanduser("~/.config/opencode")
+            plugins_dir = os.path.join(oc_dir, "plugins")
+            src_plugin = os.path.join(REPO_ROOT, "integrations", "opencode-tokencraft", "index.js")
+            dst_plugin = os.path.join(plugins_dir, "opencode-tokencraft.js")
+            oc_json_path = os.path.join(oc_dir, "opencode.json")
+            if not dry_run:
+                os.makedirs(plugins_dir, exist_ok=True)
+                if os.path.exists(src_plugin):
+                    if os.path.islink(dst_plugin) or os.path.exists(dst_plugin):
+                        os.remove(dst_plugin)
+                    os.symlink(src_plugin, dst_plugin)
+                cfg = _load_json_dict(oc_json_path)
+                cfg.setdefault("provider", {})
+                if isinstance(cfg["provider"], dict) and "ollama" not in cfg["provider"]:
+                    cfg["provider"]["ollama"] = {
+                        "npm": "@ai-sdk/openai-compatible",
+                        "options": {"baseURL": "http://127.0.0.1:11434/v1"},
+                        "models": {profile["model"]: {"name": profile["model"]}},
+                    }
+                cfg.setdefault("model", f"ollama/{profile['model']}")
+                _write_json_dict(oc_json_path, cfg)
+            applied.append({"target": "opencode", "detail": "Wired opencode-tokencraft.js and local Ollama in opencode.json"})
+
+        elif target == "zed":
+            zed_path = os.path.expanduser("~/.config/zed/settings.json")
+            if not dry_run:
+                cfg = _load_json_dict(zed_path)
+                lm = cfg.setdefault("language_models", {})
+                if isinstance(lm, dict):
+                    ollama_cfg = lm.setdefault("ollama", {})
+                    if isinstance(ollama_cfg, dict):
+                        ollama_cfg.setdefault("api_url", "http://127.0.0.1:11434")
+                ctx_srv = cfg.setdefault("context_servers", {})
+                graphify_mcp = shutil.which("graphify-mcp") or os.path.expanduser("~/.local/bin/graphify-mcp")
+                if isinstance(ctx_srv, dict) and os.path.exists(graphify_mcp) and "graphify" not in ctx_srv:
+                    ctx_srv["graphify"] = {"command": graphify_mcp, "args": []}
+                _write_json_dict(zed_path, cfg)
+            applied.append({"target": "zed", "detail": "Updated ~/.config/zed/settings.json with Ollama & Graphify MCP"})
+
+        elif target == "vscode":
+            ext_src = os.path.join(REPO_ROOT, "extensions", "vscode")
+            ext_dst = os.path.expanduser("~/.vscode/extensions/tokencraft-vscode")
+            if os.path.isdir(ext_src):
+                if not dry_run:
+                    os.makedirs(os.path.dirname(ext_dst), exist_ok=True)
+                    if os.path.islink(ext_dst) or os.path.exists(ext_dst):
+                        if os.path.islink(ext_dst):
+                            os.remove(ext_dst)
+                    if not os.path.exists(ext_dst):
+                        os.symlink(ext_src, ext_dst)
+                applied.append({"target": "vscode", "detail": f"Linked {ext_dst} -> {ext_src}"})
+            else:
+                skipped.append({"target": "vscode", "reason": "extensions/vscode directory not found"})
+
+        elif target == "rtk":
+            rtk_bin = shutil.which("rtk")
+            if rtk_bin:
+                if not dry_run:
+                    subprocess.run([rtk_bin, "init", "-g"], check=False)
+                applied.append({"target": "rtk", "detail": "Ran `rtk init -g`"})
+            else:
+                skipped.append({"target": "rtk", "reason": "rtk binary not installed"})
+                manual_commands.append("brew install rtk-ai/tap/rtk && rtk init -g")
+
+        elif target == "graphify":
+            if shutil.which("graphify"):
+                applied.append({"target": "graphify", "detail": "Graphify already installed"})
+            else:
+                skipped.append({"target": "graphify", "reason": "graphify not installed"})
+                manual_commands.append('uv tool install "graphifyy[mcp]"')
+
+        elif target == "global_rules":
+            marker = "# >>> TokenCraft Local-First Routing >>>"
+            block = (
+                f"\n{marker}\n"
+                "## Local-First Routing (TokenCraft)\n"
+                "- Delegate single-module edits, compiler/borrow-checker fixes, lint cleanup, and unit test loops to `~/.local/bin/agy-local --dir <target_dir> \"<scoped_task>\"`.\n"
+                "- Never read `target/`, `node_modules/`, `Cargo.lock`, or `package-lock.json` in full; grep first and read narrow line ranges.\n"
+                "# <<< TokenCraft Local-First Routing <<<\n"
+            )
+            updated_files = []
+            for path in (os.path.expanduser("~/.gemini/GEMINI.md"), os.path.expanduser("~/.claude/CLAUDE.md")):
+                if not dry_run:
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    existing = ""
+                    if os.path.exists(path):
+                        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                            existing = f.read()
+                    if marker not in existing:
+                        with open(path, "a", encoding="utf-8") as f:
+                            f.write(block)
+                        updated_files.append(os.path.basename(path))
+                else:
+                    updated_files.append(os.path.basename(path))
+            applied.append({
+                "target": "global_rules",
+                "detail": f"Configured global routing in {', '.join(updated_files) if updated_files else 'global files (already present)'}",
+            })
+
+    return {
+        "dry_run": dry_run,
+        "applied": applied,
+        "skipped": skipped,
+        "manual_commands": manual_commands,
+    }
+
+
+def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> Dict[str, Any]:
+    """Scans local developer directories for Git repositories and checks TokenCraft routing status."""
+    search_roots = [os.path.expanduser(r) for r in (roots or DEFAULT_SCAN_ROOTS)]
+    seen = set()
+    repos: List[Dict[str, Any]] = []
+
+    def _walk(current: str, depth: int):
+        if depth > max_depth or not os.path.isdir(current):
+            return
+        real = os.path.realpath(current)
+        if real in seen:
+            return
+        seen.add(real)
+
+        if depth > 0 and os.path.isdir(os.path.join(current, ".git")):
+            gemini_md = os.path.join(current, "GEMINI.md")
+            has_rules = False
+            if os.path.exists(gemini_md):
+                try:
+                    with open(gemini_md, "r", encoding="utf-8", errors="ignore") as f:
+                        txt = f.read()
+                        has_rules = "agy-local" in txt or "Local-First Routing" in txt
+                except Exception:
+                    pass
+
+            has_ignores = (
+                os.path.exists(os.path.join(current, ".geminiignore"))
+                and os.path.exists(os.path.join(current, ".antigravityignore"))
+            )
+            has_graphify = os.path.exists(os.path.join(current, "graphify-out", "graph.json"))
+            is_rust = os.path.exists(os.path.join(current, "Cargo.toml"))
+            has_rust_fixer = os.path.exists(os.path.join(current, ".agents", "agents", "rust-fixer.md"))
+            configured = has_rules and has_ignores and (not is_rust or has_rust_fixer)
+
+            repos.append({
+                "name": os.path.basename(current),
+                "path": current,
+                "configured": configured,
+                "has_gemini_rules": has_rules,
+                "has_ignores": has_ignores,
+                "has_graphify": has_graphify,
+                "is_rust": is_rust,
+                "has_rust_fixer": has_rust_fixer,
+            })
+            if depth > 0:
+                return  # Do not recurse inside project repos for nested submodules
+
+        try:
+            entries = sorted(os.listdir(current))
+        except OSError:
+            return
+
+        for name in entries:
+            if name in SKIP_DIRS or name.startswith("."):
+                continue
+            full = os.path.join(current, name)
+            if os.path.isdir(full):
+                _walk(full, depth + 1)
+
+    for root in search_roots:
+        if os.path.isdir(root):
+            _walk(root, 0)
+
+    repos.sort(key=lambda r: (r["configured"], r["name"].lower()))
+    unconfigured = sum(1 for r in repos if not r["configured"])
+    return {
+        "roots_scanned": [r for r in search_roots if os.path.isdir(r)],
+        "total_repos": len(repos),
+        "unconfigured_count": unconfigured,
+        "repos": repos,
+    }

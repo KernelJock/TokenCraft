@@ -2,15 +2,31 @@ from datetime import datetime, timedelta, timezone
 import glob
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
 from typing import Dict, Any, Optional, Tuple
+from tokencraft.collectors import collect_claude_code, collect_codex_cli
 from tokencraft.db import DB_PATH
 
 LEDGER_PATH = os.path.expanduser("~/.tokencraft/local_telemetry.jsonl")
 BRAIN_GLOB = os.path.expanduser("~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl")
 VALID_WINDOWS = ("session", "today", "7d", "30d", "all")
+_BUILD_TEST_RE = re.compile(
+    r"\b(cargo\s+(check|clippy|test|build)|pytest|npm\s+(run\s+)?test|tsc|eslint|ruff)\b"
+)
+_REPO_PATH_RE = re.compile(r"(/Users/[^/\s\"'\\]+(?:/Documents)?/Developer/([^/\s\"'\\;&|`]+))")
+_NOISY_READ_RE = re.compile(r"(Cargo\.lock|package-lock\.json|/target/|/node_modules/)")
+
+
+def _extract_repo_from_text(text: str) -> Optional[tuple]:
+    if not text:
+        return None
+    m = _REPO_PATH_RE.search(text)
+    if m and os.path.isdir(m.group(1)):
+        return (m.group(2), m.group(1))
+    return None
 
 
 def _parse_iso_utc(ts: Optional[str]) -> Optional[datetime]:
@@ -243,6 +259,12 @@ def _accumulate_transcript(
     if not os.path.exists(tpath):
         return earliest, matched
 
+    last_was_build_cmd = False
+    pending_build_failure = False
+    missed = agg["missed_local_offloads"]
+    repos = agg.setdefault("_repos", {})
+    active_repo: Optional[tuple] = None
+
     with open(tpath, "r", encoding="utf-8") as f:
         for line in f:
             line = line.strip()
@@ -259,6 +281,70 @@ def _accumulate_transcript(
             dt = _parse_iso_utc(entry.get("created_at"))
             if since_utc is not None and dt is not None and dt < since_utc:
                 continue
+
+            entry_type = entry.get("type")
+            if entry_type == "PLANNER_RESPONSE":
+                tool_calls = entry.get("tool_calls") or []
+                if tool_calls:
+                    delegated_local = False
+                    edit_count = 0
+                    write_count = 0
+                    saw_build_cmd = False
+                    for tc in tool_calls:
+                        tc_name = tc.get("name") or ""
+                        tc_args = tc.get("args") or {}
+                        path_arg = str(tc_args.get("Path") or "")
+                        cmd_arg = str(tc_args.get("CommandLine") or "")
+                        found_repo = _extract_repo_from_text(path_arg) or _extract_repo_from_text(cmd_arg)
+                        if found_repo:
+                            active_repo = found_repo
+
+                        if tc_name == "read_file":
+                            s_line = tc_args.get("StartLine")
+                            e_line = tc_args.get("EndLine")
+                            if _NOISY_READ_RE.search(path_arg) or (
+                                path_arg.endswith((".py", ".rs", ".ts", ".js", ".swift"))
+                                and e_line is not None and s_line is not None and (int(e_line) - int(s_line)) > 350
+                            ):
+                                agg["_unscoped_reads"] = agg.get("_unscoped_reads", 0) + 1
+                        elif tc_name == "invoke_subagent":
+                            type_name = str(tc_args.get("TypeName") or "")
+                            if "local-coder" in type_name or "rust-fixer" in type_name:
+                                delegated_local = True
+                        elif tc_name == "run_command":
+                            if "agy-local" in cmd_arg:
+                                delegated_local = True
+                            elif _BUILD_TEST_RE.search(cmd_arg):
+                                saw_build_cmd = True
+                        elif tc_name == "edit_file":
+                            edit_count += 1
+                        elif tc_name == "write_file":
+                            write_count += 1
+
+                    turn_missed = False
+                    if delegated_local:
+                        missed["local_delegations"] += 1
+                        pending_build_failure = False
+                    elif pending_build_failure and (edit_count + write_count) > 0:
+                        missed["repair_loops"] += 1
+                        pending_build_failure = False
+                        turn_missed = True
+                    elif edit_count == 1 and write_count == 0:
+                        missed["single_file_edits"] += 1
+                        turn_missed = True
+
+                    if turn_missed and active_repo:
+                        r_name, r_path = active_repo
+                        r_entry = repos.setdefault(r_name, {"name": r_name, "path": r_path, "cloud_tokens": 0, "missed_local": 0})
+                        r_entry["missed_local"] += 1
+
+                    last_was_build_cmd = saw_build_cmd
+            elif entry_type == "GENERIC":
+                exit_code = entry.get("exit_code")
+                if exit_code is not None:
+                    if exit_code != 0 and last_was_build_cmd:
+                        pending_build_failure = True
+                    last_was_build_cmd = False
 
             in_tokens = int(entry.get("input_tokens", 0) or 0)
             cache_read = int(entry.get("cache_read_tokens", 0) or 0)
@@ -281,23 +367,103 @@ def _accumulate_transcript(
             matched += 1
 
             model = entry.get("model") or "unknown"
-            agg["cloud_models"][model] = agg["cloud_models"].get(model, 0) + in_tokens + out_tokens
+            turn_billed = in_tokens + out_tokens
+            agg["cloud_models"][model] = agg["cloud_models"].get(model, 0) + turn_billed
+            agg["_latest_context_tokens"] = in_tokens + cache_read
+
+            if active_repo:
+                r_name, r_path = active_repo
+                r_entry = repos.setdefault(r_name, {"name": r_name, "path": r_path, "cloud_tokens": 0, "missed_local": 0})
+                r_entry["cloud_tokens"] += turn_billed
+
+            if dt is not None:
+                bucket_fmt = "%H:00" if agg.get("window") in ("session", "today") else "%m-%d"
+                b_key = dt.astimezone().strftime(bucket_fmt)
+                buckets = agg.setdefault("_cloud_buckets", {})
+                buckets[b_key] = buckets.get(b_key, 0) + turn_billed
 
     return earliest, matched
 
 
-def _finalize_audit(agg: Dict[str, Any], local: Dict[str, Any], rtk: Dict[str, Any]) -> Dict[str, Any]:
+def _build_local_buckets(window: str, since_utc: Optional[datetime] = None) -> Dict[str, int]:
+    buckets: Dict[str, int] = {}
+    if not os.path.exists(DB_PATH):
+        return buckets
+    bucket_fmt = "%H:00" if window in ("session", "today") else "%m-%d"
+    try:
+        conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
+        rows = conn.execute(
+            "SELECT timestamp, prompt_tokens, completion_tokens FROM events WHERE source = 'local'"
+        ).fetchall()
+        conn.close()
+        for ts, p_tok, c_tok in rows:
+            dt = _parse_iso_utc(str(ts)) if ts else None
+            if dt is None:
+                continue
+            if since_utc is not None and dt < since_utc:
+                continue
+            b_key = dt.astimezone().strftime(bucket_fmt)
+            buckets[b_key] = buckets.get(b_key, 0) + int(p_tok or 0) + int(c_tok or 0)
+    except Exception:
+        pass
+    return buckets
+
+
+def _finalize_audit(
+    agg: Dict[str, Any],
+    local: Dict[str, Any],
+    rtk: Dict[str, Any],
+    since_utc: Optional[datetime] = None,
+) -> Dict[str, Any]:
     explicit_sum = agg.pop("_explicit_billed_sum", 0)
     saw_explicit = agg.pop("_saw_explicit_billed", False)
+    cloud_buckets = agg.pop("_cloud_buckets", {})
+    repos_map = agg.pop("_repos", {})
+    latest_ctx = int(agg.pop("_latest_context_tokens", 0) or 0)
+    unscoped_reads = int(agg.pop("_unscoped_reads", 0) or 0)
     agg["billed_tokens"] = explicit_sum if saw_explicit else (agg["input_tokens"] + agg["output_tokens"])
     agg["total_cloud_tokens"] = agg["input_tokens"] + agg["cache_read_tokens"] + agg["output_tokens"]
+
+    local_total = int(local.get("total_tokens", 0) or 0)
+    rtk_saved = int(rtk.get("total_saved", 0) or 0)
+    antigravity_billed = agg["billed_tokens"]
+
+    # Merge multi-client collectors (Claude Code & Codex CLI) on timeframe windows
+    extra_clients: List[Dict[str, Any]] = []
+    if agg.get("window") != "session":
+        for collector in (collect_claude_code, collect_codex_cli):
+            c_res = collector(since_utc=since_utc)
+            if c_res["turns"] > 0:
+                extra_clients.append({"name": c_res["client"], "tokens": c_res["billed_tokens"], "kind": "cloud"})
+                agg["input_tokens"] += c_res["input_tokens"]
+                agg["cache_read_tokens"] += c_res["cache_read_tokens"]
+                agg["output_tokens"] += c_res["output_tokens"]
+                agg["billed_tokens"] += c_res["billed_tokens"]
+                agg["total_cloud_tokens"] += c_res["input_tokens"] + c_res["cache_read_tokens"] + c_res["output_tokens"]
+                agg["total_turns"] += c_res["turns"]
+                for m_k, m_v in c_res["models"].items():
+                    agg["cloud_models"][m_k] = agg["cloud_models"].get(m_k, 0) + m_v
+                if agg.get("window") not in ("session", "today"):
+                    for b_k, b_v in c_res["buckets"].items():
+                        cloud_buckets[b_k] = cloud_buckets.get(b_k, 0) + b_v
+                for r_name, r_val in c_res["repos"].items():
+                    existing = repos_map.setdefault(r_name, {"name": r_name, "path": r_val["path"], "cloud_tokens": 0, "missed_local": 0})
+                    existing["cloud_tokens"] += r_val["cloud_tokens"]
+
+    clients: List[Dict[str, Any]] = []
+    if antigravity_billed > 0:
+        clients.append({"name": "Antigravity", "tokens": int(antigravity_billed), "kind": "cloud"})
+    clients.extend(extra_clients)
+    if local_total > 0:
+        clients.append({"name": "Local GPU", "tokens": int(local_total), "kind": "local"})
+    if rtk_saved > 0:
+        clients.append({"name": "RTK CLI", "tokens": int(rtk_saved), "kind": "rtk"})
+    agg["clients"] = clients
 
     prompt_total = agg["input_tokens"] + agg["cache_read_tokens"]
     if prompt_total > 0:
         agg["cache_hit_rate"] = round((float(agg["cache_read_tokens"]) / float(prompt_total)) * 100.0, 1)
 
-    local_total = int(local.get("total_tokens", 0) or 0)
-    rtk_saved = int(rtk.get("total_saved", 0) or 0)
     combined = local_total + agg["billed_tokens"]
     if combined > 0:
         agg["offload_ratio"] = round((float(local_total) / float(combined)) * 100.0, 1)
@@ -311,6 +477,76 @@ def _finalize_audit(agg: Dict[str, Any], local: Dict[str, Any], rtk: Dict[str, A
 
     agg["local"] = local
     agg["rtk"] = rtk
+    missed = agg.get("missed_local_offloads") or {}
+    missed["total_missed"] = int(missed.get("repair_loops", 0)) + int(missed.get("single_file_edits", 0))
+    agg["missed_local_offloads"] = missed
+
+    # Timeline for Swift Charts
+    local_buckets = _build_local_buckets(agg.get("window", "session"), since_utc=since_utc)
+    all_keys = sorted(set(cloud_buckets.keys()) | set(local_buckets.keys()))[-12:]
+    agg["timeline"] = [
+        {
+            "label": k,
+            "cloud_billed": int(cloud_buckets.get(k, 0)),
+            "local_tokens": int(local_buckets.get(k, 0)),
+        }
+        for k in all_keys
+    ]
+
+    # Model / Engine Breakdown for Charts
+    breakdown: List[Dict[str, Any]] = []
+    for m_name, m_tok in (agg.get("cloud_models") or {}).items():
+        if m_tok > 0:
+            breakdown.append({"name": m_name, "tokens": int(m_tok), "kind": "cloud"})
+    for m_name, m_tok in (local.get("models") or {}).items():
+        if m_tok > 0:
+            breakdown.append({"name": m_name, "tokens": int(m_tok), "kind": "local"})
+    if rtk_saved > 0:
+        breakdown.append({"name": "RTK CLI Compression", "tokens": int(rtk_saved), "kind": "rtk"})
+    breakdown.sort(key=lambda x: -x["tokens"])
+    agg["model_breakdown"] = breakdown[:6]
+
+    # 1. Session Bloat & /compact Nudge
+    turns = max(int(agg.get("total_turns", 0) or 0), 1)
+    avg_turn = int(agg["billed_tokens"] // turns)
+    bloat_reason = None
+    if latest_ctx >= 140_000:
+        bloat_reason = f"Context reached {latest_ctx // 1000}K tokens — run /compact to cut per-turn cost"
+    elif turns >= 25 and agg.get("cache_hit_rate", 100.0) < 75.0:
+        bloat_reason = f"Cache hit dropped to {agg['cache_hit_rate']}% over {turns} turns — consider /compact"
+    elif unscoped_reads >= 3:
+        bloat_reason = f"{unscoped_reads} large/lockfile reads detected — check .geminiignore"
+
+    agg["bloat_alert"] = {
+        "active": bloat_reason is not None,
+        "reason": bloat_reason or "",
+        "latest_context_tokens": latest_ctx,
+        "avg_turn_tokens": avg_turn,
+        "unscoped_reads": unscoped_reads,
+    }
+
+    # 3 & 5. Per-Repo Breakdown + Actionable Missed-Offload Attribution
+    repo_list = sorted(repos_map.values(), key=lambda r: -(r["cloud_tokens"] + r["missed_local"] * 10_000))
+    for r in repo_list:
+        r_path = r["path"]
+        r["has_rules"] = os.path.exists(os.path.join(r_path, "GEMINI.md")) and os.path.exists(
+            os.path.join(r_path, ".geminiignore")
+        )
+    agg["repo_breakdown"] = repo_list[:5]
+
+    # 4. Estimated Cost & Savings (conservative blended rates: $1.25/1M in, $0.12/1M cache, $5.00/1M out)
+    in_cost = (float(agg["input_tokens"]) / 1_000_000.0) * 1.25
+    cache_cost = (float(agg["cache_read_tokens"]) / 1_000_000.0) * 0.12
+    out_cost = (float(agg["output_tokens"]) / 1_000_000.0) * 5.00
+    agg["estimated_cloud_cost_usd"] = round(in_cost + cache_cost + out_cost, 2)
+
+    cache_saved = (float(agg["cache_read_tokens"]) / 1_000_000.0) * (1.25 - 0.12)
+    local_saved = (float(local.get("prompt_tokens", 0) or 0) / 1_000_000.0) * 1.25 + (
+        float(local.get("eval_tokens", 0) or 0) / 1_000_000.0
+    ) * 5.00
+    rtk_saved_usd = (float(rtk_saved) / 1_000_000.0) * 1.25
+    agg["estimated_savings_usd"] = round(cache_saved + local_saved + rtk_saved_usd, 2)
+
     return agg
 
 
@@ -337,6 +573,12 @@ def parse_transcript(
         "total_turns": 0,
         "cloud_models": {},
         "offload_ratio": 0.0,
+        "missed_local_offloads": {
+            "repair_loops": 0,
+            "single_file_edits": 0,
+            "local_delegations": 0,
+            "total_missed": 0,
+        },
         "_explicit_billed_sum": 0,
         "_saw_explicit_billed": False,
     }
@@ -345,7 +587,7 @@ def parse_transcript(
     effective_since = since_utc if since_utc is not None else (earliest if window == "session" else None)
     local = get_local_telemetry(since_utc=effective_since)
     rtk = get_rtk_telemetry(since_utc=effective_since)
-    return _finalize_audit(agg, local, rtk)
+    return _finalize_audit(agg, local, rtk, since_utc=effective_since)
 
 
 def collect_audit(
@@ -386,6 +628,12 @@ def collect_audit(
         "total_turns": 0,
         "cloud_models": {},
         "offload_ratio": 0.0,
+        "missed_local_offloads": {
+            "repair_loops": 0,
+            "single_file_edits": 0,
+            "local_delegations": 0,
+            "total_missed": 0,
+        },
         "_explicit_billed_sum": 0,
         "_saw_explicit_billed": False,
     }
@@ -400,7 +648,7 @@ def collect_audit(
     agg["session_id"] = f"{session_count} sessions" if session_count != 1 else "1 session"
     local = get_local_telemetry(since_utc=since_utc)
     rtk = get_rtk_telemetry(since_utc=since_utc)
-    return _finalize_audit(agg, local, rtk)
+    return _finalize_audit(agg, local, rtk, since_utc=since_utc)
 
 
 def print_audit_report(data: Dict[str, Any]):
@@ -449,4 +697,10 @@ def print_audit_report(data: Dict[str, Any]):
     print(f"\n[Offload Share]")
     print(f"  Local offload:    {data.get('offload_ratio', 0.0)}% (local / (local + cloud billed))")
     print(f"  Combined saved:   {combined_saved:,} ({combined_ratio}% | {local_total:,} local + {rtk_saved:,} RTK)")
+    missed = data.get("missed_local_offloads") or {}
+    if missed:
+        print(f"\n[Local-First Routing]")
+        print(f"  Local delegations:    {missed.get('local_delegations', 0):,}")
+        print(f"  Missed repair loops:  {missed.get('repair_loops', 0):,}")
+        print(f"  Missed 1-file edits:  {missed.get('single_file_edits', 0):,}")
     print("=" * 60)

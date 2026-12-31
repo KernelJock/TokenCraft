@@ -13,3 +13,7 @@ target/
 .venv/
 venv/
 .pytest_cache/
+dist/
+macos_hud/.build/
+*.dmg
+*.app/

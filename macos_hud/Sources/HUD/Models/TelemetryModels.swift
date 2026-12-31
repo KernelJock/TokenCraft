@@ -1,0 +1,512 @@
+import Foundation
+
+enum TimeWindow: String, CaseIterable, Identifiable {
+    case session = "session"
+    case today = "today"
+    case week = "7d"
+    case month = "30d"
+    case all = "all"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .session: return "Session"
+        case .today: return "Today"
+        case .week: return "7d"
+        case .month: return "30d"
+        case .all: return "All"
+        }
+    }
+}
+
+struct AuditReport: Codable {
+    let sessionId: String
+    let window: String
+    let windowLabel: String
+    let sessionCount: Int
+    let cacheHitRate: Double
+    let inputTokens: Int
+    let cacheReadTokens: Int
+    let outputTokens: Int
+    let billedTokens: Int
+    let totalCloudTokens: Int
+    let totalTurns: Int
+    let offloadRatio: Double
+    let combinedSavedTokens: Int
+    let combinedSavingsRatio: Double
+    let missedLocalOffloads: MissedOffloads?
+    let local: LocalTelemetry
+    let rtk: RtkTelemetry?
+    let timeline: [TimelinePoint]?
+    let modelBreakdown: [ModelBreakdownItem]?
+    let bloatAlert: BloatAlert?
+    let repoBreakdown: [RepoUsageItem]?
+    let clients: [ClientUsageItem]?
+    let estimatedSavingsUsd: Double?
+    let estimatedCloudCostUsd: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case window
+        case windowLabel = "window_label"
+        case sessionCount = "session_count"
+        case cacheHitRate = "cache_hit_rate"
+        case inputTokens = "input_tokens"
+        case cacheReadTokens = "cache_read_tokens"
+        case outputTokens = "output_tokens"
+        case billedTokens = "billed_tokens"
+        case totalCloudTokens = "total_cloud_tokens"
+        case totalTurns = "total_turns"
+        case offloadRatio = "offload_ratio"
+        case combinedSavedTokens = "combined_saved_tokens"
+        case combinedSavingsRatio = "combined_savings_ratio"
+        case missedLocalOffloads = "missed_local_offloads"
+        case local
+        case rtk
+        case timeline
+        case modelBreakdown = "model_breakdown"
+        case bloatAlert = "bloat_alert"
+        case repoBreakdown = "repo_breakdown"
+        case clients
+        case estimatedSavingsUsd = "estimated_savings_usd"
+        case estimatedCloudCostUsd = "estimated_cloud_cost_usd"
+    }
+}
+
+struct BenchmarkResult: Codable {
+    let ok: Bool
+    let model: String?
+    let numCtx: Int?
+    let tokPerSec: Double?
+    let gpuOffloadPct: Double?
+    let vramGb: Double?
+    let status: String?
+    let error: String?
+
+    enum CodingKeys: String, CodingKey {
+        case ok, model, status, error
+        case numCtx = "num_ctx"
+        case tokPerSec = "tok_per_sec"
+        case gpuOffloadPct = "gpu_offload_pct"
+        case vramGb = "vram_gb"
+    }
+}
+
+struct DbMaintResult: Codable {
+    let exported: Int?
+    let path: String?
+    let pruned: Int?
+}
+
+struct ClientUsageItem: Codable, Identifiable {
+    var id: String { name }
+    let name: String
+    let tokens: Int
+    let kind: String
+}
+
+struct BloatAlert: Codable {
+    let active: Bool
+    let reason: String
+    let latestContextTokens: Int
+    let avgTurnTokens: Int
+    let unscopedReads: Int
+
+    enum CodingKeys: String, CodingKey {
+        case active, reason
+        case latestContextTokens = "latest_context_tokens"
+        case avgTurnTokens = "avg_turn_tokens"
+        case unscopedReads = "unscoped_reads"
+    }
+}
+
+struct RepoUsageItem: Codable, Identifiable {
+    var id: String { path }
+    let name: String
+    let path: String
+    let cloudTokens: Int
+    let missedLocal: Int
+    let hasRules: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case name, path
+        case cloudTokens = "cloud_tokens"
+        case missedLocal = "missed_local"
+        case hasRules = "has_rules"
+    }
+}
+
+struct TimelinePoint: Codable, Identifiable {
+    var id: String { label }
+    let label: String
+    let cloudBilled: Int
+    let localTokens: Int
+
+    enum CodingKeys: String, CodingKey {
+        case label
+        case cloudBilled = "cloud_billed"
+        case localTokens = "local_tokens"
+    }
+}
+
+struct ModelBreakdownItem: Codable, Identifiable {
+    var id: String { "\(kind)-\(name)" }
+    let name: String
+    let tokens: Int
+    let kind: String
+}
+
+struct MissedOffloads: Codable {
+    let repairLoops: Int
+    let singleFileEdits: Int
+    let localDelegations: Int
+    let totalMissed: Int
+
+    enum CodingKeys: String, CodingKey {
+        case repairLoops = "repair_loops"
+        case singleFileEdits = "single_file_edits"
+        case localDelegations = "local_delegations"
+        case totalMissed = "total_missed"
+    }
+}
+
+struct LocalTelemetry: Codable {
+    let runs: Int
+    let promptTokens: Int
+    let evalTokens: Int
+    let totalTokens: Int
+    let source: String?
+
+    enum CodingKeys: String, CodingKey {
+        case runs
+        case promptTokens = "prompt_tokens"
+        case evalTokens = "eval_tokens"
+        case totalTokens = "total_tokens"
+        case source
+    }
+}
+
+struct RtkTelemetry: Codable {
+    let installed: Bool
+    let totalCommands: Int
+    let totalInput: Int
+    let totalOutput: Int
+    let totalSaved: Int
+    let avgSavingsPct: Double
+
+    enum CodingKeys: String, CodingKey {
+        case installed
+        case totalCommands = "total_commands"
+        case totalInput = "total_input"
+        case totalOutput = "total_output"
+        case totalSaved = "total_saved"
+        case avgSavingsPct = "avg_savings_pct"
+    }
+}
+
+struct DoctorReport: Codable {
+    let hardware: HardwareInfo
+    let ollama: OllamaInfo
+    let agyLocal: AgyLocalInfo
+    let hybrid: HybridInfo?
+    let status: String
+
+    enum CodingKeys: String, CodingKey {
+        case hardware
+        case ollama
+        case agyLocal = "agy_local"
+        case hybrid
+        case status
+    }
+}
+
+struct HardwareInfo: Codable {
+    let os: String
+    let arch: String
+    let chip: String
+    let ramGb: Double
+    let gpuBudgetGb: Double
+    let isAppleSilicon: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case os, arch, chip
+        case ramGb = "ram_gb"
+        case gpuBudgetGb = "gpu_budget_gb"
+        case isAppleSilicon = "is_apple_silicon"
+    }
+}
+
+struct OllamaInfo: Codable {
+    let running: Bool
+    let models: [OllamaModel]
+    let activeModel: String?
+    let activeGpuPercent: Double?
+    let activeContext: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case running, models
+        case activeModel = "active_model"
+        case activeGpuPercent = "active_gpu_percent"
+        case activeContext = "active_context"
+    }
+}
+
+struct OllamaModel: Codable, Identifiable {
+    var id: String { name }
+    let name: String
+    let sizeGb: Double
+    let quant: String
+    let family: String
+    let paramSize: String
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case sizeGb = "size_gb"
+        case quant, family
+        case paramSize = "param_size"
+    }
+}
+
+struct AgyLocalInfo: Codable {
+    let exists: Bool
+    let executable: Bool
+    let inPath: Bool
+    let path: String
+    let defaultModel: String?
+    let defaultCtx: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case exists, executable
+        case inPath = "in_path"
+        case path
+        case defaultModel = "default_model"
+        case defaultCtx = "default_ctx"
+    }
+}
+
+struct HybridInfo: Codable {
+    let ollamaEnv: [String: String]?
+    let rtk: RtkCheck?
+    let graphify: GraphifyCheck?
+    let opencode: OpenCodeCheck?
+    let zed: ZedCheck?
+    let telemetryDb: DbCheck?
+    let memoryThrashing: MemoryThrashing?
+    let localBackends: [LocalBackend]?
+    let summary: HybridSummary?
+
+    enum CodingKeys: String, CodingKey {
+        case ollamaEnv = "ollama_env"
+        case rtk, graphify, opencode, zed
+        case telemetryDb = "telemetry_db"
+        case memoryThrashing = "memory_thrashing"
+        case localBackends = "local_backends"
+        case summary
+    }
+}
+
+struct LocalBackend: Codable, Identifiable {
+    var id: String { name }
+    let name: String
+    let url: String
+    let running: Bool
+    let models: [String]
+}
+
+struct RtkCheck: Codable {
+    let installed: Bool
+    let version: String?
+    let antigravityHook: Bool?
+    let opencodePlugin: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case installed, version
+        case antigravityHook = "antigravity_hook"
+        case opencodePlugin = "opencode_plugin"
+    }
+}
+
+struct GraphifyCheck: Codable {
+    let installed: Bool
+    let mcpInstalled: Bool?
+    let antigravityMcp: Bool?
+    let zedMcp: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case installed
+        case mcpInstalled = "mcp_installed"
+        case antigravityMcp = "antigravity_mcp"
+        case zedMcp = "zed_mcp"
+    }
+}
+
+struct OpenCodeCheck: Codable {
+    let installed: Bool
+    let configExists: Bool?
+    let defaultModel: String?
+    let telemetryPlugin: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case installed
+        case configExists = "config_exists"
+        case defaultModel = "default_model"
+        case telemetryPlugin = "telemetry_plugin"
+    }
+}
+
+struct ZedCheck: Codable {
+    let configExists: Bool?
+    let defaultProvider: String?
+    let defaultModel: String?
+    let contextWindow: Int?
+    let graphifyMcp: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case configExists = "config_exists"
+        case defaultProvider = "default_provider"
+        case defaultModel = "default_model"
+        case contextWindow = "context_window"
+        case graphifyMcp = "graphify_mcp"
+    }
+}
+
+struct DbCheck: Codable {
+    let path: String
+    let exists: Bool
+    let hasEventsTable: Bool
+    let eventCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case path, exists
+        case hasEventsTable = "has_events_table"
+        case eventCount = "event_count"
+    }
+}
+
+struct MemoryThrashing: Codable {
+    let supported: Bool
+    let status: String
+    let thrashing: Bool
+    let pressureLevel: String?
+    let swapinPerSec: Int?
+    let swapoutPerSec: Int?
+    let staticSwapGb: Double?
+    let gpuOffloadPct: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case supported, status, thrashing
+        case pressureLevel = "pressure_level"
+        case swapinPerSec = "swapin_per_sec"
+        case swapoutPerSec = "swapout_per_sec"
+        case staticSwapGb = "static_swap_gb"
+        case gpuOffloadPct = "gpu_offload_pct"
+    }
+}
+
+struct HybridSummary: Codable {
+    let status: String
+    let issues: [String]
+    let warnings: [String]
+}
+
+struct InitReport: Codable {
+    let targetDir: String
+    let dryRun: Bool
+    let created: [String]
+    let updated: [String]
+    let unchanged: [String]
+    let skipped: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case targetDir = "target_dir"
+        case dryRun = "dry_run"
+        case created, updated, unchanged, skipped
+    }
+}
+
+struct SetupInspectReport: Codable {
+    let unconfiguredCount: Int
+    let targets: [SetupTarget]
+
+    enum CodingKeys: String, CodingKey {
+        case unconfiguredCount = "unconfigured_count"
+        case targets
+    }
+}
+
+struct SetupTarget: Codable, Identifiable {
+    let id: String
+    let title: String
+    let description: String
+    let configured: Bool
+    let recommended: Bool
+    let canAutoDeploy: Bool
+    let manualHint: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, description, configured, recommended
+        case canAutoDeploy = "can_auto_deploy"
+        case manualHint = "manual_hint"
+    }
+}
+
+struct ApplySetupReport: Codable {
+    let dryRun: Bool
+    let applied: [SetupResultItem]
+    let skipped: [SetupSkippedItem]
+    let manualCommands: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case dryRun = "dry_run"
+        case applied, skipped
+        case manualCommands = "manual_commands"
+    }
+}
+
+struct SetupResultItem: Codable, Identifiable {
+    var id: String { target }
+    let target: String
+    let detail: String
+}
+
+struct SetupSkippedItem: Codable, Identifiable {
+    var id: String { target }
+    let target: String
+    let reason: String
+}
+
+struct ScanReposReport: Codable {
+    let rootsScanned: [String]
+    let totalRepos: Int
+    let unconfiguredCount: Int
+    let repos: [LocalRepoStatus]
+
+    enum CodingKeys: String, CodingKey {
+        case rootsScanned = "roots_scanned"
+        case totalRepos = "total_repos"
+        case unconfiguredCount = "unconfigured_count"
+        case repos
+    }
+}
+
+struct LocalRepoStatus: Codable, Identifiable {
+    var id: String { path }
+    let name: String
+    let path: String
+    let configured: Bool
+    let hasGeminiRules: Bool
+    let hasIgnores: Bool
+    let hasGraphify: Bool
+    let isRust: Bool
+    let hasRustFixer: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case name, path, configured
+        case hasGeminiRules = "has_gemini_rules"
+        case hasIgnores = "has_ignores"
+        case hasGraphify = "has_graphify"
+        case isRust = "is_rust"
+        case hasRustFixer = "has_rust_fixer"
+    }
+}

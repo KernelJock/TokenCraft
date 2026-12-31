@@ -1,35 +1,211 @@
 import SwiftUI
 
+enum HUDTab: String, CaseIterable, Identifiable {
+    case metrics = "Metrics"
+    case setup = "Setup"
+    case rules = "Agent Rules"
+
+    var id: String { rawValue }
+}
+
 @main
 struct HUDApp: App {
-    @StateObject private var databaseWatcher = DatabaseWatcher()
+    @StateObject private var service = TokenCraftService()
 
     var body: some Scene {
-        MenuBarExtra("TokenCraft Telemetry", systemImage: "cpu") {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("TokenCraft Telemetry")
-                    .font(.headline)
-                    .padding(.bottom, 4)
-                
-                Divider()
-                
-                MetricRow(label: "Local Tokens", value: databaseWatcher.localTokenCount)
-                MetricRow(label: "Cloud Tokens", value: databaseWatcher.cloudTokenCount)
-                MetricRow(label: "Offload Ratio", value: databaseWatcher.offloadRatio)
-                
-                Divider()
-                
-                Button("Open Dashboard") {
-                    // Logic to open the dashboard
+        MenuBarExtra {
+            VStack(alignment: .leading, spacing: 10) {
+                // Header
+                HStack(spacing: 8) {
+                    Image(systemName: "bolt.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(.blue)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("TokenCraft")
+                            .font(.headline)
+                        Text("Local-First AI Telemetry & Setup")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+
+                    if let updateVer = service.availableUpdateVersion, let updateURL = service.availableUpdateURL {
+                        Button {
+                            NSWorkspace.shared.open(updateURL)
+                        } label: {
+                            Label("v\(updateVer)", systemImage: "arrow.down.circle.fill")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.green)
+                        .controlSize(.mini)
+                        .help("Download TokenCraft v\(updateVer)")
+                    }
+
+                    Button {
+                        service.openSponsorPage()
+                    } label: {
+                        Label("Sponsor", systemImage: "heart.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.pink)
+                    .controlSize(.mini)
+                    .help("Support TokenCraft development")
+
+                    Button {
+                        NSApplication.shared.terminate(nil)
+                    } label: {
+                        Image(systemName: "power")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Quit TokenCraft")
                 }
-                
-                Button("Quit") {
-                    NSApplication.shared.terminate(nil)
+
+                // Fresh-Mac Python3 Guard
+                if service.pythonMissing {
+                    HStack(spacing: 8) {
+                        Image(systemName: "wrench.and.screwdriver.fill")
+                            .foregroundStyle(.orange)
+                        Text("Python 3 is required. Install Apple Command Line Tools to enable TokenCraft.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Install") {
+                            service.installCommandLineTools()
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.mini)
+                    }
+                    .padding(8)
+                    .background(Color.orange.opacity(0.10))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
-                .keyboardShortcut("q", modifiers: .command)
+
+                // First-Run Onboarding Banner
+                if service.showOnboarding {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Label("Welcome to TokenCraft", systemImage: "sparkles")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(.blue)
+                            Spacer()
+                            Text("100% Local · Zero Cloud Telemetry")
+                                .font(.system(size: 8.5, weight: .semibold))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(Color.green.opacity(0.15))
+                                .foregroundStyle(.green)
+                                .clipShape(Capsule())
+                            Button {
+                                service.dismissOnboarding()
+                            } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Text("1) Check Setup & deploy editor plugins  2) Add routing rules to your Git repos  3) Track live local/cloud savings.")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+
+                        HStack(spacing: 8) {
+                            Button("Go to Setup") {
+                                service.selectedTab = .setup
+                                service.dismissOnboarding()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.mini)
+
+                            Button {
+                                service.openSponsorPage()
+                            } label: {
+                                Label("Sponsor TokenCraft", systemImage: "heart")
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.mini)
+                        }
+                    }
+                    .padding(9)
+                    .background(Color.blue.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
+                // Tab Bar
+                Picker("Section", selection: $service.selectedTab) {
+                    ForEach(HUDTab.allCases) { tab in
+                        Text(tab.rawValue).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+
+                Divider()
+
+                // Active Tab Content
+                switch service.selectedTab {
+                case .metrics:
+                    MetricsTabView(service: service)
+                case .setup:
+                    SetupTabView(service: service)
+                case .rules:
+                    RulesTabView(service: service)
+                }
+
+                Divider()
+
+                // Global Footer: Launch at Login + Quick Onboarding Reset
+                HStack {
+                    Button {
+                        service.setLaunchAtLogin(!service.launchAtLogin)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: service.launchAtLogin ? "checkmark.square.fill" : "square")
+                                .foregroundStyle(service.launchAtLogin ? .blue : .secondary)
+                            Text("Launch at Login")
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    if let status = service.updateStatusText {
+                        Text(status)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    Button(service.isCheckingUpdates ? "Checking…" : "Updates") {
+                        service.checkForUpdates(silent: false)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+
+                    if !service.showOnboarding {
+                        Button("Guide") {
+                            service.showOnboarding = true
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.blue)
+                    }
+                }
             }
-            .padding()
-            .frame(width: 200)
+            .padding(14)
+            .frame(width: 410)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "cpu")
+                Text(service.menuBarLabel)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            }
         }
+        .menuBarExtraStyle(.window)
     }
 }

@@ -12,6 +12,7 @@ sys.path.insert(0, project_root)
 
 from tokencraft.doctor import run_doctor
 from tokencraft.init_project import init_project, print_init_report
+from tokencraft.setup_env import apply_setup, inspect_setup_targets, scan_local_repos
 
 def main():
     parser = argparse.ArgumentParser(
@@ -30,12 +31,14 @@ def main():
     sub_init.add_argument("--skip-graphify", action="store_true", help="Skip running `graphify update .`")
     sub_init.add_argument("--with-rust-fixer", action="store_true", help="Create .agents/agents/rust-fixer.md even without Cargo.toml")
     sub_init.add_argument("--dry-run", action="store_true", help="Preview changes without writing files")
+    sub_init.add_argument("--json", action="store_true", help="Output JSON report")
 
     # audit
     sub_audit = subparsers.add_parser("audit", help="Audit cloud vs local token consumption and cache hit rates")
     sub_audit.add_argument("--window", choices=["session", "today", "7d", "30d", "all"], default="session", help="Timeframe window (default: session)")
     sub_audit.add_argument("--session", type=str, default=None, help="Target session ID (default: active session)")
     sub_audit.add_argument("--path", type=str, default=None, help="Explicit path to transcript.jsonl")
+    sub_audit.add_argument("--json", action="store_true", help="Output JSON telemetry")
 
     # dashboard
     sub_dash = subparsers.add_parser("dashboard", help="Generate the interactive SVG gauge dashboard")
@@ -43,25 +46,68 @@ def main():
     sub_dash.add_argument("--session", type=str, default=None, help="Target session ID (default: active session)")
     sub_dash.add_argument("--out", type=str, default=None, help="Output HTML file path")
 
+    # setup
+    sub_setup = subparsers.add_parser("setup", help="Inspect or deploy hybrid environment, editor plugins, and Ollama config")
+    sub_setup.add_argument("--targets", nargs="*", default=None, help="Specific target IDs to deploy (omit to inspect status)")
+    sub_setup.add_argument("--dry-run", action="store_true", help="Preview changes without modifying files")
+    sub_setup.add_argument("--json", action="store_true", help="Output JSON")
+
+    # scan-repos
+    sub_scan = subparsers.add_parser("scan-repos", help="Scan local developer folders for Git repos and check routing rules")
+    sub_scan.add_argument("--root", action="append", default=None, help="Root folder(s) to scan")
+    sub_scan.add_argument("--json", action="store_true", help="Output JSON")
+
+    # benchmark
+    sub_bench = subparsers.add_parser("benchmark", help="Benchmark local runtime tok/s and Metal GPU offload share")
+    sub_bench.add_argument("--model", type=str, default=None)
+    sub_bench.add_argument("--ctx", type=int, default=None)
+    sub_bench.add_argument("--json", action="store_true")
+
+    # unload
+    sub_unload = subparsers.add_parser("unload", help="Unload resident Ollama model to reclaim Unified Memory")
+    sub_unload.add_argument("--json", action="store_true")
+
+    # set-ctx
+    sub_ctx = subparsers.add_parser("set-ctx", help="Switch calibrated context preset (16k, 24k, 32k)")
+    sub_ctx.add_argument("preset", choices=["16k", "24k", "32k"])
+    sub_ctx.add_argument("--json", action="store_true")
+
+    # db-maint
+    sub_db = subparsers.add_parser("db-maint", help="Export CSV or prune old telemetry.db events")
+    sub_db.add_argument("--export", type=str, default=None, help="Export CSV path")
+    sub_db.add_argument("--prune-days", type=int, default=None, help="Delete events older than N days")
+    sub_db.add_argument("--json", action="store_true")
+
     args = parser.parse_args()
 
     if args.command == "doctor":
         run_doctor(json_output=args.json)
     elif args.command == "init":
+        import json
         report = init_project(
             args.path,
             skip_graphify=args.skip_graphify,
             with_rust_fixer=args.with_rust_fixer,
             dry_run=args.dry_run,
         )
-        print_init_report(report)
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            print_init_report(report)
     elif args.command == "audit":
+        import json
         from tokencraft.audit import collect_audit, print_audit_report
         data = collect_audit(window=args.window, session_id=args.session, explicit_path=args.path)
         if not data:
-            print("❌ Error: No transcript found. Provide --session or --path.")
+            if args.json:
+                print(json.dumps({"error": "No transcript found"}))
+            else:
+                print("❌ Error: No transcript found. Provide --session or --path.")
             sys.exit(1)
-        print_audit_report(data)
+        if args.json:
+            print(json.dumps(data, indent=2))
+        else:
+            print_audit_report(data)
     elif args.command == "dashboard":
         from tokencraft.audit import collect_audit
         from tokencraft.dashboard import generate_dashboard_html
@@ -76,6 +122,43 @@ def main():
         generate_dashboard_html(data, output_path=out_path)
         print(f"✅ Dashboard generated at: {out_path}")
         print(f"👉 Inline Embed Tag:\n<agent-embed src=\"file://{out_path}\"></agent-embed>")
+    elif args.command == "setup":
+        import json
+        if args.targets:
+            res = apply_setup(args.targets, dry_run=args.dry_run)
+        else:
+            res = inspect_setup_targets()
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            print(json.dumps(res, indent=2))
+    elif args.command == "scan-repos":
+        import json
+        res = scan_local_repos(roots=args.root)
+        print(json.dumps(res, indent=2))
+    elif args.command == "benchmark":
+        import json
+        from tokencraft.benchmark import run_benchmark
+        print(json.dumps(run_benchmark(model=args.model, num_ctx=args.ctx), indent=2))
+    elif args.command == "unload":
+        import json
+        from tokencraft.benchmark import unload_active_model
+        print(json.dumps(unload_active_model(), indent=2))
+    elif args.command == "set-ctx":
+        import json
+        from tokencraft.benchmark import set_context_preset
+        print(json.dumps(set_context_preset(args.preset), indent=2))
+    elif args.command == "db-maint":
+        import json
+        from tokencraft.db import TelemetryDB
+        db = TelemetryDB()
+        out = {}
+        if args.export:
+            out["exported"] = db.export_csv(os.path.expanduser(args.export))
+            out["path"] = os.path.expanduser(args.export)
+        if args.prune_days is not None:
+            out["pruned"] = db.prune_old_events(days=args.prune_days)
+        print(json.dumps(out, indent=2))
     else:
         parser.print_help()
 

@@ -10,15 +10,9 @@ let package = Package(
     products: [
         .executable(name: "TokenCraftHUD", targets: ["TokenCraftHUD"]),
     ],
-    dependencies: [
-        .package(url: "https://github.com/stephenafrazzone/SQLite.swift.git", from: "0.15.0"),
-    ],
     targets: [
         .executableTarget(
             name: "TokenCraftHUD",
-            dependencies: [
-                .product(name: "SQLite", package: "SQLite.swift"),
-            ],
             path: "Sources"
         )
     ]

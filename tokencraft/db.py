@@ -115,6 +115,37 @@ class TelemetryDB:
                 (limit,)
             ).fetchall()
 
+    def prune_old_events(self, days: int = 90) -> int:
+        """Deletes events older than N days and vacuums the SQLite DB."""
+        if not os.path.exists(self.db_path):
+            return 0
+        with self._get_connection() as conn:
+            cur = conn.execute(
+                "DELETE FROM events WHERE timestamp < datetime('now', ?)",
+                (f"-{int(days)} days",),
+            )
+            deleted = cur.rowcount or 0
+            conn.commit()
+            conn.execute("VACUUM;")
+            return deleted
+
+    def export_csv(self, output_path: str) -> int:
+        """Exports all telemetry events to a CSV file."""
+        import csv
+        if not os.path.exists(self.db_path):
+            return 0
+        with self._get_connection() as conn:
+            rows = conn.execute(
+                "SELECT id, timestamp, source, session_id, model_name, event_type, prompt_tokens, completion_tokens, cache_read_tokens, billed_tokens FROM events ORDER BY timestamp DESC"
+            ).fetchall()
+        os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+        with open(output_path, "w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(["id", "timestamp", "source", "session_id", "model_name", "event_type", "prompt_tokens", "completion_tokens", "cache_read_tokens", "billed_tokens"])
+            for r in rows:
+                writer.writerow(list(r))
+        return len(rows)
+
 if __name__ == "__main__":
     # Quick test/usage check
     db = TelemetryDB()

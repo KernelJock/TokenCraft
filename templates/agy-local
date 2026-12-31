@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+import argparse
+import os
+import sys
+import subprocess
+import json
+import shutil
+import sqlite3
+import urllib.request
+import time
+
+FAST_OLLAMA_MODEL = "gemma4-26b-16k:latest"
+DEFAULT_OLLAMA_MODEL = "gemma4-26b-24k:latest"
+COMPLEX_OLLAMA_MODEL = "gemma4-26b-32k:latest"
+DEFAULT_NUM_CTX = 24576
+SCOPED_READ_GUARD = (
+    "Context guard: never read entire files larger than 300 lines; read only the "
+    "specific line range (offset/limit) needed, or locate line numbers with grep first. "
+    "Make the minimal edit and verify.\n\n"
+)
+LEDGER_PATH = os.path.expanduser("~/.tokencraft/local_telemetry.jsonl")
+DB_PATH = os.path.expanduser(os.environ.get("TOKENCRAFT_DB_PATH", "~/.tokencraft/telemetry.db"))
+
+try:
+    from google.antigravity import LocalOpenAIAgentConfig, CompactionConfig, Agent
+    HAS_SDK = True
+except ImportError:
+    HAS_SDK = False
+
+def log_local_run(model: str, prompt_eval_count: int, eval_count: int, duration_s: float, target_dir: str):
+    """Appends local token telemetry to the TokenCraft SQLite DB and JSONL ledger."""
+    tok_s = round(eval_count / duration_s, 1) if duration_s > 0 else 0
+    total_tokens = prompt_eval_count + eval_count
+    try:
+        os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+        conn = sqlite3.connect(DB_PATH, timeout=5.0)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    source TEXT NOT NULL,
+                    session_id TEXT,
+                    model_name TEXT,
+                    event_type TEXT NOT NULL,
+                    prompt_tokens INTEGER DEFAULT 0,
+                    completion_tokens INTEGER DEFAULT 0,
+                    cache_read_tokens INTEGER DEFAULT 0,
+                    billed_tokens INTEGER DEFAULT 0,
+                    vram_gb REAL,
+                    cpu_usage REAL,
+                    metadata TEXT
+                )
+            """)
+            conn.execute(
+                """
+                INSERT INTO events (
+                    source, event_type, model_name,
+                    prompt_tokens, completion_tokens, cache_read_tokens,
+                    billed_tokens, metadata
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "local",
+                    "token_usage",
+                    f"ollama/{model}",
+                    prompt_eval_count,
+                    eval_count,
+                    0,
+                    total_tokens,
+                    json.dumps({
+                        "client": "agy-local",
+                        "duration_s": round(duration_s, 2),
+                        "tok_s": tok_s,
+                        "dir": target_dir,
+                    }),
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    try:
+        os.makedirs(os.path.dirname(LEDGER_PATH), exist_ok=True)
+        entry = {
+            "timestamp": time.time(),
+            "model": model,
+            "prompt_eval_count": prompt_eval_count,
+            "eval_count": eval_count,
+            "total_tokens": total_tokens,
+            "duration_s": round(duration_s, 2),
+            "tok_s": tok_s,
+            "dir": target_dir
+        }
+        with open(LEDGER_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry) + "\n")
+    except Exception:
+        pass
+
+COMPLEX_PREAMBLE = (
+    "You are working on a multi-step coding task. First write a short numbered plan "
+    "naming the exact files involved, then give the complete change as a unified diff "
+    "per file, then list the exact command to verify it (e.g. cargo check -p <crate>). "
+    "If the task needs information you don't have, say exactly what is missing.\n\nTask:\n"
+)
+
+def run_ollama_direct(model: str, prompt: str, target_dir: str, num_ctx: int, complex_mode: bool = False):
+    """Fallback runner using standard library urllib when SDK is not present."""
+    url = "http://127.0.0.1:11434/api/generate"
+    payload = {
+        "model": model,
+        "prompt": (COMPLEX_PREAMBLE + prompt) if complex_mode else prompt,
+        "stream": True,
+        "options": {
+            "num_ctx": num_ctx
+        }
+    }
+    if complex_mode:
+        payload["think"] = True
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"}
+    )
+    
+    print(f"\n--- Output from {model} (context: {num_ctx}) ---")
+    start_time = time.time()
+    prompt_tokens = 0
+    eval_tokens = 0
+    thinking_shown = False
+    try:
+        with urllib.request.urlopen(req, timeout=600 if complex_mode else 180) as resp:
+            for line in resp:
+                if line:
+                    data = json.loads(line.decode("utf-8"))
+                    if data.get("error"):
+                        raise RuntimeError(data["error"])
+                    if data.get("thinking") and not thinking_shown:
+                        sys.stdout.write("[thinking...]\n")
+                        sys.stdout.flush()
+                        thinking_shown = True
+                    chunk = data.get("response", "")
+                    sys.stdout.write(chunk)
+                    sys.stdout.flush()
+                    if data.get("done", False):
+                        total_duration_s = data.get("total_duration", 0) / 1e9
+                        eval_tokens = data.get("eval_count", 0)
+                        prompt_tokens = data.get("prompt_eval_count", 0)
+                        eval_duration_s = data.get("eval_duration", 0) / 1e9
+                        tok_s = (eval_tokens / eval_duration_s) if eval_duration_s > 0 else 0
+                        print(f"\n\n[Stats: {eval_tokens} tokens in {total_duration_s:.1f}s ({tok_s:.1f} tok/s) | In: {prompt_tokens}]")
+                        log_local_run(model, prompt_tokens, eval_tokens, total_duration_s, target_dir)
+                        break
+    except Exception as e:
+        print(f"\nError communicating with Ollama at {url}: {e}")
+        print("Ensure Ollama is running (`ollama serve`).")
+        sys.exit(1)
+
+def run_opencode(model: str, prompt: str, target_dir: str, complex_mode: bool = False) -> int:
+    """Runs the task agentically via OpenCode backed by local Ollama (rtk + telemetry plugins active)."""
+    opencode_bin = shutil.which("opencode")
+    if not opencode_bin:
+        print("Warning: opencode not found in PATH; falling back to direct Ollama text-only mode.")
+        run_ollama_direct(model, prompt, target_dir, DEFAULT_NUM_CTX, complex_mode=complex_mode)
+        return 0
+
+    model_arg = model if "/" in model else f"ollama/{model}"
+    full_prompt = SCOPED_READ_GUARD + ((COMPLEX_PREAMBLE + prompt) if complex_mode else prompt)
+    cmd = [opencode_bin, "run", "--auto", "--archived", "--model", model_arg]
+    if complex_mode:
+        cmd.append("--thinking")
+    cmd.append(full_prompt)
+
+    timeout_s = 600 if complex_mode else 300
+    print(f"Backend: opencode ({model_arg}) | Timeout: {timeout_s}s\n")
+    try:
+        proc = subprocess.run(cmd, cwd=target_dir, timeout=timeout_s, check=False)
+        if proc.returncode != 0:
+            print(f"\n[opencode exited with status {proc.returncode}]")
+        return proc.returncode
+    except subprocess.TimeoutExpired:
+        print(f"\n[opencode timed out after {timeout_s}s]")
+        return 124
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Standalone Local-First Runner for Antigravity (via OpenCode + Ollama)")
+    parser.add_argument("prompt", type=str, help="The instruction or prompt to execute")
+    parser.add_argument(
+        "--model",
+        type=str,
+        default=None,
+        help=f"Ollama model override (default: {DEFAULT_OLLAMA_MODEL}, or 16k with --fast / 32k with --complex)",
+    )
+    parser.add_argument(
+        "--num-ctx",
+        type=int,
+        default=DEFAULT_NUM_CTX,
+        help=f"Context window size in tokens for --raw mode (default: {DEFAULT_NUM_CTX})",
+    )
+    parser.add_argument(
+        "--fast",
+        action="store_true",
+        help=f"Use 16k context model ({FAST_OLLAMA_MODEL}) for quick scoped edits",
+    )
+    parser.add_argument(
+        "--complex",
+        action="store_true",
+        help=f"Multi-step mode: uses 32k context model ({COMPLEX_OLLAMA_MODEL}), enables thinking, 600s timeout",
+    )
+    parser.add_argument(
+        "--raw",
+        action="store_true",
+        help="Use direct Ollama /api/generate text-only mode instead of `opencode run`",
+    )
+    parser.add_argument(
+        "--dir",
+        type=str,
+        default=os.getcwd(),
+        help="Target directory for scoped runs (default: current directory)",
+    )
+
+    args = parser.parse_args()
+
+    target_dir = os.path.abspath(args.dir)
+    if not os.path.exists(target_dir):
+        print(f"Error: Directory {target_dir} does not exist.")
+        sys.exit(1)
+
+    os.chdir(target_dir)
+
+    model = args.model or (
+        COMPLEX_OLLAMA_MODEL if args.complex else (FAST_OLLAMA_MODEL if args.fast else DEFAULT_OLLAMA_MODEL)
+    )
+    print(f"Initializing Local-First Agent in: {target_dir}")
+    print(f"Model: {model} | Context: {args.num_ctx}" + (" | Mode: complex" if args.complex else (" | Mode: fast" if args.fast else "")) + (" | Raw: true" if args.raw else ""))
+
+    exit_code = 0
+    if args.raw:
+        run_ollama_direct(model, args.prompt, target_dir, args.num_ctx, complex_mode=args.complex)
+    else:
+        exit_code = run_opencode(model, args.prompt, target_dir, complex_mode=args.complex)
+
+    print("\nRun complete.")
+    print("Summary of changes:")
+    try:
+        subprocess.run(["git", "diff", "--stat"], check=False)
+    except Exception as e:
+        print(f"Could not run git diff: {e}")
+
+    if exit_code != 0:
+        sys.exit(exit_code)
+
+if __name__ == "__main__":
+    main()
