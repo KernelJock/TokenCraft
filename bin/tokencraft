@@ -5,6 +5,9 @@ import argparse
 import sys
 import os
 
+# Never write __pycache__ into the signed macOS .app bundle
+sys.dont_write_bytecode = True
+
 # Ensure package is importable across symlinks
 real_bin_dir = os.path.dirname(os.path.realpath(__file__))
 project_root = os.path.dirname(real_bin_dir)

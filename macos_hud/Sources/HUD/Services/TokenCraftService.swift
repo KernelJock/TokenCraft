@@ -513,6 +513,7 @@ final class TokenCraftService: ObservableObject {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let extraPath = "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin"
         env["PATH"] = extraPath + ":" + (env["PATH"] ?? "/usr/bin:/bin")
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
         process.environment = env
 
         let outPipe = Pipe()

@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HUD_DIR="$ROOT_DIR/macos_hud"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/TokenCraft.app"
+STAGE_APP="/tmp/tokencraft-app-stage/TokenCraft.app"
 
 echo "🔨 Building TokenCraftHUD (release)..."
 cd "$HUD_DIR"
@@ -17,27 +18,27 @@ if [[ ! -f "$BIN_PATH" ]]; then
   exit 1
 fi
 
-echo "📦 Packaging $APP_BUNDLE..."
-rm -rf "$APP_BUNDLE"
-mkdir -p "$APP_BUNDLE/Contents/MacOS"
-mkdir -p "$APP_BUNDLE/Contents/Resources/tokencraft_cli/bin"
+echo "📦 Packaging $APP_BUNDLE (staging in /tmp)..."
+rm -rf "$STAGE_APP"
+mkdir -p "$STAGE_APP/Contents/MacOS"
+mkdir -p "$STAGE_APP/Contents/Resources/tokencraft_cli/bin"
 
-cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/TokenCraft"
-chmod +x "$APP_BUNDLE/Contents/MacOS/TokenCraft"
+cp "$BIN_PATH" "$STAGE_APP/Contents/MacOS/TokenCraft"
+chmod +x "$STAGE_APP/Contents/MacOS/TokenCraft"
 
 # Copy AppIcon.icns if present
 if [[ -f "$HUD_DIR/AppIcon.icns" ]]; then
-  cp "$HUD_DIR/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+  cp "$HUD_DIR/AppIcon.icns" "$STAGE_APP/Contents/Resources/AppIcon.icns"
 fi
 
 # Bundle Python CLI + package so the app works standalone for general users
-cp "$ROOT_DIR/bin/tokencraft" "$APP_BUNDLE/Contents/Resources/tokencraft_cli/bin/tokencraft"
-chmod +x "$APP_BUNDLE/Contents/Resources/tokencraft_cli/bin/tokencraft"
-cp -R "$ROOT_DIR/tokencraft" "$APP_BUNDLE/Contents/Resources/tokencraft_cli/tokencraft"
-cp -R "$ROOT_DIR/templates" "$APP_BUNDLE/Contents/Resources/tokencraft_cli/templates"
-find "$APP_BUNDLE/Contents/Resources/tokencraft_cli" -name "__pycache__" -type d -exec rm -rf {} +
+cp "$ROOT_DIR/bin/tokencraft" "$STAGE_APP/Contents/Resources/tokencraft_cli/bin/tokencraft"
+chmod +x "$STAGE_APP/Contents/Resources/tokencraft_cli/bin/tokencraft"
+cp -R "$ROOT_DIR/tokencraft" "$STAGE_APP/Contents/Resources/tokencraft_cli/tokencraft"
+cp -R "$ROOT_DIR/templates" "$STAGE_APP/Contents/Resources/tokencraft_cli/templates"
+find "$STAGE_APP/Contents/Resources/tokencraft_cli" -name "__pycache__" -type d -exec rm -rf {} +
 
-cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
+cat > "$STAGE_APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -74,14 +75,21 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
+# Strip Finder/iCloud FileProvider extended attributes that break codesign
+xattr -cr "$STAGE_APP"
+
 SIGN_ID="${DEVELOPER_ID:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}')}"
 if [[ -n "$SIGN_ID" ]]; then
   echo "🔏 Signing with Developer ID: $SIGN_ID"
-  codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" "$APP_BUNDLE"
+  codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" "$STAGE_APP"
 else
   echo "ℹ️  No Developer ID Application certificate found; using ad-hoc signature."
-  codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+  codesign --force --deep --sign - "$STAGE_APP" >/dev/null 2>&1 || true
 fi
+
+mkdir -p "$DIST_DIR"
+rm -rf "$APP_BUNDLE"
+ditto --norsrc --noextattr "$STAGE_APP" "$APP_BUNDLE"
 
 echo "✅ Built $APP_BUNDLE"
 echo "   Launch with: open \"$APP_BUNDLE\""
