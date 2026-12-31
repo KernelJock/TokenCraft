@@ -3,7 +3,8 @@ import SwiftUI
 enum HUDTab: String, CaseIterable, Identifiable {
     case metrics = "Metrics"
     case setup = "Setup"
-    case rules = "Agent Rules"
+    case models = "Models"
+    case rules = "Rules"
 
     var id: String { rawValue }
 }
@@ -178,6 +179,8 @@ struct HUDPopoverView: View {
                 MetricsTabView(service: service)
             case .setup:
                 SetupTabView(service: service)
+            case .models:
+                ModelsTabView(service: service)
             case .rules:
                 RulesTabView(service: service)
             }

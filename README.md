@@ -23,9 +23,9 @@ Wiring **RTK**, **Graphify MCP**, **`llmfit`**, **`ast-grep` / `rg` / `fd`**, ca
 
 ## Screenshots
 
-| One-Click Setup & IDE Wiring | Repo Routing & Graphify Rules | Live Savings & Telemetry |
-|---|---|---|
-| ![TokenCraft Setup](docs/screenshots/setup.png) | ![TokenCraft Agent Rules](docs/screenshots/agent-rules.png) | ![TokenCraft Metrics](docs/screenshots/metrics.png) |
+| One-Click Setup & IDE Wiring | Models & Runtimes (`llmfit`) | Repo Routing & Graphify Rules | Live Savings & Telemetry |
+|---|---|---|---|
+| ![TokenCraft Setup](docs/screenshots/setup.png) | ![TokenCraft Models](docs/screenshots/models.png) | ![TokenCraft Agent Rules](docs/screenshots/agent-rules.png) | ![TokenCraft Metrics](docs/screenshots/metrics.png) |
 
 ---
 

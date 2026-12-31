@@ -16,6 +16,7 @@ enum ScreenshotRenderer {
         let service = TokenCraftService(demoMode: true)
         let tabs: [(HUDTab, String)] = [
             (.setup, "setup.png"),
+            (.models, "models.png"),
             (.rules, "agent-rules.png"),
             (.metrics, "metrics.png"),
         ]

@@ -123,7 +123,10 @@ final class TokenCraftService: ObservableObject {
                     gpuOffloadPct: 100.0
                 ),
                 localBackends: [
-                    LocalBackend(name: "Ollama", url: "http://127.0.0.1:11434", running: true, models: ["gemma4-26b-24k:latest"])
+                    LocalBackend(name: "Ollama", url: "http://127.0.0.1:11434", running: true, models: ["gemma4-26b-24k:latest"]),
+                    LocalBackend(name: "LM Studio", url: "http://127.0.0.1:1234", running: false, models: []),
+                    LocalBackend(name: "MLX / llama-server", url: "http://127.0.0.1:8080", running: false, models: []),
+                    LocalBackend(name: "Docker Model Runner", url: "http://127.0.0.1:12434", running: false, models: []),
                 ],
                 summary: HybridSummary(status: "healthy", issues: [], warnings: [])
             ),
@@ -152,7 +155,7 @@ final class TokenCraftService: ObservableObject {
                     context: nil,
                     estRamGb: 16.4,
                     estimatedMemoryGb: nil,
-                    notes: nil
+                    notes: "Sweet spot MoE model with fast Metal tok/s"
                 ),
                 RecommendedModel(
                     name: "qwen2.5-coder:32b",
@@ -162,7 +165,17 @@ final class TokenCraftService: ObservableObject {
                     context: nil,
                     estRamGb: 20.5,
                     estimatedMemoryGb: nil,
-                    notes: nil
+                    notes: "Strong dedicated coding model for 32-36 GB Macs"
+                ),
+                RecommendedModel(
+                    name: "qwen3-coder:30b",
+                    quant: "Q4_K_M",
+                    quantization: nil,
+                    ctx: 32768,
+                    context: nil,
+                    estRamGb: 22.0,
+                    estimatedMemoryGb: nil,
+                    notes: "High-throughput MoE coder for multi-module edits"
                 ),
             ]
         )
