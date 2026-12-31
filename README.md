@@ -15,7 +15,7 @@ Wiring **RTK**, **Graphify MCP**, **`llmfit`**, **`ast-grep` / `rg` / `fd`**, ca
 
 ## Why TokenCraft Exists
 
-- **Unifies fragmented CLI silos:** RTK, Graphify, `llmfit`, `ast-grep`, Ollama, and Apple MLX are built by separate authors—and every AI editor (Antigravity, Claude Code, Cursor, Windsurf, Zed, OpenCode, VS Code) uses its own config format and rules file. TokenCraft is the single cross-editor glue that wires them together non-destructively.
+- **Unifies fragmented CLI silos:** RTK, Graphify, `llmfit`, `ast-grep`, Ollama, and Apple MLX are built by separate authors—and every AI editor uses its own config format and rules file. TokenCraft is the single cross-editor glue across **12 editors & AI clients** (including **Xcode**, **Antigravity**, **Claude Code**, **Claude Desktop**, **Codex CLI**, **Cursor**, **Windsurf**, **Zed**, **OpenCode**, **Gemini CLI**, **VS Code Native MCP**, and **Continue.dev**).
 - **Not a cloud proxy:** Most AI cost and telemetry tools sit in the middle of your traffic, ask for API keys, and charge per seat. TokenCraft runs 100% locally on your Mac—no proxy, no accounts, no API keys, zero telemetry.
 - **Hardware-aware routing:** Connects your Apple Silicon Unified Memory, Metal GPU ceiling, KV-cache tuning, and active local model directly to how aggressively your editors route edits locally (**`Conservative ≤2`**, **`Balanced ≤3`**, **`Aggressive ≤6`**) vs. cloud.
 
@@ -53,9 +53,9 @@ Running local models on macOS defaults often spills layers onto CPU swap or wast
 Stop copying dotfiles between repos or letting agents read 15 files just to locate one function.
 - **Structural search tools:** Checks for **`ast-grep` (`sg`)**, **`ripgrep` (`rg`)**, and **`fd`** and gives 1-click `brew install` setup so agents locate exact AST patterns and symbols in a single call.
 - **3-tier routing aggressiveness:** Switch between **`Conservative (≤2 files)`**, **`Balanced (≤3 files)`**, and **`Aggressive (≤6 files)`**—auto-recommended from your Mac's RAM, loaded model size, coding-model specialization, context window, and live Metal swap health.
-- **Global IDE & tool wiring:** Flags `OK` vs. `MISSING` and deploys setup for **Antigravity**, **Claude Code**, **Cursor**, **Windsurf**, **OpenCode**, **Zed**, **VS Code** (`.vsix`), **Continue.dev** (JetBrains & VS Code), and global routing rules.
-- **Automatic repo discovery & dotfiles:** Scans your local Git repositories, flags missing setup, and deploys routing & ignore rules (`GEMINI.md`, `.cursor/rules/tokencraft.mdc`, `.windsurfrules`, `.geminiignore`, `.cursorignore`) plus an optional `rust-fixer` subagent.
-- **Non-destructive & append-only:** Checks existing files first, wraps TokenCraft's routing section in markers so switching presets never touches your custom rules, and supports dry-run **Preview** (`tokencraft init --dry-run`) before writing anything.
+- **Global IDE & tool wiring (declarative registry):** Flags `OK` vs. `MISSING` and tracks **12 editors & AI clients** in [tokencraft/ide_registry.json](tokencraft/ide_registry.json)—**Xcode** (`AGENTS.md` + `xcrun mcpbridge`), **Antigravity**, **Claude Code**, **Claude Desktop**, **OpenAI Codex CLI**, **Cursor**, **Windsurf**, **Zed**, **OpenCode**, **Gemini CLI**, **VS Code Native MCP**, and **Continue.dev (JetBrains)**. Adding a new editor or updating a config path is a tiny JSON PR, backed by a weekly upstream drift-check workflow.
+- **Automatic repo discovery & dotfiles:** Scans your local Git repositories, flags missing setup, and deploys routing & ignore rules (**`AGENTS.md`**, `GEMINI.md`, `.cursor/rules/tokencraft.mdc`, `.windsurfrules`, `.geminiignore`, `.cursorignore`) plus an optional `rust-fixer` subagent.
+- **Non-destructive & append-only:** Checks existing files first, wraps TokenCraft's routing section in markers (`<!-- tokencraft:routing:start -->` … `<!-- tokencraft:routing:end -->`) so switching presets never touches your custom rules, and supports dry-run **Preview** (`tokencraft init --dry-run`) before writing anything.
 
 ---
 

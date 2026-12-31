@@ -48,3 +48,4 @@ node --check sidecars/cockpit/main.mjs extensions/vscode/src/extension.js integr
 3. **Avoid Hardcoded Local Paths:** Use relative paths, `os.path.expanduser("~")`, or `$(pwd)` in scripts, integrations, and docs.
 4. **Preserve Signed Bundle Integrity:** Keep Python bytecode writes disabled (`sys.dont_write_bytecode = True` / `PYTHONDONTWRITEBYTECODE=1`) for the bundled CLI so `TokenCraft.app`'s sealed code signature stays valid.
 5. **Keep PRs Focused:** Keep changes scoped to a single bug or feature with clear commit messages and updated tests where applicable.
+6. **Adding a New Editor or Model:** Update `tokencraft/ide_registry.json` (editor paths, MCP key, rules/ignore filenames) or `tokencraft/models_catalog.json` (Apple Silicon RAM tier recommendations) and run `PYTHONPATH=. pytest -q` to validate schemas.
