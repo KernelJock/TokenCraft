@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TokenCraft — One-Click Hybrid AI Environment Setup for macOS</title>
+  <meta name="description" content="Configure RTK, Graphify MCP, calibrated Apple Silicon GPU settings, and multi-IDE routing rules in one click — then verify your savings live from the macOS menu bar." />
+  <meta property="og:title" content="TokenCraft — One-Click Hybrid AI Environment Setup for macOS" />
+  <meta property="og:description" content="Automate RTK, Graphify MCP, Apple Silicon GPU calibration, and multi-IDE routing rules. 100% local, zero telemetry." />
+  <meta property="og:image" content="assets/setup.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="#">
+        <span class="brand-badge">⚡</span>
+        <span>TokenCraft</span>
+      </a>
+      <nav class="nav-links">
+        <a class="hide-mobile" href="#setup">Setup</a>
+        <a class="hide-mobile" href="#rules">Repo Rules</a>
+        <a class="hide-mobile" href="#metrics">Metrics</a>
+        <a class="hide-mobile" href="#cli">CLI</a>
+        <a href="https://github.com/KernelJock/TokenCraft">GitHub</a>
+        <a href="https://github.com/sponsors/KernelJock" style="color:#f9a8d4;">Sponsor</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="pill">macOS 14+ · Apple Silicon · Signed &amp; Notarized</div>
+        <h1>Configure a fast, token-efficient <span class="gradient-text">AI dev stack</span> in minutes</h1>
+        <p>
+          Stop manually wiring <strong>RTK</strong>, <strong>Graphify MCP</strong>, Ollama Metal settings, and IDE routing rules.
+          TokenCraft audits what’s missing, configures your entire Mac in one click, and tracks real token savings right from your menu bar.
+        </p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://github.com/KernelJock/TokenCraft/releases/latest">Download v0.2.0 (.dmg)</a>
+          <a class="btn btn-secondary" href="https://github.com/KernelJock/TokenCraft">View on GitHub</a>
+          <a class="btn btn-sponsor" href="https://github.com/sponsors/KernelJock">♥ Sponsor</a>
+        </div>
+        <div class="trust-strip">
+          <span>100% local — zero telemetry leaves your Mac</span>
+          <span>Apple Developer ID signed &amp; notarized</span>
+          <span>Free &amp; MIT licensed</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top:24px;">
+      <div class="container">
+        <div class="grid-4">
+          <div class="card">
+            <div class="card-icon">🧹</div>
+            <h3>Automated RTK Setup</h3>
+            <p>Trims repetitive <code>git</code>, <code>cargo</code>, and <code>pytest</code> noise before it hits context (~64% CLI output reduction observed).</p>
+          </div>
+          <div class="card">
+            <div class="card-icon">🗺️</div>
+            <h3>Graphify Code Graphs</h3>
+            <p>Wires Graphify MCP across your editors and builds structural repo maps so agents jump straight to the right code.</p>
+          </div>
+          <div class="card">
+            <div class="card-icon">⚙️</div>
+            <h3>Apple Silicon GPU Tuning</h3>
+            <p>Computes safe Metal ceilings, enables FlashAttention + <code>q8_0</code> KV cache, and creates RAM-matched 16K/24K/32K aliases.</p>
+          </div>
+          <div class="card">
+            <div class="card-icon">📊</div>
+            <h3>Live Menu Bar Proof</h3>
+            <p>Tracks Cache Hit, Local GPU Offload, and RTK savings across Antigravity, Claude Code, Codex CLI, OpenCode, and Zed.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="setup">
+      <div class="container">
+        <div class="showcase">
+          <div class="showcase-copy">
+            <div class="eyebrow">Step 1 · Guided Environment Setup</div>
+            <h3>Wire RTK, Graphify, GPU &amp; IDEs in one click</h3>
+            <p>
+              Most AI quota waste comes from an uncalibrated environment—noisy terminal logs, missing code graphs, and models spilling onto CPU swap.
+              TokenCraft flags every tool as <strong>OK</strong> or <strong>MISSING</strong> and deploys the fixes with dry-run previews.
+            </p>
+            <ul class="feature-list">
+              <li><strong>RTK Shell Token Trimmer</strong> hooked into supported editors automatically.</li>
+              <li><strong>Graphify MCP</strong> wired across Antigravity, Claude Code, Cursor, Windsurf, and Zed.</li>
+              <li><strong>Ollama Metal &amp; KV-Cache Env</strong> plus RAM-matched model aliases kept 100% on GPU.</li>
+              <li><strong>Multi-IDE support</strong> including OpenCode, VS Code (<code>.vsix</code>), and Continue.dev (JetBrains).</li>
+            </ul>
+          </div>
+          <div class="showcase-media">
+            <img class="shot" src="assets/setup.png" alt="TokenCraft Setup tab showing RTK, Graphify MCP, Ollama Metal calibration, and Multi-IDE Routing Rules" />
+          </div>
+        </div>
+
+        <div class="showcase reverse" id="rules">
+          <div class="showcase-copy">
+            <div class="eyebrow">Step 2 · Per-Repo Routing &amp; Graphs</div>
+            <h3>Scan local Git repos and deploy smart rules</h3>
+            <p>
+              Stop copying dotfiles between repositories. TokenCraft scans your developer folders, identifies repos missing routing rules or structural maps, and configures them in seconds.
+            </p>
+            <ul class="feature-list">
+              <li>Deploys <code>GEMINI.md</code>, <code>.cursor/rules/tokencraft.mdc</code>, <code>.windsurfrules</code>, and ignore files.</li>
+              <li>1-click <strong>Graph</strong> button builds or updates each repository’s Graphify code map.</li>
+              <li>Detects Rust projects and optionally adds a dedicated <code>rust-fixer</code> subagent.</li>
+              <li>Keeps simple single-file edits local and reserves cloud quota for complex architecture.</li>
+            </ul>
+          </div>
+          <div class="showcase-media">
+            <img class="shot" src="assets/agent-rules.png" alt="TokenCraft Agent Rules tab showing local Git repository scan with Graphify node counts and applied rules" />
+          </div>
+        </div>
+
+        <div class="showcase" id="metrics">
+          <div class="showcase-copy">
+            <div class="eyebrow">Step 3 · Verify the Payoff</div>
+            <h3>Live telemetry right in your macOS menu bar</h3>
+            <p>
+              Once your environment is tuned, TokenCraft stays quietly in the toolbar to prove what your setup is saving—stored strictly in local SQLite (<code>~/.tokencraft/telemetry.db</code>).
+            </p>
+            <ul class="feature-list">
+              <li>Circular gauges for <strong>Cache Hit</strong>, <strong>Local Offload</strong>, and <strong>Local + RTK</strong> across <code>Session</code>, <code>Today</code>, <code>7d</code>, <code>30d</code>, and <code>All</code>.</li>
+              <li><strong>Token Usage Trend</strong> chart, compute breakdown, and estimated cost saved.</li>
+              <li>Actionable <code>/compact</code> bloat nudges and missed local-offload alerts per workspace.</li>
+              <li>Live Apple Silicon RAM vs. Metal ceiling bar with 1-click <strong>Benchmark</strong> and <strong>Unload</strong>.</li>
+            </ul>
+          </div>
+          <div class="showcase-media">
+            <img class="shot" src="assets/metrics.png" alt="TokenCraft Metrics tab showing Cache Hit, Local Offload, Local + RTK gauges, usage trend chart, and Apple Silicon GPU bar" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="cli" style="padding-top:16px;">
+      <div class="container">
+        <div class="section-header">
+          <h2>Automate from the Terminal too</h2>
+          <p>Everything in the macOS menu bar app is backed by a standalone, zero-dependency Python CLI.</p>
+        </div>
+        <div class="cli-box">
+<pre><span class="cli-comment"># Install CLI symlink</span>
+ln -sf "$(pwd)/bin/tokencraft" ~/.local/bin/tokencraft
+
+<span class="cli-comment"># Audit hardware, Metal ceiling, RTK, Graphify, and editors</span>
+tokencraft doctor
+
+<span class="cli-comment"># Preview or deploy missing setup targets</span>
+tokencraft setup --dry-run
+
+<span class="cli-comment"># Scan Git repos and build a Graphify structural code map</span>
+tokencraft scan-repos
+tokencraft build-graph .
+
+<span class="cli-comment"># Verify live savings across cloud, local GPU, and RTK</span>
+tokencraft audit --window today</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>TokenCraft · MIT License · 100% local, zero cloud telemetry.</div>
+      <div class="footer-links">
+        <a href="https://github.com/KernelJock/TokenCraft/releases/latest">Releases</a>
+        <a href="https://github.com/KernelJock/TokenCraft/blob/master/SECURITY.md">Security</a>
+        <a href="https://github.com/KernelJock/TokenCraft/blob/master/CONTRIBUTING.md">Contributing</a>
+        <a href="https://github.com/KernelJock/TokenCraft/discussions">Discussions</a>
+        <a href="https://github.com/sponsors/KernelJock">Sponsor</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -5,7 +5,11 @@ import ServiceManagement
 @MainActor
 final class TokenCraftService: ObservableObject {
     @Published var window: TimeWindow = .session {
-        didSet { refreshAudit() }
+        didSet {
+            if !demoMode {
+                refreshAudit()
+            }
+        }
     }
     @Published var audit: AuditReport?
     @Published var doctor: DoctorReport?
@@ -43,13 +47,233 @@ final class TokenCraftService: ObservableObject {
     static let sponsorURL = URL(string: "https://github.com/sponsors/KernelJock")!
     static let githubReleasesAPI = URL(string: "https://api.github.com/repos/KernelJock/TokenCraft/releases/latest")!
 
+    private let demoMode: Bool
     private var timer: Timer?
 
-    init() {
-        checkPythonAvailability()
-        refreshAll()
-        startPolling()
-        checkForUpdatesIfNeeded()
+    init(demoMode: Bool = false) {
+        self.demoMode = demoMode
+        if demoMode {
+            populateDemoData()
+        } else {
+            checkPythonAvailability()
+            refreshAll()
+            startPolling()
+            checkForUpdatesIfNeeded()
+        }
+    }
+
+    private func populateDemoData() {
+        showOnboarding = false
+        pythonMissing = false
+        launchAtLogin = true
+        window = .today
+        lastUpdated = Date()
+
+        doctor = DoctorReport(
+            hardware: HardwareInfo(
+                os: "Darwin",
+                arch: "arm64",
+                chip: "Apple M4 Pro",
+                ramGb: 36.0,
+                gpuBudgetGb: 28.1,
+                isAppleSilicon: true
+            ),
+            ollama: OllamaInfo(
+                running: true,
+                models: [
+                    OllamaModel(
+                        name: "gemma4-26b-24k:latest",
+                        sizeGb: 16.4,
+                        quant: "Q4_K_M",
+                        family: "gemma4",
+                        paramSize: "26B"
+                    )
+                ],
+                activeModel: "gemma4-26b-24k:latest",
+                activeGpuPercent: 100.0,
+                activeContext: 24576
+            ),
+            agyLocal: AgyLocalInfo(
+                exists: true,
+                executable: true,
+                inPath: true,
+                path: "~/.local/bin/agy-local",
+                defaultModel: "gemma4-26b-24k:latest",
+                defaultCtx: 24576
+            ),
+            hybrid: HybridInfo(
+                ollamaEnv: ["OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0"],
+                rtk: RtkCheck(installed: true, version: "0.2.8", antigravityHook: true, opencodePlugin: true),
+                graphify: GraphifyCheck(installed: true, mcpInstalled: true, antigravityMcp: true, zedMcp: true),
+                opencode: OpenCodeCheck(installed: true, configExists: true, defaultModel: "gemma4-26b-24k", telemetryPlugin: true),
+                zed: ZedCheck(configExists: true, defaultProvider: "ollama", defaultModel: "gemma4-26b-24k", contextWindow: 24576, graphifyMcp: true),
+                telemetryDb: DbCheck(path: "~/.tokencraft/telemetry.db", exists: true, hasEventsTable: true, eventCount: 4820),
+                memoryThrashing: MemoryThrashing(
+                    supported: true,
+                    status: "healthy",
+                    thrashing: false,
+                    pressureLevel: "normal",
+                    swapinPerSec: 0,
+                    swapoutPerSec: 0,
+                    staticSwapGb: 0.0,
+                    gpuOffloadPct: 100.0
+                ),
+                localBackends: [
+                    LocalBackend(name: "Ollama", url: "http://127.0.0.1:11434", running: true, models: ["gemma4-26b-24k:latest"])
+                ],
+                summary: HybridSummary(status: "healthy", issues: [], warnings: [])
+            ),
+            status: "ok"
+        )
+
+        setupInspect = SetupInspectReport(
+            unconfiguredCount: 1,
+            targets: [
+                SetupTarget(
+                    id: "rtk",
+                    title: "RTK Shell Token Trimmer",
+                    description: "Strips noisy git, cargo, pytest, and build output before context.",
+                    configured: true,
+                    recommended: true,
+                    canAutoDeploy: true,
+                    manualHint: nil
+                ),
+                SetupTarget(
+                    id: "graphify",
+                    title: "Graphify Code Graph & MCP",
+                    description: "Wires structural codebase maps across Antigravity, Claude, Cursor & Zed.",
+                    configured: true,
+                    recommended: true,
+                    canAutoDeploy: true,
+                    manualHint: nil
+                ),
+                SetupTarget(
+                    id: "ollama_env",
+                    title: "Ollama Metal & KV-Cache Env",
+                    description: "Enables FlashAttention, q8_0 KV cache, and calibrated context ceiling.",
+                    configured: true,
+                    recommended: true,
+                    canAutoDeploy: true,
+                    manualHint: nil
+                ),
+                SetupTarget(
+                    id: "model_alias",
+                    title: "Calibrated Model Alias (gemma4-26b-24k)",
+                    description: "RAM-matched 24K context preset kept 100% resident on Metal GPU.",
+                    configured: true,
+                    recommended: true,
+                    canAutoDeploy: true,
+                    manualHint: nil
+                ),
+                SetupTarget(
+                    id: "ide_rules",
+                    title: "Multi-IDE Routing Rules",
+                    description: "Deploy global rules for Cursor, Windsurf, Claude Code & VS Code.",
+                    configured: false,
+                    recommended: true,
+                    canAutoDeploy: true,
+                    manualHint: nil
+                ),
+            ]
+        )
+        selectedSetupTargets = ["ide_rules"]
+
+        repoScan = ScanReposReport(
+            rootsScanned: ["~/Developer"],
+            permissionDenied: nil,
+            totalRepos: 3,
+            unconfiguredCount: 1,
+            repos: [
+                LocalRepoStatus(
+                    name: "acme-api",
+                    path: "~/Developer/acme-api",
+                    configured: true,
+                    hasGeminiRules: true,
+                    hasIgnores: true,
+                    hasGraphify: true,
+                    graphNodes: 412,
+                    isRust: true,
+                    hasRustFixer: true
+                ),
+                LocalRepoStatus(
+                    name: "web-dashboard",
+                    path: "~/Developer/web-dashboard",
+                    configured: true,
+                    hasGeminiRules: true,
+                    hasIgnores: true,
+                    hasGraphify: true,
+                    graphNodes: 286,
+                    isRust: false,
+                    hasRustFixer: false
+                ),
+                LocalRepoStatus(
+                    name: "cli-toolkit",
+                    path: "~/Developer/cli-toolkit",
+                    configured: false,
+                    hasGeminiRules: false,
+                    hasIgnores: false,
+                    hasGraphify: false,
+                    graphNodes: nil,
+                    isRust: false,
+                    hasRustFixer: false
+                ),
+            ]
+        )
+        selectedRepoPath = "~/Developer/acme-api"
+        initReport = InitReport(
+            targetDir: "~/Developer/acme-api",
+            dryRun: false,
+            created: [],
+            updated: [],
+            unchanged: [".gitignore", ".geminiignore", ".antigravityignore", "GEMINI.md"],
+            skipped: []
+        )
+
+        audit = AuditReport(
+            sessionId: "demo-today",
+            window: "today",
+            windowLabel: "Today",
+            sessionCount: 9,
+            cacheHitRate: 92.4,
+            inputTokens: 1_540_000,
+            cacheReadTokens: 18_720_000,
+            outputTokens: 440_000,
+            billedTokens: 1_980_000,
+            totalCloudTokens: 20_700_000,
+            totalTurns: 142,
+            offloadRatio: 38.2,
+            combinedSavedTokens: 1_652_000,
+            combinedSavingsRatio: 54.6,
+            missedLocalOffloads: MissedOffloads(repairLoops: 4, singleFileEdits: 7, localDelegations: 64, totalMissed: 11),
+            local: LocalTelemetry(runs: 64, promptTokens: 980_000, evalTokens: 260_000, totalTokens: 1_240_000, source: "ollama"),
+            rtk: RtkTelemetry(installed: true, totalCommands: 186, totalInput: 642_000, totalOutput: 230_000, totalSaved: 412_000, avgSavingsPct: 64.2),
+            timeline: [
+                TimelinePoint(label: "09:00", cloudBilled: 210_000, localTokens: 140_000),
+                TimelinePoint(label: "10:00", cloudBilled: 340_000, localTokens: 260_000),
+                TimelinePoint(label: "11:00", cloudBilled: 420_000, localTokens: 290_000),
+                TimelinePoint(label: "12:00", cloudBilled: 180_000, localTokens: 120_000),
+                TimelinePoint(label: "13:00", cloudBilled: 310_000, localTokens: 190_000),
+                TimelinePoint(label: "14:00", cloudBilled: 290_000, localTokens: 140_000),
+                TimelinePoint(label: "15:00", cloudBilled: 230_000, localTokens: 100_000),
+            ],
+            modelBreakdown: [
+                ModelBreakdownItem(name: "claude-sonnet-4", tokens: 960_000, kind: "cloud"),
+                ModelBreakdownItem(name: "gemini-2.5-pro", tokens: 1_020_000, kind: "cloud"),
+                ModelBreakdownItem(name: "ollama/gemma4-26b-24k", tokens: 1_240_000, kind: "local"),
+            ],
+            bloatAlert: nil,
+            repoBreakdown: [
+                RepoUsageItem(name: "acme-api", path: "~/Developer/acme-api", cloudTokens: 1_120_000, missedLocal: 4, hasRules: true),
+                RepoUsageItem(name: "web-dashboard", path: "~/Developer/web-dashboard", cloudTokens: 860_000, missedLocal: 2, hasRules: true),
+            ],
+            clients: [
+                ClientUsageItem(name: "Antigravity", tokens: 1_180_000, kind: "cloud"),
+                ClientUsageItem(name: "Claude Code", tokens: 800_000, kind: "cloud"),
+                ClientUsageItem(name: "Local GPU", tokens: 1_240_000, kind: "local"),
+            ],
+            estimatedSavingsUsd: 18.40,
+            estimatedCloudCostUsd: 14.20
+        )
     }
 
     var menuBarLabel: String {
