@@ -295,12 +295,15 @@ def check_hybrid_stack(include_mem_sample: bool = True):
 
     agy_rtk_hook = os.path.expanduser("~/.gemini/config/plugins/rtk/hooks.json")
     oc_rtk_plugin = os.path.expanduser("~/.config/opencode/plugins/rtk.ts")
+    claude_settings = _read_json(os.path.expanduser("~/.claude/settings.json")) or {}
+    claude_rtk_hook = "rtk" in json.dumps(claude_settings)
     rtk = {
         "installed": bool(rtk_path),
         "path": rtk_path,
         "version": rtk_version,
         "antigravity_hook": os.path.exists(agy_rtk_hook),
         "opencode_plugin": os.path.exists(oc_rtk_plugin),
+        "claude_hook": claude_rtk_hook,
     }
     if rtk["installed"] and not rtk["antigravity_hook"]:
         warnings.append("rtk Antigravity plugin hook missing (~/.gemini/config/plugins/rtk/hooks.json).")
@@ -312,8 +315,14 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     graphify_mcp_path = shutil.which("graphify-mcp")
     agy_mcp_cfg = _read_json(os.path.expanduser("~/.gemini/config/mcp_config.json")) or {}
     zed_cfg = _read_json(os.path.expanduser("~/.config/zed/settings.json")) or {}
+    claude_mcp_cfg = _read_json(os.path.expanduser("~/.claude.json")) or {}
+    cursor_mcp_cfg = _read_json(os.path.expanduser("~/.cursor/mcp.json")) or {}
+    ws_mcp_cfg = _read_json(os.path.expanduser("~/.codeium/windsurf/mcp_config.json")) or {}
     agy_has_graphify = "graphify" in (agy_mcp_cfg.get("mcpServers") or {})
     zed_has_graphify = "graphify" in (zed_cfg.get("context_servers") or {})
+    claude_has_graphify = "graphify" in (claude_mcp_cfg.get("mcpServers") or {})
+    cursor_has_graphify = "graphify" in (cursor_mcp_cfg.get("mcpServers") or {})
+    ws_has_graphify = "graphify" in (ws_mcp_cfg.get("mcpServers") or {})
     if not graphify_path:
         warnings.append("graphify binary not found in PATH.")
     if not graphify_mcp_path:
@@ -329,6 +338,9 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "mcp_path": graphify_mcp_path,
         "antigravity_mcp": agy_has_graphify,
         "zed_mcp": zed_has_graphify,
+        "claude_mcp": claude_has_graphify,
+        "cursor_mcp": cursor_has_graphify,
+        "windsurf_mcp": ws_has_graphify,
     }
 
     # 4. OpenCode

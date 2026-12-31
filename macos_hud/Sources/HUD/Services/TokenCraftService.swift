@@ -388,6 +388,18 @@ final class TokenCraftService: ObservableObject {
         }
     }
 
+    func buildGraphForRepo(_ path: String) {
+        isScanningRepos = true
+        Task.detached { [weak self] in
+            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            let _ = Self.runProcess(executable: exe, arguments: ["build-graph", path, "--json"])
+            await MainActor.run {
+                self?.isScanningRepos = false
+                self?.refreshRepoScan()
+            }
+        }
+    }
+
     func checkForUpdatesIfNeeded() {
         let lastCheck = UserDefaults.standard.double(forKey: "tokencraft.lastUpdateCheck")
         let now = Date().timeIntervalSince1970

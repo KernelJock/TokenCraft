@@ -78,6 +78,11 @@ def main():
     sub_db.add_argument("--prune-days", type=int, default=None, help="Delete events older than N days")
     sub_db.add_argument("--json", action="store_true")
 
+    # build-graph
+    sub_graph = subparsers.add_parser("build-graph", help="Build or update Graphify structural code graph for a repo")
+    sub_graph.add_argument("path", nargs="?", default=".", help="Repository path")
+    sub_graph.add_argument("--json", action="store_true")
+
     args = parser.parse_args()
 
     if args.command == "doctor":
@@ -159,6 +164,15 @@ def main():
         if args.prune_days is not None:
             out["pruned"] = db.prune_old_events(days=args.prune_days)
         print(json.dumps(out, indent=2))
+    elif args.command == "build-graph":
+        import json, shutil, subprocess
+        target = os.path.abspath(os.path.expanduser(args.path))
+        gf = shutil.which("graphify") or os.path.expanduser("~/.local/bin/graphify")
+        if not gf or not os.path.exists(gf):
+            print(json.dumps({"ok": False, "error": "graphify not found in PATH"}))
+            sys.exit(1)
+        proc = subprocess.run([gf, "update", "."], cwd=target, capture_output=True, text=True, timeout=180)
+        print(json.dumps({"ok": proc.returncode == 0, "path": target, "returncode": proc.returncode}))
     else:
         parser.print_help()
 

@@ -92,9 +92,14 @@ def inspect_setup_targets() -> Dict[str, Any]:
     rtk = hybrid.get("rtk", {})
     rtk_ok = bool(rtk.get("installed") and (rtk.get("antigravity_hook") or rtk.get("opencode_plugin")))
 
-    # 8. Graphify
+    # 8. Graphify across all IDEs
     graphify = hybrid.get("graphify", {})
-    graphify_ok = bool(graphify.get("installed") and graphify.get("mcp_installed"))
+    graphify_ok = bool(
+        graphify.get("installed")
+        and graphify.get("mcp_installed")
+        and graphify.get("antigravity_mcp")
+        and graphify.get("zed_mcp")
+    )
 
     # 9. Calibrated Ollama Model Alias
     installed_names = {m.get("name", "") for m in ollama.get("models", [])}
@@ -205,10 +210,10 @@ def inspect_setup_targets() -> Dict[str, Any]:
         {
             "id": "graphify",
             "title": "Graphify Code Graph MCP",
-            "description": "Builds structural AST graphs for token-efficient repo exploration",
+            "description": "Wires graphify-mcp across Antigravity, Zed, Claude Code, Cursor & Windsurf",
             "configured": graphify_ok,
             "recommended": True,
-            "can_auto_deploy": False,
+            "can_auto_deploy": bool(graphify.get("mcp_installed")),
             "manual_hint": None if graphify_ok else 'uv tool install "graphifyy[mcp]"',
         },
         {
@@ -467,10 +472,35 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 manual_commands.append("brew install rtk-ai/tap/rtk && rtk init -g")
 
         elif target == "graphify":
-            if shutil.which("graphify"):
-                applied.append({"target": "graphify", "detail": "Graphify already installed"})
+            gf_mcp = shutil.which("graphify-mcp") or os.path.expanduser("~/.local/bin/graphify-mcp")
+            if os.path.exists(gf_mcp):
+                wired = []
+                if not dry_run:
+                    mcp_entry = {"command": gf_mcp, "args": []}
+                    for label, p in [
+                        ("Antigravity", os.path.expanduser("~/.gemini/config/mcp_config.json")),
+                        ("Claude Code", os.path.expanduser("~/.claude.json")),
+                        ("Cursor", os.path.expanduser("~/.cursor/mcp.json")),
+                        ("Windsurf", os.path.expanduser("~/.codeium/windsurf/mcp_config.json")),
+                    ]:
+                        if os.path.isdir(os.path.dirname(p)) or label == "Antigravity":
+                            cfg = _load_json_dict(p)
+                            servers = cfg.setdefault("mcpServers", {})
+                            if isinstance(servers, dict):
+                                servers["graphify"] = mcp_entry
+                            _write_json_dict(p, cfg)
+                            wired.append(label)
+                    zed_p = os.path.expanduser("~/.config/zed/settings.json")
+                    if os.path.isdir(os.path.dirname(zed_p)):
+                        zcfg = _load_json_dict(zed_p)
+                        ctx = zcfg.setdefault("context_servers", {})
+                        if isinstance(ctx, dict):
+                            ctx["graphify"] = mcp_entry
+                        _write_json_dict(zed_p, zcfg)
+                        wired.append("Zed")
+                applied.append({"target": "graphify", "detail": f"Wired graphify-mcp in {', '.join(wired) if wired else 'all IDEs'}"})
             else:
-                skipped.append({"target": "graphify", "reason": "graphify not installed"})
+                skipped.append({"target": "graphify", "reason": "graphify-mcp not installed"})
                 manual_commands.append('uv tool install "graphifyy[mcp]"')
 
         elif target == "global_rules":
@@ -591,7 +621,16 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
                 os.path.exists(os.path.join(current, ".geminiignore"))
                 and os.path.exists(os.path.join(current, ".antigravityignore"))
             )
-            has_graphify = os.path.exists(os.path.join(current, "graphify-out", "graph.json"))
+            graph_file = os.path.join(current, "graphify-out", "graph.json")
+            has_graphify = os.path.exists(graph_file)
+            graph_nodes = 0
+            if has_graphify:
+                try:
+                    with open(graph_file, "r", encoding="utf-8", errors="ignore") as gf:
+                        gdata = json.load(gf)
+                        graph_nodes = len(gdata.get("nodes") or [])
+                except Exception:
+                    pass
             is_rust = os.path.exists(os.path.join(current, "Cargo.toml"))
             has_rust_fixer = os.path.exists(os.path.join(current, ".agents", "agents", "rust-fixer.md"))
             configured = has_rules and has_ignores and (not is_rust or has_rust_fixer)
@@ -603,6 +642,7 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
                 "has_gemini_rules": has_rules,
                 "has_ignores": has_ignores,
                 "has_graphify": has_graphify,
+                "graph_nodes": graph_nodes,
                 "is_rust": is_rust,
                 "has_rust_fixer": has_rust_fixer,
             })

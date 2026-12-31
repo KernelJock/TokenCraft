@@ -48,7 +48,7 @@ struct RulesTabView: View {
                                                 .clipShape(RoundedRectangle(cornerRadius: 3))
                                         }
                                         if repo.hasGraphify {
-                                            Text("Graph")
+                                            Text(repo.graphNodes.map { "Graph (\($0))" } ?? "Graph")
                                                 .font(.system(size: 8, weight: .bold))
                                                 .padding(.horizontal, 4)
                                                 .background(Color.blue.opacity(0.15))
@@ -62,6 +62,14 @@ struct RulesTabView: View {
                                 }
 
                                 Spacer()
+
+                                if !repo.hasGraphify {
+                                    Button("Graph") {
+                                        service.buildGraphForRepo(repo.path)
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .controlSize(.mini)
+                                }
 
                                 Button(repo.configured ? "Select" : "Setup") {
                                     service.selectedRepoPath = repo.path
