@@ -421,12 +421,21 @@ struct McpServerTaxItem: Codable, Identifiable {
     let editorLabel: String
     let disabled: Bool
     let estimatedTokens: Int
+    let heavy: Bool?
+    let why: String?
 
     enum CodingKeys: String, CodingKey {
-        case name, editor, disabled
+        case name, editor, disabled, heavy, why
         case editorLabel = "editor_label"
         case estimatedTokens = "estimated_tokens"
     }
+}
+
+struct CacheBreakerItem: Codable, Identifiable {
+    var id: String { "\(kind):\(title)" }
+    let kind: String
+    let title: String
+    let detail: String
 }
 
 struct StartupContextTax: Codable {
@@ -435,6 +444,8 @@ struct StartupContextTax: Codable {
     let totalEstimatedTokens: Int
     let status: String
     let advice: String
+    let plainSummary: String?
+    let cacheBreakers: [CacheBreakerItem]?
     let servers: [McpServerTaxItem]?
 
     enum CodingKeys: String, CodingKey {
@@ -442,6 +453,8 @@ struct StartupContextTax: Codable {
         case mcpServerCount = "mcp_server_count"
         case rulesEstimatedTokens = "rules_estimated_tokens"
         case totalEstimatedTokens = "total_estimated_tokens"
+        case plainSummary = "plain_summary"
+        case cacheBreakers = "cache_breakers"
     }
 }
 

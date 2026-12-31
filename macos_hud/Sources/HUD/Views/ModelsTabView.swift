@@ -159,36 +159,43 @@ struct ModelsTabView: View {
             Divider()
 
             // Memory Mutual-Exclusion & Calibrated MLX Controls
-            HStack(spacing: 6) {
-                Toggle(isOn: Binding(
-                    get: { service.autoPreempt },
-                    set: { service.setAutoPreempt($0) }
-                )) {
-                    Text("Auto-Preempt GPU")
-                        .font(.system(size: 9.5, weight: .semibold))
-                }
-                .toggleStyle(.checkbox)
-                .controlSize(.mini)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Toggle(isOn: Binding(
+                        get: { service.autoPreempt },
+                        set: { service.setAutoPreempt($0) }
+                    )) {
+                        Text("Auto-Free GPU Memory")
+                            .font(.system(size: 9.5, weight: .semibold))
+                    }
+                    .toggleStyle(.checkbox)
+                    .controlSize(.mini)
 
-                Spacer()
+                    Spacer()
 
-                Button("Free GPU") {
-                    service.preemptRuntimes(target: "all")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
+                    Button("Free RAM") {
+                        service.preemptRuntimes(target: "all")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
 
-                Button("MLX Serve") {
-                    service.copyOrRunMlxServe(runInTerminal: true)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
+                    Button("Start MLX") {
+                        service.copyOrRunMlxServe(runInTerminal: true)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
 
-                Button("Copy MLX") {
-                    service.copyOrRunMlxServe(runInTerminal: false)
+                    Button("Copy MLX") {
+                        service.copyOrRunMlxServe(runInTerminal: false)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.mini)
+
+                Text("Unloads competing local AI apps before starting a new one to prevent Mac slowdowns.")
+                    .font(.system(size: 8.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
 
             if let pStatus = service.preemptStatus {

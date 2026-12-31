@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import time
 import urllib.request
+from typing import Optional
 
 def check_hardware():
     """Detects CPU/GPU architecture and unified memory."""
@@ -273,8 +274,51 @@ def check_mlx_lm():
     return {"installed": False, "path": None}
 
 
+_HEAVY_MCP_WEIGHTS = {
+    "github": (4200, "Loads dozens of GitHub API tools into every chat"),
+    "playwright": (3800, "Loads full browser automation tool schemas into every chat"),
+    "chrome-devtools": (3400, "Loads browser debugging tool definitions into every chat"),
+    "supabase": (3600, "Loads database & auth tool schemas into every chat"),
+    "notion": (3200, "Loads workspace & page editing tools into every chat"),
+    "linear": (2800, "Loads issue-tracking tool schemas into every chat"),
+    "figma": (2600, "Loads design inspection tools into every chat"),
+    "stripe": (3000, "Loads payment API tools into every chat"),
+    "cloudflare": (3500, "Loads cloud infrastructure tools into every chat"),
+    "slack": (2400, "Loads messaging & channel tools into every chat"),
+    "jira": (2800, "Loads project-tracking tools into every chat"),
+    "aws": (3500, "Loads cloud API tools into every chat"),
+    "tokencraft": (450, "Lightweight local telemetry tool"),
+    "graphify": (500, "Lightweight local code-map tool"),
+    "context-mode": (550, "Lightweight local tool-output trimmer"),
+}
+
+_VOLATILE_CACHE_PATTERNS = [
+    (re.compile(r"\{\{\s*(?:date|time|timestamp|now)\s*\}\}", re.I), "Dynamic date/time placeholder"),
+    (re.compile(r"\$\(\s*date\b", re.I), "Shell date command in rules"),
+    (re.compile(r"\bcurrent_timestamp\b", re.I), "Live timestamp token"),
+    (re.compile(r"\bdatetime\.now\s*\(", re.I), "Live clock call"),
+]
+
+
+def _estimate_mcp_server_tokens(name: str, cfg: object) -> tuple:
+    """Returns (estimated_tokens, heavy_bool, plain_english_reason) for an MCP server entry."""
+    lowered = str(name).lower()
+    base = 750
+    why = "Standard add-on tool"
+    for key, (weight, reason) in _HEAVY_MCP_WEIGHTS.items():
+        if key in lowered:
+            base = weight
+            why = reason
+            break
+    if isinstance(cfg, dict):
+        inline_bytes = len(json.dumps(cfg))
+        if inline_bytes > 400:
+            base += min(600, (inline_bytes - 400) // 2)
+    return base, base >= 2000, why
+
+
 def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional[str] = None) -> dict:
-    """Estimates fixed startup context overhead (MCP tool schemas + rule files) charged on every turn."""
+    """Estimates fixed startup overhead (weighted MCP tool schemas + rule files) and lints cache-breakers."""
     home = home_dir or os.path.expanduser("~")
     mcp_configs = [
         ("antigravity", "Antigravity", os.path.join(home, ".gemini", "config", "mcp_config.json"), "mcpServers"),
@@ -283,8 +327,9 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
         ("windsurf", "Windsurf", os.path.join(home, ".codeium", "windsurf", "mcp_config.json"), "mcpServers"),
         ("zed", "Zed", os.path.join(home, ".config", "zed", "settings.json"), "context_servers"),
     ]
-    unique_servers = set()
+    unique_active_weights = {}
     server_entries = []
+    cache_breakers = []
     for editor_id, editor_label, path, key in mcp_configs:
         if os.path.exists(path):
             try:
@@ -294,6 +339,7 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
                 if isinstance(servers, dict):
                     for name, cfg in servers.items():
                         disabled = isinstance(cfg, dict) and cfg.get("disabled") is True
+                        est_tok, is_heavy, why = _estimate_mcp_server_tokens(str(name), cfg)
                         server_entries.append({
                             "name": str(name),
                             "editor": editor_id,
@@ -301,14 +347,26 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
                             "config_path": path,
                             "key": key,
                             "disabled": disabled,
-                            "estimated_tokens": 650,
+                            "estimated_tokens": est_tok,
+                            "heavy": is_heavy,
+                            "why": why,
                         })
                         if not disabled:
-                            unique_servers.add(str(name))
+                            prev = unique_active_weights.get(str(name), 0)
+                            if est_tok > prev:
+                                unique_active_weights[str(name)] = est_tok
             except Exception:
                 pass
 
-    server_entries.sort(key=lambda item: (item["disabled"], item["name"].lower(), item["editor"]))
+    server_entries.sort(key=lambda item: (item["disabled"], -item["estimated_tokens"], item["name"].lower()))
+
+    for name, est in sorted(unique_active_weights.items(), key=lambda kv: -kv[1]):
+        if est >= 3000:
+            cache_breakers.append({
+                "kind": "heavy_mcp",
+                "title": f"'{name}' adds ~{est:,} tokens to every message",
+                "detail": "Turn it off when you aren't using it so your AI responds faster and costs less.",
+            })
 
     rule_paths = [
         os.path.join(home, ".gemini", "GEMINI.md"),
@@ -323,25 +381,45 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
     for rp in rule_paths:
         if os.path.exists(rp):
             try:
-                rules_bytes += os.path.getsize(rp)
+                size = os.path.getsize(rp)
+                rules_bytes += size
                 files_checked += 1
+                if size > 12_000:
+                    cache_breakers.append({
+                        "kind": "large_rule",
+                        "title": f"{os.path.basename(rp)} is large ({size // 1024} KB)",
+                        "detail": "Shortening big instruction files lowers the fixed cost of every prompt.",
+                    })
+                with open(rp, "r", encoding="utf-8", errors="ignore") as rf:
+                    text = rf.read(20_000)
+                for pat, label in _VOLATILE_CACHE_PATTERNS:
+                    if pat.search(text):
+                        cache_breakers.append({
+                            "kind": "volatile_rule",
+                            "title": f"{label} found in {os.path.basename(rp)}",
+                            "detail": "Changing text at the start of a chat stops AI providers from reusing cached tokens.",
+                        })
+                        break
             except OSError:
                 pass
 
-    mcp_server_count = len(unique_servers)
-    mcp_est = mcp_server_count * 650
+    mcp_server_count = len(unique_active_weights)
+    mcp_est = sum(unique_active_weights.values())
     rules_est = rules_bytes // 4
     total_est = mcp_est + rules_est
 
     if total_est >= 8000:
         status = "heavy"
-        advice = "High fixed startup tax — disable unused MCP servers or trim large rule files."
+        advice = "High startup overhead — turn off unused add-on tools or shorten large rule files."
+        plain_summary = f"Every new chat starts with ~{total_est:,} extra tokens loaded before you type a word. Turning off unused tools below can cut this fast."
     elif total_est >= 3500:
         status = "moderate"
-        advice = "Moderate startup overhead — periodically prune unused MCP servers."
+        advice = "Moderate startup overhead — periodically turn off tools you don't use."
+        plain_summary = f"Each new chat pre-loads ~{total_est:,} tokens of tools and instructions. That's fine, though disabling unused heavy tools helps."
     else:
         status = "lean"
         advice = "Lean startup context overhead."
+        plain_summary = f"Looking lean! Each chat only pre-loads ~{total_est:,} tokens of tools and rules."
 
     return {
         "mcp_server_count": mcp_server_count,
@@ -352,6 +430,8 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
         "total_estimated_tokens": total_est,
         "status": status,
         "advice": advice,
+        "plain_summary": plain_summary,
+        "cache_breakers": cache_breakers,
         "servers": server_entries,
     }
 

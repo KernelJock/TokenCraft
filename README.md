@@ -48,8 +48,9 @@ Running local models on macOS defaults often spills layers onto CPU swap or wast
   - Integrates **`llmfit`** (when installed) to query community-maintained coding LLM recommendations tailored to your Mac's Unified Memory—with a cached, offline-capable catalog fallback.
   - Detects your Mac's **Unified Memory** and calculates a safe **Metal GPU ceiling**.
   - Configures **Ollama Metal & KV-Cache tuning** (`FlashAttention`, `q8_0` KV cache, and RAM-matched context presets: **`16K` / `24K` / `32K`**), **first-class Apple MLX (`mlx_lm.server`) calibration** (`--max-kv-size`, `--kv-bits 8`, optional LaunchAgent plist), and auto-detects **`llama.cpp` (`llama-server`)**, **LM Studio**, and **Docker Model Runner** (`:12434`).
-  - **Memory Mutual-Exclusion (Auto-Preempt):** Automatically unloads competing local runtimes (`keep_alive: 0` on Ollama or stopping `mlx_lm.server`) so the active engine gets 100% of your safe Metal ceiling with zero swap thrashing.
-  - **Lightweight Local Embeddings (`nomic-embed-text`):** Optional ~275 MB local embedding Setup target pinned alongside your coding LLM (`OLLAMA_MAX_LOADED_MODELS=2`) for Continue.dev & local RAG.
+  - **Auto-Free GPU Memory (no slowdowns):** Automatically unloads competing local AI apps (**Ollama**, **LM Studio**, **MLX**, and **oMLX**) before starting a new one so your Mac doesn't swap or stutter.
+  - **Apple MLX & oMLX Tuning + Port Guard:** Generates ready-to-run `mlx_lm.server` (`--max-kv-size`, `--kv-bits 8`, `--prompt-cache-bytes`) or `oMLX` commands, switches ports automatically if `:8080` is busy, and offers a background LaunchAgent (`tokencraft mlx-serve --service start|stop|status`).
+  - **Local Embeddings (`nomic-embed-text`):** Optional tiny local helper model (~275 MB) pinned alongside your main coding AI (`OLLAMA_MAX_LOADED_MODELS=2`) and wired into **Continue.dev** and **OpenCode** so code indexing stays 100% local (override with `TOKENCRAFT_EMBED_MODEL=snowflake-arctic-embed2` or `bge-m3`).
   - Gives you 1-click **Benchmark** (`tok/s` + GPU %), **Free GPU**, and **Unload** controls to reclaim ~15 GB RAM before heavy builds.
 
 #### Auto-Tuned Apple Silicon Tier Defaults
@@ -78,8 +79,8 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
 - **Toolbar Savings Readout:** Live combined token savings `%` right in your macOS menu bar.
 - **Proof Across Every Dimension:** Circular gauges and trends for **Cache Hit Efficiency**, **Local GPU Offload**, and **Local + RTK** across `Session`, `Today`, `7d`, `30d`, and `All`, plus a **Token Usage Trend** chart and **Compute Breakdown**.
 - **Multi-Client Visibility:** Unified local reporting across **Antigravity**, **Claude Code**, **OpenAI Codex CLI**, **OpenCode**, **Zed**, and local GPU runs.
-- **Actionable Nudges & Per-Server MCP Bloat Inspector:** Alerts when a session grows bloated (with 1-click **Copy `/compact`**), when a workspace keeps sending local-eligible edits to paid cloud models, or when your **Startup Context Tax** (enabled MCP schemas + rule files charged on every turn) gets `heavy` (`>=8K` tokens/turn)—with 1-click **Disable** toggles per MCP server (`tokencraft toggle-mcp`).
-- **Observed 50-Turn Session Impact (36 GB Apple Silicon):** CLI output hitting context `642K` → `230K` (`−64%` via RTK), Local GPU Offload `0%` → `38%`, Prompt Cache Hit Rate `~58%` → `92%`, Swap Thrashing `CPU spill` → `0 events`.
+- **Actionable Nudges & Plain-English Startup Tax / Cache-Breaker Linter:** Tells you in plain English when a chat gets bloated (1-click **Copy `/compact`**), when a rule file contains dynamic timestamps that break prompt caching, or when a `HEAVY` add-on tool (like GitHub or Playwright MCP) is adding thousands of tokens to every message—with 1-click **Turn Off** toggles (`tokencraft toggle-mcp`).
+- **Observed 50-Turn Session Impact (36 GB Apple Silicon):** CLI output hitting context `642K` → `230K` (`−64%` via RTK), Local GPU Offload `0%` → `38%`, Prompt Cache Hit Rate `~58%` → `92%`, Swap Thrashing `CPU spill` → `0 events`, Est. Session Cloud Cost `~$4.80` → `~$1.65` (`−66%`).
 - **Direct In-App Updates:** Checks GitHub Releases and downloads + mounts the latest signed `.dmg` straight to `~/Downloads/`.
 - **Local SQLite Ownership:** Stored strictly in `~/.tokencraft/telemetry.db` with built-in CSV export and 90-day pruning.
 
@@ -90,7 +91,7 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
 ### Download macOS App (Apple Silicon)
 Download the latest signed and notarized installer from **[GitHub Releases](https://github.com/KernelJock/TokenCraft/releases/latest)**:
 
-1. Download **`TokenCraft-0.5.0-arm64.dmg`**.
+1. Download **`TokenCraft-0.5.1-arm64.dmg`**.
 2. Open the DMG and drag **`TokenCraft.app`** into **Applications**.
 3. Launch **TokenCraft** from Applications (macOS 14+ on Apple Silicon), open the **Setup** tab, and deploy what's marked `MISSING`.
 
@@ -131,7 +132,7 @@ ln -sf "$(pwd)/bin/tokencraft" ~/.local/bin/tokencraft
 | `tokencraft unload [--json]` | Unloads resident Ollama model to immediately free Unified Memory |
 | `tokencraft preempt [--target mlx\|ollama\|all] [--dry-run] [--json]` | Unloads competing local runtimes so the active GPU engine gets full Metal headroom |
 | `tokencraft set-preempt <on\|off> [--json]` | Toggles automatic GPU memory mutual-exclusion in `~/.tokencraft/config.json` |
-| `tokencraft mlx-serve [--ctx ...] [--kv-bits 4\|8] [--install-plist] [--dry-run] [--json]` | Outputs calibrated `mlx_lm.server` flags or writes `com.tokencraft.mlx.plist` |
+| `tokencraft mlx-serve [--profile mlx_lm\|omlx] [--service start\|stop\|status] [--ctx ...] [--kv-bits 4\|8] [--install-plist] [--dry-run] [--json]` | Builds calibrated `mlx_lm.server` / `oMLX` flags (with port guard & prompt cache) or starts/stops the LaunchAgent |
 | `tokencraft toggle-mcp --editor <id> --server <name> --disable\|--enable [--json]` | Non-destructively disables or re-enables a noisy MCP server entry |
 | `tokencraft audit [--window session\|today\|7d\|30d\|all] [--json]` | Audits Cloud vs. Local + RTK usage, cache hit rate, bloat alerts, and per-repo breakdown |
 | `tokencraft dashboard [--window ...]` | Generates standalone HTML/SVG gauge cockpit |

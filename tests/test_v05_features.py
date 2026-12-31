@@ -46,8 +46,9 @@ def test_preempt_competing_runtimes_unloads_ollama_and_stops_mlx():
     fake_pgrep = MagicMock(returncode=0, stdout="12345\n")
 
     with patch("tokencraft.benchmark.check_ollama", return_value=fake_ollama), \
+         patch("tokencraft.benchmark._find_lms_cli", return_value=None), \
          patch("tokencraft.benchmark.urllib.request.urlopen", return_value=fake_resp) as mock_open, \
-         patch("tokencraft.benchmark.subprocess.run", side_effect=[fake_pgrep, MagicMock(returncode=0)]) as mock_run:
+         patch("tokencraft.benchmark.subprocess.run", side_effect=[fake_pgrep, MagicMock(returncode=0), MagicMock(returncode=1, stdout="")]) as mock_run:
         res = preempt_competing_runtimes(target="all", dry_run=False)
 
     assert res["ok"] is True

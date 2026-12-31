@@ -83,11 +83,13 @@ def main():
     sub_set_preempt.add_argument("--json", action="store_true")
 
     # mlx-serve
-    sub_mlx = subparsers.add_parser("mlx-serve", help="Generate a calibrated mlx_lm.server command or LaunchAgent plist for Apple Silicon")
+    sub_mlx = subparsers.add_parser("mlx-serve", help="Generate a calibrated mlx_lm.server or oMLX command/service for Apple Silicon")
     sub_mlx.add_argument("--model", type=str, default=None)
     sub_mlx.add_argument("--ctx", type=int, choices=[16384, 24576, 32768], default=None)
     sub_mlx.add_argument("--kv-bits", type=int, choices=[4, 8], default=8)
     sub_mlx.add_argument("--port", type=int, default=8080)
+    sub_mlx.add_argument("--profile", choices=["mlx_lm", "omlx"], default="mlx_lm")
+    sub_mlx.add_argument("--service", choices=["start", "stop", "status"], default=None)
     sub_mlx.add_argument("--install-plist", action="store_true")
     sub_mlx.add_argument("--preempt", action="store_true")
     sub_mlx.add_argument("--dry-run", action="store_true")
@@ -226,38 +228,53 @@ def main():
         print(json.dumps(res, indent=2))
     elif args.command == "mlx-serve":
         import json
-        from tokencraft.benchmark import build_mlx_serve_command, preempt_competing_runtimes, write_mlx_launchd_plist
+        from tokencraft.benchmark import (
+            build_mlx_serve_command,
+            control_mlx_service,
+            preempt_competing_runtimes,
+            write_mlx_launchd_plist,
+        )
         from tokencraft.doctor import check_hardware
         from tokencraft.routing_profiles import get_auto_preempt
         hw = check_hardware()
-        plan = build_mlx_serve_command(
-            ram_gb=float(hw.get("ram_gb") or 24.0),
-            model=args.model,
-            num_ctx=args.ctx,
-            kv_bits=args.kv_bits,
-            port=args.port,
-        )
-        preempt_res = None
-        if (args.preempt or get_auto_preempt()) and not args.dry_run:
-            preempt_res = preempt_competing_runtimes(target="mlx")
-        if args.install_plist and not args.dry_run:
-            plist_res = write_mlx_launchd_plist(
-                model=plan["model"],
-                num_ctx=plan["max_kv_size"],
-                kv_bits=plan["kv_bits"],
-                port=plan["port"],
-            )
-            plan["plist"] = plist_res
-        if preempt_res is not None:
-            plan["preempt"] = preempt_res
-        if args.json:
-            print(json.dumps(plan, indent=2))
+        if args.service:
+            svc_res = control_mlx_service(args.service, ram_gb=float(hw.get("ram_gb") or 24.0))
+            if args.json:
+                print(json.dumps(svc_res, indent=2))
+            else:
+                print(svc_res.get("message", "Done."))
         else:
-            if preempt_res and preempt_res.get("message"):
-                print(preempt_res["message"])
-            print(plan["command"])
-            if plan.get("plist"):
-                print(f"Wrote LaunchAgent plist: {plan['plist']['plist_path']}")
+            plan = build_mlx_serve_command(
+                ram_gb=float(hw.get("ram_gb") or 24.0),
+                model=args.model,
+                num_ctx=args.ctx,
+                kv_bits=args.kv_bits,
+                port=args.port,
+                profile=args.profile,
+            )
+            preempt_res = None
+            if (args.preempt or get_auto_preempt()) and not args.dry_run:
+                preempt_res = preempt_competing_runtimes(target="mlx")
+            if args.install_plist and not args.dry_run:
+                plist_res = write_mlx_launchd_plist(
+                    model=plan["model"],
+                    num_ctx=plan["max_kv_size"],
+                    kv_bits=plan["kv_bits"],
+                    port=plan["port"],
+                )
+                plan["plist"] = plist_res
+            if preempt_res is not None:
+                plan["preempt"] = preempt_res
+            if args.json:
+                print(json.dumps(plan, indent=2))
+            else:
+                if preempt_res and preempt_res.get("message"):
+                    print(preempt_res["message"])
+                if plan.get("port_note"):
+                    print(plan["port_note"])
+                print(plan["command"])
+                if plan.get("plist"):
+                    print(f"Wrote LaunchAgent plist: {plan['plist']['plist_path']}")
     elif args.command == "toggle-mcp":
         import json
         from tokencraft.setup_env import toggle_mcp_server

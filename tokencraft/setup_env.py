@@ -372,7 +372,7 @@ def inspect_setup_targets() -> Dict[str, Any]:
         {
             "id": "local_embeddings",
             "title": "Local Embeddings (nomic-embed-text)",
-            "description": "~275 MB local embedding model pinned in Ollama for Continue.dev & local RAG without evicting your coding LLM",
+            "description": "Tiny local helper model (~275 MB) that indexes your code on your Mac for free without slowing down your main coding AI",
             "configured": _is_local_embeddings_configured(ollama),
             "recommended": bool(ollama.get("running")),
             "can_auto_deploy": bool(shutil.which("ollama")),
@@ -504,7 +504,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 plugin_json = {
                     "name": "tokencraft",
                     "displayName": "TokenCraft",
-                    "version": "0.5.0",
+                    "version": "0.5.1",
                     "description": "Local-first AI token telemetry cockpit, gauge dashboard, and hardware calibration doctor.",
                     "author": "TokenCraft",
                     "skills": ["skills/tokencraft"],
@@ -790,15 +790,19 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
 
         elif target == "local_embeddings":
             ollama_bin = shutil.which("ollama")
+            allowed_embed = ("nomic-embed-text", "snowflake-arctic-embed2", "bge-m3")
+            embed_model = os.environ.get("TOKENCRAFT_EMBED_MODEL", "nomic-embed-text").strip()
+            if embed_model not in allowed_embed:
+                embed_model = "nomic-embed-text"
             if not ollama_bin:
                 skipped.append({"target": "local_embeddings", "reason": "ollama binary not found"})
-                manual_commands.append("brew install ollama && ollama pull nomic-embed-text")
+                manual_commands.append(f"brew install ollama && ollama pull {embed_model}")
             else:
-                details = ["nomic-embed-text (~275 MB)"]
+                details = [f"{embed_model} (~275 MB)"]
                 if not dry_run:
                     ollama_info = check_ollama()
                     if not _is_local_embeddings_configured(ollama_info):
-                        subprocess.run([ollama_bin, "pull", "nomic-embed-text"], check=False)
+                        subprocess.run([ollama_bin, "pull", embed_model], check=False)
                         details.append("pulled")
                     if platform.system() == "Darwin":
                         subprocess.run(["launchctl", "setenv", "OLLAMA_MAX_LOADED_MODELS", "2"], check=False)
@@ -807,18 +811,27 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                     if os.path.exists(continue_yaml):
                         with open(continue_yaml, "r", encoding="utf-8", errors="ignore") as cf:
                             ctext = cf.read()
-                        if "nomic-embed-text" not in ctext:
+                        if embed_model not in ctext:
                             _backup_file(continue_yaml)
                             embed_block = (
                                 "\n# >>> TokenCraft Local Embeddings >>>\n"
                                 "embeddingsProvider:\n"
                                 "  provider: ollama\n"
-                                "  model: nomic-embed-text\n"
+                                f"  model: {embed_model}\n"
                                 "# <<< TokenCraft Local Embeddings <<<\n"
                             )
                             with open(continue_yaml, "a", encoding="utf-8") as cf:
                                 cf.write(embed_block)
                             details.append("wired Continue.dev")
+                    oc_json_path = os.path.expanduser("~/.config/opencode/opencode.json")
+                    if os.path.exists(oc_json_path):
+                        oc_cfg = _load_json_dict(oc_json_path)
+                        ollama_prov = oc_cfg.setdefault("provider", {}).setdefault("ollama", {})
+                        models_map = ollama_prov.setdefault("models", {})
+                        if isinstance(models_map, dict) and embed_model not in models_map:
+                            models_map[embed_model] = {"name": f"{embed_model} (local embeddings)"}
+                            _write_json_dict(oc_json_path, oc_cfg)
+                            details.append("wired OpenCode")
                 else:
                     details.append("dry-run")
                 applied.append({

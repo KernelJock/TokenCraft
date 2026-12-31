@@ -6,6 +6,7 @@ import plistlib
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import urllib.request
 from typing import Any, Dict, List, Optional
@@ -198,14 +199,66 @@ def set_context_preset(preset: str) -> Dict[str, Any]:
     }
 
 
+def pick_free_port(preferred: int = 8080, host: str = "127.0.0.1") -> Dict[str, Any]:
+    """Checks whether preferred port is already busy and picks the next free port (plain-English note)."""
+    def _is_busy(p: int) -> bool:
+        try:
+            with socket.create_connection((host, p), timeout=0.15):
+                return True
+        except OSError:
+            return False
+
+    chosen = int(preferred)
+    if _is_busy(chosen):
+        for candidate in range(chosen + 1, chosen + 11):
+            if not _is_busy(candidate):
+                chosen = candidate
+                break
+
+    collision = chosen != int(preferred)
+    return {
+        "port": chosen,
+        "requested_port": int(preferred),
+        "collision": collision,
+        "note": (
+            f"Port {preferred} was already busy; switched to {chosen} automatically."
+            if collision
+            else None
+        ),
+    }
+
+
+def _find_lms_cli() -> Optional[str]:
+    candidates = [
+        shutil.which("lms"),
+        os.path.expanduser("~/.lmstudio/bin/lms"),
+        os.path.expanduser("~/.cache/lm-studio/bin/lms"),
+    ]
+    for path in candidates:
+        if path and os.path.exists(path) and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def _is_lmstudio_reachable() -> bool:
+    try:
+        req = urllib.request.Request("http://127.0.0.1:1234/v1/models")
+        with urllib.request.urlopen(req, timeout=0.5):
+            return True
+    except Exception:
+        return False
+
+
 def preempt_competing_runtimes(target: str = "mlx", dry_run: bool = False) -> Dict[str, Any]:
-    """Unloads competing local runtimes so the active GPU engine gets 100% of safe Metal memory."""
+    """Unloads competing local AI apps (Ollama, LM Studio, mlx_lm.server, oMLX) so one gets full GPU memory."""
     tgt = target.lower().strip()
     if tgt not in ("mlx", "ollama", "all"):
         return {"ok": False, "error": f"Unknown target: {target} (expected mlx, ollama, or all)"}
 
     unloaded_ollama: List[str] = []
+    unloaded_lmstudio = False
     stopped_mlx = False
+    stopped_omlx = False
     errors: List[str] = []
 
     if tgt in ("mlx", "all"):
@@ -228,6 +281,20 @@ def preempt_competing_runtimes(target: str = "mlx", dry_run: bool = False) -> Di
                 else:
                     unloaded_ollama.append(active)
 
+    # LM Studio unload (when competing with either Ollama or MLX)
+    if tgt in ("mlx", "ollama", "all"):
+        lms_bin = _find_lms_cli()
+        if lms_bin and _is_lmstudio_reachable():
+            if not dry_run:
+                try:
+                    proc = subprocess.run([lms_bin, "unload", "--all"], capture_output=True, text=True, timeout=10)
+                    if proc.returncode == 0:
+                        unloaded_lmstudio = True
+                except Exception as exc:
+                    errors.append(f"LM Studio unload failed: {exc}")
+            else:
+                unloaded_lmstudio = True
+
     if tgt in ("ollama", "all"):
         try:
             proc = subprocess.run(
@@ -243,24 +310,47 @@ def preempt_competing_runtimes(target: str = "mlx", dry_run: bool = False) -> Di
         except Exception as exc:
             errors.append(f"MLX stop check failed: {exc}")
 
+        try:
+            proc = subprocess.run(
+                ["pgrep", "-f", "omlx"],
+                capture_output=True,
+                text=True,
+                timeout=3,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                if not dry_run:
+                    subprocess.run(["pkill", "-TERM", "-f", "omlx"], check=False, timeout=5)
+                stopped_omlx = True
+        except Exception as exc:
+            errors.append(f"oMLX stop check failed: {exc}")
+
     parts: List[str] = []
+    verb = "Would unload" if dry_run else "unloaded"
+    stop_verb = "Would stop" if dry_run else "stopped"
     if unloaded_ollama:
-        verb = "Would unload" if dry_run else "Unloaded"
         parts.append(f"{verb} Ollama ({', '.join(unloaded_ollama)})")
+    if unloaded_lmstudio:
+        parts.append(f"{verb} LM Studio")
     if stopped_mlx:
-        verb = "Would stop" if dry_run else "Stopped"
-        parts.append(f"{verb} mlx_lm.server")
+        parts.append(f"{stop_verb} MLX server")
+    if stopped_omlx:
+        parts.append(f"{stop_verb} oMLX")
+
     if not parts:
-        message = "No competing local runtimes loaded."
-    else:
+        message = "GPU memory is already clear — no competing local AI apps running."
+    elif dry_run:
         message = " · ".join(parts)
+    else:
+        message = "Freed GPU memory: " + ", ".join(parts)
 
     return {
         "ok": len(errors) == 0,
         "target": tgt,
         "dry_run": dry_run,
         "unloaded_ollama": unloaded_ollama,
+        "unloaded_lmstudio": unloaded_lmstudio,
         "stopped_mlx": stopped_mlx,
+        "stopped_omlx": stopped_omlx,
         "errors": errors,
         "message": message,
     }
@@ -293,35 +383,122 @@ def build_mlx_serve_command(
     num_ctx: Optional[int] = None,
     kv_bits: int = 8,
     port: int = 8080,
+    profile: str = "mlx_lm",
+    prompt_cache_gb: Optional[float] = None,
+    check_port: bool = True,
 ) -> Dict[str, Any]:
-    """Builds a calibrated mlx_lm.server command with --max-kv-size and --kv-bits."""
+    """Builds a calibrated mlx_lm.server or oMLX command with KV size, prompt cache, and port guard."""
     rec = recommended_mlx_model(ram_gb)
     cfg = load_config()
+    selected_profile = "omlx" if str(profile).lower().strip() == "omlx" else "mlx_lm"
     selected_model = model or rec["model"]
     selected_ctx = int(num_ctx or cfg.get("mlx_max_kv_size") or rec["ctx"])
     selected_kv_bits = 4 if int(kv_bits) == 4 else 8
-    selected_port = int(port)
 
-    argv = [
-        "mlx_lm.server",
-        "--model",
-        selected_model,
-        "--port",
-        str(selected_port),
-        "--max-kv-size",
-        str(selected_ctx),
-        "--kv-bits",
-        str(selected_kv_bits),
-    ]
+    if prompt_cache_gb is None:
+        selected_cache_gb = 8.0 if ram_gb >= 48 else (4.0 if ram_gb >= 24 else 2.0)
+    else:
+        selected_cache_gb = float(prompt_cache_gb)
+    prompt_cache_bytes = int(selected_cache_gb * (1024 ** 3))
+
+    port_info = pick_free_port(port) if check_port else {"port": int(port), "collision": False, "note": None}
+    selected_port = port_info["port"]
+
+    if selected_profile == "omlx":
+        argv = [
+            "omlx",
+            "serve",
+            "--port",
+            str(selected_port),
+            "--max-kv-size",
+            str(selected_ctx),
+        ]
+    else:
+        argv = [
+            "mlx_lm.server",
+            "--model",
+            selected_model,
+            "--port",
+            str(selected_port),
+            "--max-kv-size",
+            str(selected_ctx),
+            "--kv-bits",
+            str(selected_kv_bits),
+            "--prompt-cache-bytes",
+            str(prompt_cache_bytes),
+        ]
+
     cmd_str = " ".join(shlex.quote(a) for a in argv)
     return {
         "ok": True,
+        "profile": selected_profile,
         "model": selected_model,
         "port": selected_port,
+        "port_collision": port_info["collision"],
+        "port_note": port_info["note"],
         "max_kv_size": selected_ctx,
         "kv_bits": selected_kv_bits,
+        "prompt_cache_bytes": prompt_cache_bytes,
         "argv": argv,
         "command": cmd_str,
+    }
+
+
+def control_mlx_service(
+    action: str,
+    plist_path: Optional[str] = None,
+    ram_gb: float = 24.0,
+) -> Dict[str, Any]:
+    """Starts, stops, or checks the TokenCraft MLX LaunchAgent with plain-English status."""
+    act = action.lower().strip()
+    if act not in ("start", "stop", "status"):
+        return {"ok": False, "error": f"Unknown action: {action} (expected start, stop, or status)"}
+
+    dst = plist_path or os.path.expanduser("~/Library/LaunchAgents/com.tokencraft.mlx.plist")
+    if act == "status":
+        try:
+            proc = subprocess.run(["launchctl", "list", "com.tokencraft.mlx"], capture_output=True, text=True, timeout=3)
+            running = proc.returncode == 0
+        except Exception:
+            running = False
+        return {
+            "ok": True,
+            "action": "status",
+            "running": running,
+            "plist_path": dst,
+            "message": "Background MLX server is running." if running else "Background MLX server is stopped.",
+        }
+
+    if act == "start":
+        if not os.path.exists(dst):
+            rec = recommended_mlx_model(ram_gb)
+            write_mlx_launchd_plist(
+                model=rec["model"],
+                num_ctx=rec["ctx"],
+                kv_bits=rec["kv_bits"],
+                port=pick_free_port(8080)["port"],
+                plist_path=dst,
+            )
+        proc = subprocess.run(["launchctl", "load", dst], capture_output=True, text=True, timeout=5)
+        ok = proc.returncode == 0
+        return {
+            "ok": ok,
+            "action": "start",
+            "running": ok,
+            "plist_path": dst,
+            "message": "Started background MLX server." if ok else (proc.stderr.strip() or "Could not start MLX server."),
+        }
+
+    if not os.path.exists(dst):
+        return {"ok": True, "action": "stop", "running": False, "plist_path": dst, "message": "Background MLX server is already stopped."}
+    proc = subprocess.run(["launchctl", "unload", dst], capture_output=True, text=True, timeout=5)
+    ok = proc.returncode == 0
+    return {
+        "ok": ok,
+        "action": "stop",
+        "running": False,
+        "plist_path": dst,
+        "message": "Stopped background MLX server." if ok else (proc.stderr.strip() or "Could not stop MLX server."),
     }
 
 

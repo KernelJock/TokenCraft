@@ -38,7 +38,7 @@
           TokenCraft audits what’s missing, configures your 100% open-source local stack in one click, and tracks real token savings from your menu bar.
         </p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/KernelJock/TokenCraft/releases/latest">Download v0.5.0 (.dmg)</a>
+          <a class="btn btn-primary" href="https://github.com/KernelJock/TokenCraft/releases/latest">Download v0.5.1 (.dmg)</a>
           <a class="btn btn-secondary" href="https://github.com/KernelJock/TokenCraft">View on GitHub</a>
           <a class="btn btn-sponsor" href="https://github.com/sponsors/KernelJock">♥ Sponsor</a>
         </div>
@@ -131,8 +131,8 @@
             </p>
             <ul class="feature-list">
               <li>Live runtime pills for <strong>Ollama</strong>, <strong>LM Studio</strong>, <strong>MLX / llama-server</strong>, and <strong>Docker Model Runner</strong>.</li>
-              <li><strong>Memory Mutual-Exclusion (Auto-Preempt):</strong> Automatically unloads competing local runtimes (<code>keep_alive: 0</code> / stop <code>mlx_lm.server</code>) so the active engine gets full Metal headroom with zero swap thrashing.</li>
-              <li><strong>First-Class Apple MLX Calibration:</strong> Generates tuned <code>mlx_lm.server</code> commands (<code>--max-kv-size</code>, <code>--kv-bits 8</code>) and optional LaunchAgent plists synced to your <code>16K / 24K / 32K</code> context preset.</li>
+              <li><strong>Auto-Free GPU Memory (no slowdowns):</strong> Automatically unloads competing local AI apps (<strong>Ollama</strong>, <strong>LM Studio</strong>, <strong>MLX</strong>, and <strong>oMLX</strong>) before starting a new one so your Mac stays snappy without swap thrashing.</li>
+              <li><strong>Apple MLX Tuning &amp; Port Guard:</strong> Builds ready-to-run <code>mlx_lm.server</code> / <code>oMLX</code> commands with smart cache sizing (<code>--prompt-cache-bytes</code>), switches ports automatically if <code>:8080</code> is busy, and syncs to your <code>16K / 24K / 32K</code> preset.</li>
               <li>Quantization, context window, and RAM estimate for each pick with 1-click <strong>Pull</strong> &amp; <strong>Copy</strong>.</li>
               <li>Instant <strong>16K / 24K / 32K</strong> context preset buttons, <strong>Benchmark</strong>, <strong>Free GPU</strong>, and <strong>Unload</strong>.</li>
             </ul>
@@ -204,7 +204,7 @@
             <ul class="feature-list">
               <li>Circular gauges for <strong>Cache Hit</strong>, <strong>Local Offload</strong>, and <strong>Local + RTK</strong> across <code>Session</code>, <code>Today</code>, <code>7d</code>, <code>30d</code>, and <code>All</code>.</li>
               <li><strong>Token Usage Trend</strong> chart, compute breakdown, and estimated cost saved.</li>
-              <li>Actionable <code>/compact</code> bloat nudges, <strong>Startup Context Tax</strong> per-server inspector (1-click <strong>Disable</strong> noisy MCP servers), and missed local-offload alerts per workspace.</li>
+              <li>Actionable <code>/compact</code> nudges, plain-English <strong>Startup Tax &amp; Cache-Breaker</strong> tips (flags <code>HEAVY</code> add-on tools with 1-click <strong>Turn Off</strong>), and missed local-offload alerts per workspace.</li>
               <li>Live Apple Silicon RAM vs. Metal ceiling bar plus direct in-app <code>.dmg</code> updates.</li>
             </ul>
           </div>
@@ -237,7 +237,12 @@
             <div class="compare-item">
               <div class="compare-metric">macOS Swap Thrashing</div>
               <div class="compare-values"><span class="compare-before">CPU spill</span><span class="compare-after">0 events</span></div>
-              <div class="compare-sub">Safe <code>num_ctx</code> + Auto-Preempt</div>
+              <div class="compare-sub">Safe <code>num_ctx</code> + Auto-Free RAM</div>
+            </div>
+            <div class="compare-item">
+              <div class="compare-metric">Est. Session Cloud Cost</div>
+              <div class="compare-values"><span class="compare-before">~$4.80</span><span class="compare-after">~$1.65</span></div>
+              <div class="compare-sub">−66% observed API spend</div>
             </div>
           </div>
         </div>

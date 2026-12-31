@@ -311,23 +311,39 @@ struct MetricsTabView: View {
             // Startup Context Tax Warning + Per-Server Bloat Inspector
             if let tax = service.doctor?.hybrid?.startupContextTax, tax.status != "lean" {
                 let activeServers = (tax.servers ?? []).filter { !$0.disabled }
+                let breakers = tax.cacheBreakers ?? []
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Image(systemName: "scalemass.fill")
                             .foregroundStyle(tax.status == "heavy" ? .orange : .yellow)
                             .font(.caption)
-                        Text("Startup tax: ~\(formatCompact(tax.totalEstimatedTokens)) tok/turn (\(tax.mcpServerCount) MCP servers + rules)")
-                            .font(.system(size: 9.5, weight: .medium))
+                        Text("Every chat starts with ~\(formatCompact(tax.totalEstimatedTokens)) extra tokens")
+                            .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         Spacer()
                     }
+                    if let summary = tax.plainSummary, !summary.isEmpty {
+                        Text(summary)
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if tax.status == "heavy", !activeServers.isEmpty {
                         ForEach(activeServers.prefix(4)) { srv in
-                            HStack(spacing: 6) {
+                            HStack(spacing: 5) {
                                 Text(srv.name)
                                     .font(.system(size: 9, design: .monospaced))
                                     .lineLimit(1)
+                                if srv.heavy == true {
+                                    Text("HEAVY")
+                                        .font(.system(size: 7.5, weight: .bold))
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 1)
+                                        .background(Color.red.opacity(0.18))
+                                        .foregroundStyle(.red)
+                                        .clipShape(Capsule())
+                                }
                                 Text(srv.editorLabel)
                                     .font(.system(size: 8.5))
                                     .foregroundStyle(.secondary)
@@ -335,13 +351,19 @@ struct MetricsTabView: View {
                                 Text("~\(srv.estimatedTokens) tok")
                                     .font(.system(size: 8.5, design: .monospaced))
                                     .foregroundStyle(.secondary)
-                                Button("Disable") {
+                                Button("Turn Off") {
                                     service.toggleMcpServer(editor: srv.editor, server: srv.name, disable: true)
                                 }
                                 .buttonStyle(.bordered)
                                 .controlSize(.mini)
                             }
                         }
+                    }
+                    ForEach(breakers.prefix(2)) { item in
+                        Text("Cache tip: \(item.title)")
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(.orange)
+                            .lineLimit(1)
                     }
                 }
                 .padding(7)
