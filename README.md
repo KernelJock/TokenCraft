@@ -1,5 +1,10 @@
 # TokenCraft ⚡
 
+[![CI](https://github.com/KernelJock/TokenCraft/actions/workflows/ci.yml/badge.svg)](https://github.com/KernelJock/TokenCraft/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/KernelJock/TokenCraft)](https://github.com/KernelJock/TokenCraft/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/Sponsor-KernelJock-ea4aaa?logo=github-sponsors)](https://github.com/sponsors/KernelJock)
+
 **Stop burning cloud AI quotas on noisy logs, bloated context, and tasks your Mac can run for free.**
 
 TokenCraft is a native **macOS menu bar cockpit & automated hybrid environment optimizer**. It tunes your Mac for fast local AI, wires your favorite IDEs in one click, and gives you live visibility into every token saved across cloud and local models.
@@ -51,7 +56,14 @@ TokenCraft fixes that automatically:
 
 ## Quickstart
 
-### Build & Run the macOS Menu Bar App (`TokenCraft.app` / `.dmg`)
+### Download macOS App (Apple Silicon)
+Download the latest signed and notarized installer from **[GitHub Releases](https://github.com/KernelJock/TokenCraft/releases/latest)**:
+
+1. Download **`TokenCraft-0.2.0-arm64.dmg`**.
+2. Open the DMG and drag **`TokenCraft.app`** into **Applications**.
+3. Launch **TokenCraft** from Applications (macOS 14+ on Apple Silicon).
+
+### Build & Run from Source
 Requires macOS 14+ (Apple Silicon) and Swift Command Line Tools (`xcode-select --install`):
 
 ```bash
