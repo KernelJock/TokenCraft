@@ -12,6 +12,7 @@ from tokencraft.db import DB_PATH
 
 LEDGER_PATH = os.path.expanduser("~/.tokencraft/local_telemetry.jsonl")
 BRAIN_GLOB = os.path.expanduser("~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl")
+TRANSCRIPT_CACHE_PATH = os.path.expanduser("~/.tokencraft/transcript_cache.json")
 VALID_WINDOWS = ("session", "today", "7d", "30d", "all")
 _BUILD_TEST_RE = re.compile(
     r"\b(cargo\s+(check|clippy|test|build)|pytest|npm\s+(run\s+)?test|tsc|eslint|ruff)\b"
@@ -590,6 +591,96 @@ def parse_transcript(
     return _finalize_audit(agg, local, rtk, since_utc=effective_since)
 
 
+def _load_transcript_cache() -> Dict[str, Any]:
+    if not os.path.exists(TRANSCRIPT_CACHE_PATH):
+        return {}
+    try:
+        with open(TRANSCRIPT_CACHE_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_transcript_cache(cache: Dict[str, Any]):
+    try:
+        os.makedirs(os.path.dirname(TRANSCRIPT_CACHE_PATH), exist_ok=True)
+        with open(TRANSCRIPT_CACHE_PATH, "w", encoding="utf-8") as f:
+            json.dump(cache, f)
+    except Exception:
+        pass
+
+
+def _try_cached_transcript(path: str, cache: Dict[str, Any]):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None, False
+    entry = cache.get(path)
+    if isinstance(entry, dict) and entry.get("mtime_ns") == st.st_mtime_ns and entry.get("size") == st.st_size:
+        return entry, True
+    return None, False
+
+
+def _snapshot_agg(agg: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "input_tokens": agg["input_tokens"],
+        "cache_read_tokens": agg["cache_read_tokens"],
+        "output_tokens": agg["output_tokens"],
+        "total_turns": agg["total_turns"],
+        "_explicit_billed_sum": agg["_explicit_billed_sum"],
+        "_saw_explicit_billed": agg["_saw_explicit_billed"],
+        "cloud_models": dict(agg["cloud_models"]),
+        "_cloud_buckets": dict(agg.get("_cloud_buckets", {})),
+    }
+
+
+def _store_cached_transcript(path: str, cache: Dict[str, Any], agg: Dict[str, Any], before: Dict[str, Any], matched: int):
+    try:
+        st = os.stat(path)
+    except OSError:
+        return
+    delta_models = {
+        k: agg["cloud_models"][k] - before["cloud_models"].get(k, 0)
+        for k in agg["cloud_models"]
+        if agg["cloud_models"][k] - before["cloud_models"].get(k, 0) > 0
+    }
+    cur_buckets = agg.get("_cloud_buckets", {})
+    delta_buckets = {
+        k: cur_buckets[k] - before["_cloud_buckets"].get(k, 0)
+        for k in cur_buckets
+        if cur_buckets[k] - before["_cloud_buckets"].get(k, 0) > 0
+    }
+    cache[path] = {
+        "mtime_ns": st.st_mtime_ns,
+        "size": st.st_size,
+        "matched": matched,
+        "input_tokens": agg["input_tokens"] - before["input_tokens"],
+        "cache_read_tokens": agg["cache_read_tokens"] - before["cache_read_tokens"],
+        "output_tokens": agg["output_tokens"] - before["output_tokens"],
+        "total_turns": agg["total_turns"] - before["total_turns"],
+        "_explicit_billed_sum": agg["_explicit_billed_sum"] - before["_explicit_billed_sum"],
+        "_saw_explicit_billed": agg["_saw_explicit_billed"],
+        "cloud_models": delta_models,
+        "_cloud_buckets": delta_buckets,
+    }
+
+
+def _merge_cached_transcript(agg: Dict[str, Any], cached: Dict[str, Any]):
+    agg["input_tokens"] += cached.get("input_tokens", 0)
+    agg["cache_read_tokens"] += cached.get("cache_read_tokens", 0)
+    agg["output_tokens"] += cached.get("output_tokens", 0)
+    agg["total_turns"] += cached.get("total_turns", 0)
+    agg["_explicit_billed_sum"] += cached.get("_explicit_billed_sum", 0)
+    if cached.get("_saw_explicit_billed"):
+        agg["_saw_explicit_billed"] = True
+    for k, v in (cached.get("cloud_models") or {}).items():
+        agg["cloud_models"][k] = agg["cloud_models"].get(k, 0) + v
+    buckets = agg.setdefault("_cloud_buckets", {})
+    for k, v in (cached.get("_cloud_buckets") or {}).items():
+        buckets[k] = buckets.get(k, 0) + v
+
+
 def collect_audit(
     window: str = "session",
     session_id: Optional[str] = None,
@@ -639,10 +730,25 @@ def collect_audit(
     }
 
     session_count = 0
+    cache = _load_transcript_cache()
+    cache_dirty = False
     for path in candidates:
+        if since_utc is None:
+            cached, hit = _try_cached_transcript(path, cache)
+            if hit:
+                _merge_cached_transcript(agg, cached)
+                if cached.get("matched", 0) > 0:
+                    session_count += 1
+                continue
+        before = _snapshot_agg(agg)
         _, matched = _accumulate_transcript(path, agg, since_utc=since_utc)
+        if since_utc is None:
+            _store_cached_transcript(path, cache, agg, before, matched)
+            cache_dirty = True
         if matched > 0:
             session_count += 1
+    if cache_dirty:
+        _save_transcript_cache(cache)
 
     agg["session_count"] = session_count
     agg["session_id"] = f"{session_count} sessions" if session_count != 1 else "1 session"

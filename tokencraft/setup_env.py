@@ -51,7 +51,7 @@ def inspect_setup_targets() -> Dict[str, Any]:
     hw = check_hardware()
     ollama = check_ollama()
     agy = check_agy_local()
-    hybrid = check_hybrid_stack()
+    hybrid = check_hybrid_stack(include_mem_sample=False)
     profile = _recommended_profile(hw.get("ram_gb", 24.0))
 
     # 1. Ollama Metal Env
@@ -111,6 +111,23 @@ def inspect_setup_targets() -> Dict[str, Any]:
                 global_rules_ok = "TokenCraft Local-First Routing" in f.read()
         except OSError:
             pass
+
+    # 11. Claude Code MCP (~/.claude.json)
+    claude_json = _load_json_dict(os.path.expanduser("~/.claude.json"))
+    claude_mcp_ok = "tokencraft" in (claude_json.get("mcpServers") or {})
+
+    # 12. Cursor & Windsurf MCP
+    cursor_mcp = _load_json_dict(os.path.expanduser("~/.cursor/mcp.json"))
+    ws_mcp = _load_json_dict(os.path.expanduser("~/.codeium/windsurf/mcp_config.json"))
+    has_cursor = os.path.isdir("/Applications/Cursor.app") or os.path.isdir(os.path.expanduser("~/.cursor"))
+    has_windsurf = os.path.isdir("/Applications/Windsurf.app") or os.path.isdir(os.path.expanduser("~/.codeium/windsurf"))
+    cursor_ws_ok = (not has_cursor or "tokencraft" in (cursor_mcp.get("mcpServers") or {})) and (
+        not has_windsurf or "tokencraft" in (ws_mcp.get("mcpServers") or {})
+    ) and (has_cursor or has_windsurf)
+
+    # 13. Continue.dev (JetBrains & VS Code local Ollama)
+    continue_yaml = os.path.expanduser("~/.continue/config.yaml")
+    continue_ok = os.path.exists(continue_yaml) and "ollama" in open(continue_yaml, "r", encoding="utf-8", errors="ignore").read().lower() if os.path.exists(continue_yaml) else False
 
     targets = [
         {
@@ -200,6 +217,33 @@ def inspect_setup_targets() -> Dict[str, Any]:
             "description": "Adds local-first routing & hygiene to ~/.gemini/GEMINI.md and ~/.claude/CLAUDE.md",
             "configured": global_rules_ok,
             "recommended": True,
+            "can_auto_deploy": True,
+            "manual_hint": None,
+        },
+        {
+            "id": "claude_code",
+            "title": "Claude Code MCP Server",
+            "description": "Registers tokencraft MCP server in ~/.claude.json for Claude Code",
+            "configured": claude_mcp_ok,
+            "recommended": os.path.isdir(os.path.expanduser("~/.claude")) or shutil.which("claude") is not None,
+            "can_auto_deploy": True,
+            "manual_hint": None,
+        },
+        {
+            "id": "cursor_windsurf",
+            "title": "Cursor & Windsurf MCP",
+            "description": "Registers tokencraft MCP in ~/.cursor/mcp.json & ~/.codeium/windsurf/mcp_config.json",
+            "configured": cursor_ws_ok,
+            "recommended": has_cursor or has_windsurf,
+            "can_auto_deploy": True,
+            "manual_hint": None,
+        },
+        {
+            "id": "continue_dev",
+            "title": "Continue.dev (JetBrains / VS Code)",
+            "description": "Configures local Ollama in ~/.continue/config.yaml for IntelliJ, RustRover & VS Code",
+            "configured": continue_ok,
+            "recommended": os.path.isdir(os.path.expanduser("~/.continue")),
             "can_auto_deploy": True,
             "manual_hint": None,
         },
@@ -456,6 +500,59 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 "target": "global_rules",
                 "detail": f"Configured global routing in {', '.join(updated_files) if updated_files else 'global files (already present)'}",
             })
+
+        elif target == "claude_code":
+            c_path = os.path.expanduser("~/.claude.json")
+            if not dry_run:
+                cfg = _load_json_dict(c_path)
+                servers = cfg.setdefault("mcpServers", {})
+                if isinstance(servers, dict):
+                    servers["tokencraft"] = {
+                        "command": "python3",
+                        "args": [os.path.join(REPO_ROOT, "tokencraft", "mcp_server.py")],
+                    }
+                _write_json_dict(c_path, cfg)
+            applied.append({"target": "claude_code", "detail": f"Registered tokencraft MCP in {c_path}"})
+
+        elif target == "cursor_windsurf":
+            mcp_entry = {
+                "command": "python3",
+                "args": [os.path.join(REPO_ROOT, "tokencraft", "mcp_server.py")],
+            }
+            paths = [
+                os.path.expanduser("~/.cursor/mcp.json"),
+                os.path.expanduser("~/.codeium/windsurf/mcp_config.json"),
+            ]
+            if not dry_run:
+                for p in paths:
+                    cfg = _load_json_dict(p)
+                    servers = cfg.setdefault("mcpServers", {})
+                    if isinstance(servers, dict):
+                        servers["tokencraft"] = mcp_entry
+                    _write_json_dict(p, cfg)
+            applied.append({"target": "cursor_windsurf", "detail": "Registered tokencraft MCP for Cursor & Windsurf"})
+
+        elif target == "continue_dev":
+            cont_path = os.path.expanduser("~/.continue/config.yaml")
+            if not dry_run:
+                os.makedirs(os.path.dirname(cont_path), exist_ok=True)
+                existing = ""
+                if os.path.exists(cont_path):
+                    with open(cont_path, "r", encoding="utf-8", errors="ignore") as f:
+                        existing = f.read()
+                if "ollama" not in existing.lower():
+                    snippet = (
+                        f"\nmodels:\n"
+                        f"  - name: {profile['model']} (TokenCraft Local)\n"
+                        f"    provider: ollama\n"
+                        f"    model: {profile['model']}\n"
+                        f"    apiBase: http://127.0.0.1:11434\n"
+                    )
+                    with open(cont_path, "a" if existing else "w", encoding="utf-8") as f:
+                        if not existing:
+                            f.write("name: TokenCraft Hybrid\nversion: 0.0.1\nschema: v1\n")
+                        f.write(snippet)
+            applied.append({"target": "continue_dev", "detail": f"Configured local Ollama in {cont_path}"})
 
     return {
         "dry_run": dry_run,

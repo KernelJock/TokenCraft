@@ -163,8 +163,11 @@ def init_project(
         report,
     )
 
-    # 2. .geminiignore & .antigravityignore (context hygiene)
-    for ignore_name in (".geminiignore", ".antigravityignore"):
+    # 2. .geminiignore & .antigravityignore (& .cursorignore if Cursor present)
+    ignore_files = [".geminiignore", ".antigravityignore"]
+    if os.path.isdir("/Applications/Cursor.app") or os.path.isdir(os.path.expanduser("~/.cursor")):
+        ignore_files.append(".cursorignore")
+    for ignore_name in ignore_files:
         _ensure_lines(
             os.path.join(root, ignore_name),
             "# Build artifacts, lockfiles & logs (context hygiene)",
@@ -175,6 +178,22 @@ def init_project(
 
     # 3. GEMINI.md (append-only routing & context hygiene sections)
     _ensure_gemini_md(os.path.join(root, "GEMINI.md"), repo_name, dry_run, report)
+
+    # 3b. Cursor (.cursor/rules/tokencraft.mdc) & Windsurf (.windsurfrules) if installed
+    if os.path.isdir("/Applications/Cursor.app") or os.path.isdir(os.path.expanduser("~/.cursor")):
+        mdc_path = os.path.join(root, ".cursor", "rules", "tokencraft.mdc")
+        if os.path.exists(mdc_path):
+            report["unchanged"].append(mdc_path)
+        else:
+            if not dry_run:
+                os.makedirs(os.path.dirname(mdc_path), exist_ok=True)
+                with open(mdc_path, "w", encoding="utf-8") as f:
+                    f.write(f"---\ndescription: TokenCraft local-first routing and context hygiene\nalwaysApply: true\n---\n\n{GEMINI_ROUTING_SECTION}\n\n{GEMINI_HYGIENE_SECTION}\n")
+            report["created"].append(mdc_path)
+
+    if os.path.isdir("/Applications/Windsurf.app") or os.path.isdir(os.path.expanduser("~/.codeium/windsurf")):
+        ws_path = os.path.join(root, ".windsurfrules")
+        _ensure_lines(ws_path, "# TokenCraft Local-First Routing", [GEMINI_ROUTING_SECTION, "", GEMINI_HYGIENE_SECTION], dry_run, report)
 
     # 4. .agents/agents/rust-fixer.md (when Cargo.toml exists or explicitly requested)
     has_cargo = os.path.exists(os.path.join(root, "Cargo.toml"))

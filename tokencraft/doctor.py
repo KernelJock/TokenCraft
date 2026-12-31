@@ -254,7 +254,7 @@ def check_local_backends():
     return backends
 
 
-def check_hybrid_stack():
+def check_hybrid_stack(include_mem_sample: bool = True):
     """Checks the full local-first hybrid stack (Ollama env, rtk, graphify, OpenCode, Zed, telemetry DB)."""
     issues = []
     warnings = []
@@ -396,7 +396,7 @@ def check_hybrid_stack():
     }
 
     # 7. Active Memory / Swap Thrashing
-    mem = check_memory_thrashing()
+    mem = check_memory_thrashing() if include_mem_sample else {"supported": True, "status": "SKIPPED", "thrashing": False}
     if mem.get("thrashing"):
         warnings.append(
             f"Active memory thrashing detected ({mem.get('status')}, "
