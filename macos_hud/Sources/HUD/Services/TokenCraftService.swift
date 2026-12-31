@@ -130,6 +130,7 @@ final class TokenCraftService: ObservableObject {
                     staticSwapGb: 0.0,
                     gpuOffloadPct: 100.0
                 ),
+                startupContextTax: nil,
                 localBackends: [
                     LocalBackend(name: "Ollama", url: "http://127.0.0.1:11434", running: true, models: ["gemma4-26b-24k:latest"]),
                     LocalBackend(name: "LM Studio", url: "http://127.0.0.1:1234", running: false, models: []),

@@ -302,6 +302,15 @@ def inspect_setup_targets() -> Dict[str, Any]:
             "can_auto_deploy": True,
             "manual_hint": None,
         },
+        {
+            "id": "context_mode",
+            "title": "Context Mode MCP (Tool Output Diet)",
+            "description": "Sandboxes large MCP & web payloads in local SQLite so raw JSON/HTML never chokes context",
+            "configured": _is_context_mode_configured(),
+            "recommended": False,
+            "can_auto_deploy": bool(shutil.which("npx")),
+            "manual_hint": None if shutil.which("npx") else "brew install node",
+        },
     ]
 
     unconfigured_count = sum(1 for t in targets if not t["configured"])
@@ -690,6 +699,31 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 "detail": f"Installed PreToolUse safety guard ({', '.join(wired_hosts) if wired_hosts else 'dry-run'})",
             })
 
+        elif target == "context_mode":
+            if not shutil.which("npx"):
+                skipped.append({"target": "context_mode", "reason": "npx not installed (run `brew install node`)"})
+                manual_commands.append("brew install node")
+            else:
+                mcp_entry = {"command": "npx", "args": ["-y", "context-mode"]}
+                wired: List[str] = []
+                if not dry_run:
+                    for label, cfg_path in [
+                        ("Antigravity", os.path.expanduser("~/.gemini/config/mcp_config.json")),
+                        ("Claude Code", os.path.expanduser("~/.claude.json")),
+                        ("Cursor", os.path.expanduser("~/.cursor/mcp.json")),
+                    ]:
+                        if os.path.exists(cfg_path) or label == "Antigravity":
+                            cfg = _load_json_dict(cfg_path)
+                            servers = cfg.setdefault("mcpServers", {})
+                            if isinstance(servers, dict) and "context-mode" not in servers:
+                                servers["context-mode"] = mcp_entry
+                                _write_json_dict(cfg_path, cfg)
+                                wired.append(label)
+                applied.append({
+                    "target": "context_mode",
+                    "detail": f"Registered context-mode MCP ({', '.join(wired) if wired else 'already configured / dry-run'})",
+                })
+
     return {
         "dry_run": dry_run,
         "applied": applied,
@@ -833,6 +867,24 @@ def set_routing_profile(
         "config_path": saved_path,
         "updated_files": updated_files,
     }
+
+
+def _is_context_mode_configured() -> bool:
+    if shutil.which("context-mode"):
+        return True
+    for p in (
+        os.path.expanduser("~/.claude.json"),
+        os.path.expanduser("~/.gemini/config/mcp_config.json"),
+        os.path.expanduser("~/.cursor/mcp.json"),
+    ):
+        if os.path.exists(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    if "context-mode" in f.read():
+                        return True
+            except Exception:
+                pass
+    return False
 
 
 def _is_safety_guard_configured() -> bool:

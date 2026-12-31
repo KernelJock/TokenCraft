@@ -397,6 +397,7 @@ struct HybridInfo: Codable {
     let zed: ZedCheck?
     let telemetryDb: DbCheck?
     let memoryThrashing: MemoryThrashing?
+    let startupContextTax: StartupContextTax?
     let localBackends: [LocalBackend]?
     let summary: HybridSummary?
 
@@ -405,8 +406,24 @@ struct HybridInfo: Codable {
         case rtk, graphify, opencode, zed
         case telemetryDb = "telemetry_db"
         case memoryThrashing = "memory_thrashing"
+        case startupContextTax = "startup_context_tax"
         case localBackends = "local_backends"
         case summary
+    }
+}
+
+struct StartupContextTax: Codable {
+    let mcpServerCount: Int
+    let rulesEstimatedTokens: Int
+    let totalEstimatedTokens: Int
+    let status: String
+    let advice: String
+
+    enum CodingKeys: String, CodingKey {
+        case status, advice
+        case mcpServerCount = "mcp_server_count"
+        case rulesEstimatedTokens = "rules_estimated_tokens"
+        case totalEstimatedTokens = "total_estimated_tokens"
     }
 }
 

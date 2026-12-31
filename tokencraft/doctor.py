@@ -273,6 +273,76 @@ def check_mlx_lm():
     return {"installed": False, "path": None}
 
 
+def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional[str] = None) -> dict:
+    """Estimates fixed startup context overhead (MCP tool schemas + rule files) charged on every turn."""
+    home = home_dir or os.path.expanduser("~")
+    mcp_configs = [
+        (os.path.join(home, ".gemini", "config", "mcp_config.json"), "mcpServers"),
+        (os.path.join(home, ".claude.json"), "mcpServers"),
+        (os.path.join(home, ".cursor", "mcp.json"), "mcpServers"),
+        (os.path.join(home, ".codeium", "windsurf", "mcp_config.json"), "mcpServers"),
+        (os.path.join(home, ".config", "zed", "settings.json"), "context_servers"),
+    ]
+    unique_servers = set()
+    for path, key in mcp_configs:
+        if os.path.exists(path):
+            try:
+                with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                    data = json.load(f)
+                servers = data.get(key) if isinstance(data, dict) else None
+                if isinstance(servers, dict):
+                    for name, cfg in servers.items():
+                        if isinstance(cfg, dict) and cfg.get("disabled") is True:
+                            continue
+                        unique_servers.add(str(name))
+            except Exception:
+                pass
+
+    rule_paths = [
+        os.path.join(home, ".gemini", "GEMINI.md"),
+        os.path.join(home, ".claude", "CLAUDE.md"),
+    ]
+    if repo_dir and os.path.isdir(repo_dir):
+        for name in ("GEMINI.md", "CLAUDE.md", "AGENTS.md", ".windsurfrules"):
+            rule_paths.append(os.path.join(repo_dir, name))
+
+    rules_bytes = 0
+    files_checked = 0
+    for rp in rule_paths:
+        if os.path.exists(rp):
+            try:
+                rules_bytes += os.path.getsize(rp)
+                files_checked += 1
+            except OSError:
+                pass
+
+    mcp_server_count = len(unique_servers)
+    mcp_est = mcp_server_count * 650
+    rules_est = rules_bytes // 4
+    total_est = mcp_est + rules_est
+
+    if total_est >= 8000:
+        status = "heavy"
+        advice = "High fixed startup tax — disable unused MCP servers or trim large rule files."
+    elif total_est >= 3500:
+        status = "moderate"
+        advice = "Moderate startup overhead — periodically prune unused MCP servers."
+    else:
+        status = "lean"
+        advice = "Lean startup context overhead."
+
+    return {
+        "mcp_server_count": mcp_server_count,
+        "mcp_estimated_tokens": mcp_est,
+        "rule_files_checked": files_checked,
+        "rules_bytes": rules_bytes,
+        "rules_estimated_tokens": rules_est,
+        "total_estimated_tokens": total_est,
+        "status": status,
+        "advice": advice,
+    }
+
+
 def check_local_backends():
     """Detects running OpenAI-compatible local runtimes (Ollama :11434, LM Studio :1234, MLX/llama-server :8080, Docker Model Runner :12434)."""
     backends = []
@@ -481,6 +551,7 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "memory_thrashing": mem,
         "search_tools": check_search_tools(),
         "mlx_lm": check_mlx_lm(),
+        "startup_context_tax": check_startup_context_tax(),
         "local_backends": check_local_backends(),
         "summary": {
             "status": status,
@@ -670,6 +741,10 @@ def run_doctor(json_output: bool = False):
     print(f"  🧭 llmfit:              {'✅ ' + llmfit['path'] if llmfit['installed'] else 'ℹ️  Not installed (brew install llmfit)'}")
     print(f"  🔎 Search tools:        {'✅ ast-grep, rg, fd' if search_tools.get('all_installed') else 'ℹ️  Missing: ' + ', '.join(search_tools.get('missing', []))}")
     print(f"  ⚡ Apple MLX (mlx-lm):  {'✅ ' + mlx_lm['path'] if mlx_lm.get('installed') else 'ℹ️  Not installed (uv tool install mlx-lm)'}")
+    tax = hybrid.get("startup_context_tax") or {}
+    if tax:
+        t_icon = {"lean": "✅", "moderate": "ℹ️ ", "heavy": "⚠️ "}.get(tax.get("status"), "ℹ️ ")
+        print(f"  {t_icon} Startup context tax: ~{tax.get('total_estimated_tokens', 0):,} tok/turn ({tax.get('mcp_server_count', 0)} MCP servers, {tax.get('rules_estimated_tokens', 0):,} rule tok) [{tax.get('status')}]")
 
     print("\n" + "=" * 60)
     icon = {"READY": "✨", "DEGRADED": "⚠️", "NEEDS_SETUP": "❌"}.get(summary["status"], "ℹ️")

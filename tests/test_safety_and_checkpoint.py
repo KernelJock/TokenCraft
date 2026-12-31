@@ -72,3 +72,35 @@ def test_checkpoint_not_git_and_init_git_repo(tmp_path):
     second = init_git_repo(str(tmp_path))
     assert second["ok"] is True
     assert second["status"] == "exists"
+
+
+def test_check_startup_context_tax_lean_and_heavy(tmp_path):
+    import json
+    from tokencraft.doctor import check_startup_context_tax
+
+    lean = check_startup_context_tax(home_dir=str(tmp_path))
+    assert lean["status"] == "lean"
+    assert lean["mcp_server_count"] == 0
+
+    claude_cfg = tmp_path / ".claude.json"
+    claude_cfg.write_text(
+        json.dumps({"mcpServers": {f"srv-{i}": {"command": "echo"} for i in range(10)}}),
+        encoding="utf-8",
+    )
+    rules_dir = tmp_path / ".claude"
+    rules_dir.mkdir()
+    (rules_dir / "CLAUDE.md").write_text("x" * 12000, encoding="utf-8")
+
+    heavy = check_startup_context_tax(home_dir=str(tmp_path))
+    assert heavy["status"] == "heavy"
+    assert heavy["mcp_server_count"] == 10
+    assert heavy["total_estimated_tokens"] >= 8000
+
+
+def test_inspect_setup_targets_includes_safety_guard_and_context_mode():
+    from tokencraft.setup_env import inspect_setup_targets
+
+    report = inspect_setup_targets()
+    by_id = {t["id"]: t for t in report["targets"]}
+    assert "safety_guard" in by_id
+    assert "context_mode" in by_id

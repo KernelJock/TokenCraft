@@ -308,6 +308,23 @@ struct MetricsTabView: View {
                 .frame(maxWidth: .infinity, minHeight: 90)
             }
 
+            // Startup Context Tax Warning (only when heavy)
+            if let tax = service.doctor?.hybrid?.startupContextTax, tax.status == "heavy" {
+                HStack(spacing: 6) {
+                    Image(systemName: "scalemass.fill")
+                        .foregroundStyle(.orange)
+                        .font(.caption)
+                    Text("Startup tax: ~\(formatCompact(tax.totalEstimatedTokens)) tok/turn (\(tax.mcpServerCount) MCP servers + rules)")
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer()
+                }
+                .padding(7)
+                .background(Color.orange.opacity(0.10))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
             // Apple Silicon Memory & GPU Ceiling Strip
             if let doc = service.doctor {
                 let modelGb = doc.ollama.models.first(where: { $0.name == doc.agyLocal.defaultModel })?.sizeGb ?? 14.6
