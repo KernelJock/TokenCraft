@@ -767,7 +767,7 @@ final class TokenCraftService: ObservableObject {
         isCheckingUpdates = true
         if !silent { updateStatusText = "Checking..." }
 
-        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.3.0"
+        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.3.1"
 
         Task.detached { [weak self] in
             var req = URLRequest(url: Self.githubReleasesAPI)
