@@ -53,7 +53,9 @@ def run_benchmark(model: Optional[str] = None, num_ctx: Optional[int] = None) ->
                 return _benchmark_openai_compat("LM Studio", "http://127.0.0.1:1234", b["models"])
             if b["running"] and b["name"] == "MLX / llama-server":
                 return _benchmark_openai_compat("MLX / llama-server", "http://127.0.0.1:8080", b["models"])
-        return {"ok": False, "error": "No local LLM runtime running (Ollama :11434, LM Studio :1234, MLX :8080)."}
+            if b["running"] and b["name"] == "Docker Model Runner":
+                return _benchmark_openai_compat("Docker Model Runner", "http://127.0.0.1:12434/engines/llama.cpp", b["models"])
+        return {"ok": False, "error": "No local LLM runtime running (Ollama :11434, LM Studio :1234, MLX/llama-server :8080, Docker Model Runner :12434)."}
 
     agy = check_agy_local()
     target_model = model or agy.get("default_model") or "gemma4-26b-24k:latest"

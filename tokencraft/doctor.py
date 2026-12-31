@@ -274,12 +274,13 @@ def check_mlx_lm():
 
 
 def check_local_backends():
-    """Detects running OpenAI-compatible local runtimes (Ollama :11434, LM Studio :1234, MLX/llama-server :8080)."""
+    """Detects running OpenAI-compatible local runtimes (Ollama :11434, LM Studio :1234, MLX/llama-server :8080, Docker Model Runner :12434)."""
     backends = []
     probes = [
         ("Ollama", "http://127.0.0.1:11434/api/tags", "ollama"),
         ("LM Studio", "http://127.0.0.1:1234/v1/models", "openai"),
         ("MLX / llama-server", "http://127.0.0.1:8080/v1/models", "openai"),
+        ("Docker Model Runner", "http://127.0.0.1:12434/engines/llama.cpp/v1/models", "openai"),
     ]
     for name, url, kind in probes:
         running = False
@@ -504,6 +505,11 @@ def run_doctor(json_output: bool = False):
     hybrid = check_hybrid_stack()
 
     active_model = ollama.get("active_model") or agy.get("default_model")
+    if not active_model:
+        for backend in hybrid.get("local_backends") or []:
+            if backend.get("running") and backend.get("models"):
+                active_model = backend["models"][0]
+                break
     active_ctx = ollama.get("active_context") or agy.get("default_ctx")
     mem_thrash = hybrid.get("memory_thrashing") or {}
     rec = recommend_routing_profile(

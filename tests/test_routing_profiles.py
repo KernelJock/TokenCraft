@@ -163,3 +163,44 @@ def test_init_project_appends_agents_md_idempotently(tmp_path):
     assert text.count(ROUTING_START_MARKER) == 1
     assert text.count("## Context Hygiene") == 1
 
+
+def test_check_local_backends_detects_docker_model_runner():
+    from tokencraft.doctor import check_local_backends
+
+    def fake_urlopen(req, timeout=0.6):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        if "12434" in url:
+            resp = MagicMock()
+            resp.read.return_value = json.dumps({"data": [{"id": "ai/qwen2.5-coder"}]}).encode("utf-8")
+            resp.__enter__.return_value = resp
+            return resp
+        raise OSError("connection refused")
+
+    with patch("tokencraft.doctor.urllib.request.urlopen", side_effect=fake_urlopen):
+        backends = check_local_backends()
+        by_name = {b["name"]: b for b in backends}
+        assert "Docker Model Runner" in by_name
+        assert by_name["Docker Model Runner"]["running"] is True
+        assert by_name["Docker Model Runner"]["models"] == ["ai/qwen2.5-coder"]
+
+
+def test_run_benchmark_falls_back_to_docker_model_runner():
+    from tokencraft.benchmark import run_benchmark
+
+    fake_backends = [
+        {"name": "Ollama", "url": "http://127.0.0.1:11434/api/tags", "running": False, "models": []},
+        {"name": "LM Studio", "url": "http://127.0.0.1:1234/v1/models", "running": False, "models": []},
+        {"name": "MLX / llama-server", "url": "http://127.0.0.1:8080/v1/models", "running": False, "models": []},
+        {"name": "Docker Model Runner", "url": "http://127.0.0.1:12434/engines/llama.cpp/v1/models", "running": True, "models": ["ai/qwen2.5-coder"]},
+    ]
+    with patch("tokencraft.benchmark.check_ollama", return_value={"running": False}), \
+         patch("tokencraft.benchmark.check_local_backends", return_value=fake_backends), \
+         patch("tokencraft.benchmark._benchmark_openai_compat", return_value={"ok": True, "status": "Docker Model Runner Active"}) as mock_bench:
+        res = run_benchmark()
+        assert res["ok"] is True
+        mock_bench.assert_called_once_with(
+            "Docker Model Runner",
+            "http://127.0.0.1:12434/engines/llama.cpp",
+            ["ai/qwen2.5-coder"],
+        )
+

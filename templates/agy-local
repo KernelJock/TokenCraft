@@ -107,6 +107,59 @@ COMPLEX_PREAMBLE = (
     "If the task needs information you don't have, say exactly what is missing.\n\nTask:\n"
 )
 
+def detect_openai_compat_backend():
+    """Probes running OpenAI-compatible local runtimes (LM Studio, MLX/llama-server, Docker Model Runner)."""
+    candidates = [
+        ("LM Studio", "http://127.0.0.1:1234/v1"),
+        ("MLX / llama-server", "http://127.0.0.1:8080/v1"),
+        ("Docker Model Runner", "http://127.0.0.1:12434/engines/llama.cpp/v1"),
+    ]
+    for name, base_v1 in candidates:
+        try:
+            with urllib.request.urlopen(f"{base_v1}/models", timeout=0.6) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                models = [m.get("id") for m in data.get("data", []) if m.get("id")]
+                if models:
+                    return (name, base_v1, models[0])
+        except Exception:
+            continue
+    return None
+
+
+def run_openai_compat_direct(name: str, base_v1_url: str, model: str, prompt: str, target_dir: str, complex_mode: bool = False):
+    """Fallback runner for OpenAI-compatible local runtimes (/v1/chat/completions)."""
+    url = f"{base_v1_url}/chat/completions"
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": (COMPLEX_PREAMBLE + prompt) if complex_mode else prompt}],
+        "stream": False,
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    print(f"\n--- Output from {model} via {name} ---")
+    start_time = time.time()
+    with urllib.request.urlopen(req, timeout=600 if complex_mode else 180) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    duration_s = max(time.time() - start_time, 1e-6)
+    content = ""
+    choices = data.get("choices") or []
+    if choices:
+        content = (choices[0].get("message") or {}).get("content") or ""
+    sys.stdout.write(content)
+    if content and not content.endswith("\n"):
+        sys.stdout.write("\n")
+    sys.stdout.flush()
+    usage = data.get("usage") or {}
+    prompt_tokens = int(usage.get("prompt_tokens", 0) or 0)
+    eval_tokens = int(usage.get("completion_tokens", 0) or 0)
+    tok_s = eval_tokens / duration_s
+    print(f"\n[Stats: {eval_tokens} tokens in {duration_s:.1f}s ({tok_s:.1f} tok/s) | In: {prompt_tokens}]")
+    log_local_run(model, prompt_tokens, eval_tokens, duration_s, target_dir)
+
+
 def run_ollama_direct(model: str, prompt: str, target_dir: str, num_ctx: int, complex_mode: bool = False):
     """Fallback runner using standard library urllib when SDK is not present."""
     url = "http://127.0.0.1:11434/api/generate"
@@ -155,8 +208,14 @@ def run_ollama_direct(model: str, prompt: str, target_dir: str, num_ctx: int, co
                         log_local_run(model, prompt_tokens, eval_tokens, total_duration_s, target_dir)
                         break
     except Exception as e:
+        fallback = detect_openai_compat_backend()
+        if fallback:
+            name, base_v1, fb_model = fallback
+            print(f"\nOllama unavailable ({e}); falling back to {name} ({fb_model}).")
+            run_openai_compat_direct(name, base_v1, fb_model, prompt, target_dir, complex_mode=complex_mode)
+            return
         print(f"\nError communicating with Ollama at {url}: {e}")
-        print("Ensure Ollama is running (`ollama serve`).")
+        print("Ensure a local runtime is running (Ollama :11434, LM Studio :1234, MLX/llama-server :8080, or Docker Model Runner :12434).")
         sys.exit(1)
 
 def run_opencode(model: str, prompt: str, target_dir: str, complex_mode: bool = False) -> int:

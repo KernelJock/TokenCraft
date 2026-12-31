@@ -46,7 +46,7 @@ Running local models on macOS defaults often spills layers onto CPU swap or wast
 - **What TokenCraft handles:**
   - Integrates **`llmfit`** (when installed) to query community-maintained coding LLM recommendations tailored to your Mac's Unified Memory—with a cached, offline-capable catalog fallback.
   - Detects your Mac's **Unified Memory** and calculates a safe **Metal GPU ceiling**.
-  - Configures **Ollama Metal & KV-Cache tuning** (`FlashAttention`, `q8_0` KV cache, and RAM-matched context presets: **`16K` / `24K` / `32K`**) and detects **Apple MLX (`mlx-lm`)** as a fast native local runtime.
+  - Configures **Ollama Metal & KV-Cache tuning** (`FlashAttention`, `q8_0` KV cache, and RAM-matched context presets: **`16K` / `24K` / `32K`**) and auto-detects **Apple MLX (`mlx-lm`)**, **`llama.cpp` (`llama-server`)**, **LM Studio**, and **Docker Model Runner** (`:12434`).
   - Gives you 1-click **Benchmark** (`tok/s` + GPU %) and **Unload** controls to reclaim ~15 GB RAM before heavy builds.
 
 ### 4. Structural Search (`ast-grep`, `ripgrep`, `fd`), Multi-IDE Wiring & Routing Profiles
