@@ -13,6 +13,14 @@ Wiring **RTK**, **Graphify MCP**, **`llmfit`**, **`ast-grep` / `rg` / `fd`**, ca
 
 ---
 
+## Why TokenCraft Exists
+
+- **Unifies fragmented CLI silos:** RTK, Graphify, `llmfit`, `ast-grep`, Ollama, and Apple MLX are built by separate authors—and every AI editor (Antigravity, Claude Code, Cursor, Windsurf, Zed, OpenCode, VS Code) uses its own config format and rules file. TokenCraft is the single cross-editor glue that wires them together non-destructively.
+- **Not a cloud proxy:** Most AI cost and telemetry tools sit in the middle of your traffic, ask for API keys, and charge per seat. TokenCraft runs 100% locally on your Mac—no proxy, no accounts, no API keys, zero telemetry.
+- **Hardware-aware routing:** Connects your Apple Silicon Unified Memory, Metal GPU ceiling, KV-cache tuning, and active local model directly to how aggressively your editors route edits locally (**`Conservative ≤2`**, **`Balanced ≤3`**, **`Aggressive ≤6`**) vs. cloud.
+
+---
+
 ## Screenshots
 
 | One-Click Setup & IDE Wiring | Repo Routing & Graphify Rules | Live Savings & Telemetry |
