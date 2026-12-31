@@ -45,3 +45,17 @@ def test_inspect_setup_targets_returns_flag_counts():
         assert "targets" in res
         assert res["recommended_profile"]["ctx"] == 24576
         assert res["unconfigured_count"] >= 1
+
+
+def test_init_project_adds_python_node_swift_ignores(tmp_path):
+    from tokencraft.init_project import init_project
+
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "demo"\n', encoding="utf-8")
+    (tmp_path / "package.json").write_text('{"name": "demo"}\n', encoding="utf-8")
+    (tmp_path / "Package.swift").write_text('// swift-tools-version: 5.9\n', encoding="utf-8")
+
+    init_project(str(tmp_path), skip_graphify=True)
+    ignore_txt = (tmp_path / ".geminiignore").read_text(encoding="utf-8")
+    assert ".venv/" in ignore_txt
+    assert ".next/" in ignore_txt
+    assert ".build/" in ignore_txt

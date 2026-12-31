@@ -28,6 +28,10 @@ CONTEXT_IGNORE_PATTERNS = [
     ".graphify/",
 ]
 
+PYTHON_IGNORE_PATTERNS = [".venv/", "venv/", "__pycache__/", ".pytest_cache/", ".mypy_cache/", ".ruff_cache/"]
+NODE_IGNORE_PATTERNS = [".next/", ".nuxt/", "coverage/", ".turbo/", "*.tsbuildinfo"]
+SWIFT_IGNORE_PATTERNS = [".build/", "DerivedData/", "Pods/", "*.xcworkspace/xcuserdata/"]
+
 GEMINI_ROUTING_SECTION = """## Local-First Routing (Antigravity)
 
 - Delegate single-module edits, Rust compiler/borrow-checker fixes, lint cleanup, and unit test loops to `~/.local/bin/agy-local --dir <target_dir> "<scoped_task>"`.
@@ -163,6 +167,22 @@ def init_project(
         report,
     )
 
+    # Detect project stacks
+    is_rust = os.path.exists(os.path.join(root, "Cargo.toml"))
+    is_python = any(os.path.exists(os.path.join(root, f)) for f in ("pyproject.toml", "requirements.txt", "setup.py"))
+    is_node = os.path.exists(os.path.join(root, "package.json"))
+    is_swift = os.path.exists(os.path.join(root, "Package.swift")) or any(
+        name.endswith((".xcodeproj", ".xcworkspace")) for name in os.listdir(root)
+    )
+
+    stack_ignores = list(CONTEXT_IGNORE_PATTERNS)
+    if is_python:
+        stack_ignores.extend(PYTHON_IGNORE_PATTERNS)
+    if is_node:
+        stack_ignores.extend(NODE_IGNORE_PATTERNS)
+    if is_swift:
+        stack_ignores.extend(SWIFT_IGNORE_PATTERNS)
+
     # 2. .geminiignore & .antigravityignore (& .cursorignore if Cursor present)
     ignore_files = [".geminiignore", ".antigravityignore"]
     if os.path.isdir("/Applications/Cursor.app") or os.path.isdir(os.path.expanduser("~/.cursor")):
@@ -171,7 +191,7 @@ def init_project(
         _ensure_lines(
             os.path.join(root, ignore_name),
             "# Build artifacts, lockfiles & logs (context hygiene)",
-            CONTEXT_IGNORE_PATTERNS,
+            stack_ignores,
             dry_run,
             report,
         )
