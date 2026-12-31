@@ -45,6 +45,8 @@ final class TokenCraftService: ObservableObject {
     @Published var dbMaintStatus: String?
     @Published var routingProfile: String = "balanced"
     @Published var isSettingRouting: Bool = false
+    @Published var modelRecommendations: ModelRecommendationSet?
+    @Published var isLoadingModels: Bool = false
 
     static let sponsorURL = URL(string: "https://github.com/sponsors/KernelJock")!
     static let githubReleasesAPI = URL(string: "https://api.github.com/repos/KernelJock/TokenCraft/releases/latest")!
@@ -137,6 +139,33 @@ final class TokenCraftService: ObservableObject {
             status: "ok"
         )
         routingProfile = "balanced"
+        modelRecommendations = ModelRecommendationSet(
+            source: "llmfit",
+            ramGb: 36.0,
+            updatedAt: "2026-12-31",
+            models: [
+                RecommendedModel(
+                    name: "gemma4:26b-a4b-it-qat",
+                    quant: "Q4",
+                    quantization: nil,
+                    ctx: 24576,
+                    context: nil,
+                    estRamGb: 16.4,
+                    estimatedMemoryGb: nil,
+                    notes: nil
+                ),
+                RecommendedModel(
+                    name: "qwen2.5-coder:32b",
+                    quant: "Q4_K_M",
+                    quantization: nil,
+                    ctx: 24576,
+                    context: nil,
+                    estRamGb: 20.5,
+                    estimatedMemoryGb: nil,
+                    notes: nil
+                ),
+            ]
+        )
 
         setupInspect = SetupInspectReport(
             unconfiguredCount: 1,
@@ -308,6 +337,23 @@ final class TokenCraftService: ObservableObject {
         refreshDoctor()
         refreshSetupInspect()
         refreshRepoScan()
+        refreshModelRecommendations()
+    }
+
+    func refreshModelRecommendations(refreshRemote: Bool = false) {
+        guard !isLoadingModels else { return }
+        isLoadingModels = true
+        let args = refreshRemote ? ["models", "--refresh", "--json"] : ["models", "--json"]
+        Task.detached { [weak self] in
+            let result = Self.runCliJSON(args, as: ModelsRecommendationReport.self)
+            await MainActor.run {
+                guard let self else { return }
+                self.isLoadingModels = false
+                if case .success(let report) = result {
+                    self.modelRecommendations = report.recommendations
+                }
+            }
+        }
     }
 
     func refreshAudit() {

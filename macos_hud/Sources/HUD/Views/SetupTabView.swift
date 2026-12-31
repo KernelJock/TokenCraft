@@ -131,6 +131,69 @@ struct SetupTabView: View {
                         .lineLimit(1)
                 }
 
+                // Recommended Coding Models (llmfit / catalog)
+                if let recs = service.modelRecommendations, !recs.models.isEmpty {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Text("Recommended Coding Models")
+                                .font(.system(size: 10.5, weight: .semibold))
+                            Text(recs.source == "llmfit" ? "llmfit" : "Catalog")
+                                .font(.system(size: 8, weight: .bold))
+                                .padding(.horizontal, 4)
+                                .padding(.vertical, 1)
+                                .background((recs.source == "llmfit" ? Color.green : Color.blue).opacity(0.15))
+                                .foregroundStyle(recs.source == "llmfit" ? .green : .blue)
+                                .clipShape(Capsule())
+                            Spacer()
+                            Button {
+                                service.refreshModelRecommendations(refreshRemote: true)
+                            } label: {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 9.5))
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                            .disabled(service.isLoadingModels)
+                            .help("Refresh model recommendations")
+                        }
+
+                        ForEach(Array(recs.models.prefix(2))) { model in
+                            let pullCmd = "ollama pull \(model.name)"
+                            HStack(spacing: 6) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(model.name)
+                                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                        .lineLimit(1)
+                                    Text(model.displaySubtitle)
+                                        .font(.system(size: 9))
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Button("Pull") {
+                                    service.runInTerminal(pullCmd)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.mini)
+
+                                Button("Copy") {
+                                    service.copyToClipboard(pullCmd)
+                                    service.copiedCommand = pullCmd
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                            }
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 5)
+                            .background(Color.primary.opacity(0.04))
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                    }
+                    .padding(7)
+                    .background(Color.primary.opacity(0.03))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
                 // Telemetry DB Maintenance
                 HStack(spacing: 8) {
                     Text("Telemetry DB")

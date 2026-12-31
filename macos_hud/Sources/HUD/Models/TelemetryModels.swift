@@ -252,6 +252,58 @@ struct SetRoutingReport: Codable {
     }
 }
 
+struct ModelsRecommendationReport: Codable {
+    let recommendations: ModelRecommendationSet
+}
+
+struct ModelRecommendationSet: Codable {
+    let source: String
+    let ramGb: Double
+    let updatedAt: String?
+    let models: [RecommendedModel]
+
+    enum CodingKeys: String, CodingKey {
+        case source, models
+        case ramGb = "ram_gb"
+        case updatedAt = "updated_at"
+    }
+}
+
+struct RecommendedModel: Codable, Identifiable {
+    var id: String { name }
+    let name: String
+    let quant: String?
+    let quantization: String?
+    let ctx: Int?
+    let context: Int?
+    let estRamGb: Double?
+    let estimatedMemoryGb: Double?
+    let notes: String?
+
+    enum CodingKeys: String, CodingKey {
+        case name, quant, quantization, ctx, context, notes
+        case estRamGb = "est_ram_gb"
+        case estimatedMemoryGb = "estimated_memory_gb"
+    }
+
+    var displaySubtitle: String {
+        var parts: [String] = []
+        if let q = quant ?? quantization, !q.isEmpty {
+            parts.append(q)
+        }
+        if let c = ctx ?? context, c > 0 {
+            parts.append("\(c / 1024)K ctx")
+        }
+        if let ram = estRamGb ?? estimatedMemoryGb, ram > 0 {
+            parts.append(String(format: "~%.1f GB", ram))
+        }
+        if !parts.isEmpty {
+            return parts.joined(separator: " · ")
+        }
+        return notes ?? "Recommended coding model"
+    }
+}
+
 struct HardwareInfo: Codable {
     let os: String
     let arch: String
