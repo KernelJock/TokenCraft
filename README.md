@@ -2,7 +2,7 @@
 
 > **Local-first AI telemetry cockpit, macOS menu bar HUD, and hybrid environment optimizer for Apple Silicon & Cloud coding agents.**
 
-Part of the *Craft* suite (*VeilCraft*, *ContactsCraft*, *PhotoCraft*…). **100% local — zero telemetry leaves your Mac.**
+**100% local — zero telemetry leaves your Mac.** Built for macOS Apple Silicon and hybrid AI coding workflows.
 
 ---
 
@@ -125,5 +125,7 @@ PYTHONPATH=. .venv/bin/pytest tests/test_collectors.py tests/test_audit.py tests
 ---
 
 ## Support & License
+
+Licensed under the [MIT License](LICENSE).
 
 If TokenCraft saves you quota and time, consider supporting development on [GitHub Sponsors](https://github.com/sponsors/KernelJock).

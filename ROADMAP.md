@@ -8,7 +8,7 @@
 ## 1. Product Identity
 
 - **Name**: **TokenCraft**
-- **Brand Alignment**: Native fit with the *Craft* suite (*ContactsCraft*, *VeilCraft*, *PhotoCraft*...)
+- **Focus**: Local-first AI token optimization, telemetry, and hardware calibration for Apple Silicon & Cloud coding agents.
 - **Core Mission**: Precision tracking and optimization of AI token utilization across local compute and cloud quotas.
 
 ---
