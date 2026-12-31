@@ -33,6 +33,7 @@ def main():
     sub_init.add_argument("path", nargs="?", default=".", help="Target repository directory (default: current directory)")
     sub_init.add_argument("--skip-graphify", action="store_true", help="Skip running `graphify update .`")
     sub_init.add_argument("--with-rust-fixer", action="store_true", help="Create .agents/agents/rust-fixer.md even without Cargo.toml")
+    sub_init.add_argument("--profile", choices=["conservative", "balanced", "aggressive"], default=None, help="Routing aggressiveness preset")
     sub_init.add_argument("--dry-run", action="store_true", help="Preview changes without writing files")
     sub_init.add_argument("--json", action="store_true", help="Output JSON report")
 
@@ -75,6 +76,16 @@ def main():
     sub_ctx.add_argument("preset", choices=["16k", "24k", "32k"])
     sub_ctx.add_argument("--json", action="store_true")
 
+    # set-routing
+    sub_routing = subparsers.add_parser("set-routing", help="Switch local-vs-cloud routing aggressiveness preset")
+    sub_routing.add_argument("profile", choices=["conservative", "balanced", "aggressive"])
+    sub_routing.add_argument("--json", action="store_true")
+
+    # models
+    sub_models = subparsers.add_parser("models", help="Recommend coding LLMs for your Mac RAM (uses llmfit or catalog)")
+    sub_models.add_argument("--refresh", action="store_true", help="Refresh fallback catalog from GitHub")
+    sub_models.add_argument("--json", action="store_true")
+
     # db-maint
     sub_db = subparsers.add_parser("db-maint", help="Export CSV or prune old telemetry.db events")
     sub_db.add_argument("--export", type=str, default=None, help="Export CSV path")
@@ -97,6 +108,7 @@ def main():
             skip_graphify=args.skip_graphify,
             with_rust_fixer=args.with_rust_fixer,
             dry_run=args.dry_run,
+            routing_profile=args.profile,
         )
         if args.json:
             print(json.dumps(report, indent=2))
@@ -156,6 +168,36 @@ def main():
         import json
         from tokencraft.benchmark import set_context_preset
         print(json.dumps(set_context_preset(args.preset), indent=2))
+    elif args.command == "set-routing":
+        import json
+        from tokencraft.setup_env import set_routing_profile
+        res = set_routing_profile(args.profile)
+        print(json.dumps(res, indent=2))
+    elif args.command == "models":
+        import json
+        from tokencraft.doctor import check_agy_local, check_hardware, check_ollama
+        from tokencraft.routing_profiles import get_model_recommendations, recommend_routing_profile
+        hw = check_hardware()
+        ollama = check_ollama()
+        agy = check_agy_local()
+        recs = get_model_recommendations(float(hw.get("ram_gb") or 16.0), allow_remote=args.refresh)
+        routing_rec = recommend_routing_profile(
+            ram_gb=float(hw.get("ram_gb") or 0),
+            model_name=ollama.get("active_model") or agy.get("default_model"),
+            num_ctx=ollama.get("active_context") or agy.get("default_ctx"),
+            gpu_offload_pct=ollama.get("active_gpu_percent"),
+        )
+        payload = {"recommendations": recs, "routing_recommendation": routing_rec}
+        if args.json:
+            print(json.dumps(payload, indent=2))
+        else:
+            print(f"Coding Model Recommendations (source: {recs['source']}, RAM: {recs['ram_gb']} GB)")
+            for m in recs["models"]:
+                name = m.get("name", "unknown")
+                ctx = m.get("ctx") or m.get("context") or ""
+                note = m.get("notes") or m.get("quant") or ""
+                print(f"  • {name}" + (f" (ctx: {ctx})" if ctx else "") + (f" — {note}" if note else ""))
+            print(f"\nRecommended routing: {routing_rec['profile']} (<={routing_rec['max_files']} files) — {routing_rec['reason']}")
     elif args.command == "db-maint":
         import json
         from tokencraft.db import TelemetryDB

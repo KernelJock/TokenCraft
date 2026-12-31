@@ -5,6 +5,50 @@ struct RulesTabView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
+            // Routing Aggressiveness Selector
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Text("Routing Aggressiveness")
+                        .font(.system(size: 11.5, weight: .semibold))
+                    if let rec = service.doctor?.routing?.recommended {
+                        Text("Rec: \(rec.capitalized)")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.blue.opacity(0.15))
+                            .foregroundStyle(.blue)
+                            .clipShape(Capsule())
+                    }
+                    Spacer()
+                }
+
+                Picker("Routing", selection: Binding(
+                    get: { service.routingProfile },
+                    set: { newValue in
+                        if newValue != service.routingProfile {
+                            service.setRoutingProfile(newValue)
+                        }
+                    }
+                )) {
+                    Text("Conservative (≤2)").tag("conservative")
+                    Text("Balanced (≤3)").tag("balanced")
+                    Text("Aggressive (≤6)").tag("aggressive")
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .disabled(service.isSettingRouting)
+
+                if let reason = service.doctor?.routing?.reason {
+                    Text(reason)
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(8)
+            .background(Color.primary.opacity(0.04))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+
             // Local GitHub Repos Scanner Header
             HStack {
                 VStack(alignment: .leading, spacing: 1) {

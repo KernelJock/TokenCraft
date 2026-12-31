@@ -210,6 +210,7 @@ struct DoctorReport: Codable {
     let ollama: OllamaInfo
     let agyLocal: AgyLocalInfo
     let hybrid: HybridInfo?
+    let routing: RoutingInfo?
     let status: String
 
     enum CodingKeys: String, CodingKey {
@@ -217,7 +218,37 @@ struct DoctorReport: Codable {
         case ollama
         case agyLocal = "agy_local"
         case hybrid
+        case routing
         case status
+    }
+}
+
+struct RoutingInfo: Codable {
+    let active: String
+    let activeMaxFiles: Int
+    let recommended: String
+    let recommendedMaxFiles: Int
+    let reason: String
+    let model: String?
+    let ctx: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case active, recommended, reason, model, ctx
+        case activeMaxFiles = "active_max_files"
+        case recommendedMaxFiles = "recommended_max_files"
+    }
+}
+
+struct SetRoutingReport: Codable {
+    let ok: Bool
+    let profile: String
+    let maxFiles: Int
+    let updatedFiles: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case ok, profile
+        case maxFiles = "max_files"
+        case updatedFiles = "updated_files"
     }
 }
 

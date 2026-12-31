@@ -43,6 +43,8 @@ final class TokenCraftService: ObservableObject {
     @Published var benchmarkResult: BenchmarkResult?
     @Published var isRunningBenchmark: Bool = false
     @Published var dbMaintStatus: String?
+    @Published var routingProfile: String = "balanced"
+    @Published var isSettingRouting: Bool = false
 
     static let sponsorURL = URL(string: "https://github.com/sponsors/KernelJock")!
     static let githubReleasesAPI = URL(string: "https://api.github.com/repos/KernelJock/TokenCraft/releases/latest")!
@@ -123,8 +125,18 @@ final class TokenCraftService: ObservableObject {
                 ],
                 summary: HybridSummary(status: "healthy", issues: [], warnings: [])
             ),
+            routing: RoutingInfo(
+                active: "balanced",
+                activeMaxFiles: 3,
+                recommended: "balanced",
+                recommendedMaxFiles: 3,
+                reason: "gemma4-26b-24k (model 26B, 24K ctx) with 36 GB RAM",
+                model: "gemma4-26b-24k:latest",
+                ctx: 24576
+            ),
             status: "ok"
         )
+        routingProfile = "balanced"
 
         setupInspect = SetupInspectReport(
             unconfiguredCount: 1,
@@ -332,8 +344,29 @@ final class TokenCraftService: ObservableObject {
                 switch result {
                 case .success(let report):
                     self.doctor = report
+                    if let active = report.routing?.active {
+                        self.routingProfile = active
+                    }
                 case .failure(let err):
                     self.cliError = err.localizedDescription
+                }
+            }
+        }
+    }
+
+    func setRoutingProfile(_ profile: String) {
+        guard !isSettingRouting else { return }
+        routingProfile = profile
+        isSettingRouting = true
+        Task.detached { [weak self] in
+            let result = Self.runCliJSON(["set-routing", profile, "--json"], as: SetRoutingReport.self)
+            await MainActor.run {
+                guard let self else { return }
+                self.isSettingRouting = false
+                if case .success(let report) = result {
+                    self.routingProfile = report.profile
+                    self.refreshDoctor()
+                    self.refreshAudit()
                 }
             }
         }

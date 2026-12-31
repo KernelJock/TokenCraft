@@ -9,6 +9,12 @@ import subprocess
 from typing import Dict, Any, Optional, Tuple
 from tokencraft.collectors import collect_claude_code, collect_codex_cli
 from tokencraft.db import DB_PATH
+from tokencraft.routing_profiles import ROUTING_PROFILES, get_active_routing_profile
+
+
+def _active_max_local_files() -> int:
+    profile = get_active_routing_profile()
+    return int(ROUTING_PROFILES[profile]["max_files"])
 
 LEDGER_PATH = os.path.expanduser("~/.tokencraft/local_telemetry.jsonl")
 BRAIN_GLOB = os.path.expanduser("~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl")
@@ -330,7 +336,7 @@ def _accumulate_transcript(
                         missed["repair_loops"] += 1
                         pending_build_failure = False
                         turn_missed = True
-                    elif edit_count == 1 and write_count == 0:
+                    elif edit_count >= 1 and edit_count <= _active_max_local_files() and write_count == 0:
                         missed["single_file_edits"] += 1
                         turn_missed = True
 

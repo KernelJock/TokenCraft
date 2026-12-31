@@ -8,6 +8,13 @@ import subprocess
 from typing import Any, Dict, List, Optional
 
 from tokencraft.doctor import check_agy_local, check_hardware, check_hybrid_stack, check_ollama
+from tokencraft.routing_profiles import (
+    ROUTING_PROFILES,
+    detect_llmfit,
+    load_config,
+    save_config,
+    upsert_routing_section,
+)
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
@@ -251,6 +258,15 @@ def inspect_setup_targets() -> Dict[str, Any]:
             "recommended": os.path.isdir(os.path.expanduser("~/.continue")),
             "can_auto_deploy": True,
             "manual_hint": None,
+        },
+        {
+            "id": "llmfit",
+            "title": "llmfit Coding Model Advisor",
+            "description": "Recommends Apple Silicon coding LLMs & context ceilings for your Unified Memory",
+            "configured": bool(detect_llmfit()["installed"]),
+            "recommended": True,
+            "can_auto_deploy": False,
+            "manual_hint": None if detect_llmfit()["installed"] else "brew install llmfit",
         },
     ]
 
@@ -696,4 +712,38 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
         "total_repos": len(repos),
         "unconfigured_count": unconfigured,
         "repos": repos,
+    }
+
+
+def set_routing_profile(
+    profile_id: str,
+    config_path: Optional[str] = None,
+    global_gemini_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Persists the active routing profile and updates ~/.gemini/GEMINI.md if present."""
+    pid = profile_id.strip().lower()
+    if pid not in ROUTING_PROFILES:
+        raise ValueError(f"Unknown routing profile: {profile_id!r}. Choose one of: {', '.join(ROUTING_PROFILES)}")
+
+    cfg = load_config(config_path=config_path)
+    cfg["routing_profile"] = pid
+    saved_path = save_config(cfg, config_path=config_path)
+
+    updated_files: List[str] = []
+    gemini_path = global_gemini_path or os.path.expanduser("~/.gemini/GEMINI.md")
+    if os.path.exists(gemini_path):
+        with open(gemini_path, "r", encoding="utf-8") as f:
+            old_text = f.read()
+        new_text = upsert_routing_section(old_text, pid)
+        if new_text != old_text:
+            with open(gemini_path, "w", encoding="utf-8") as f:
+                f.write(new_text)
+            updated_files.append(gemini_path)
+
+    return {
+        "ok": True,
+        "profile": pid,
+        "max_files": ROUTING_PROFILES[pid]["max_files"],
+        "config_path": saved_path,
+        "updated_files": updated_files,
     }

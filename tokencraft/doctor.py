@@ -444,10 +444,39 @@ def check_hybrid_stack(include_mem_sample: bool = True):
 
 def run_doctor(json_output: bool = False):
     """Runs all checks and prints an actionable diagnosis report."""
+    from tokencraft.routing_profiles import (
+        ROUTING_PROFILES,
+        detect_llmfit,
+        get_active_routing_profile,
+        recommend_routing_profile,
+    )
+
     hw = check_hardware()
     ollama = check_ollama()
     agy = check_agy_local()
     hybrid = check_hybrid_stack()
+
+    active_model = ollama.get("active_model") or agy.get("default_model")
+    active_ctx = ollama.get("active_context") or agy.get("default_ctx")
+    mem_thrash = hybrid.get("memory_thrashing") or {}
+    rec = recommend_routing_profile(
+        ram_gb=float(hw.get("ram_gb") or 0),
+        model_name=active_model,
+        num_ctx=active_ctx,
+        memory_thrashing=bool(mem_thrash.get("thrashing")),
+        gpu_offload_pct=ollama.get("active_gpu_percent"),
+    )
+    active_profile = get_active_routing_profile()
+    routing = {
+        "active": active_profile,
+        "active_max_files": ROUTING_PROFILES[active_profile]["max_files"],
+        "recommended": rec["profile"],
+        "recommended_max_files": rec["max_files"],
+        "reason": rec["reason"],
+        "model": rec["model"],
+        "ctx": rec["ctx"],
+    }
+    llmfit = detect_llmfit()
 
     if json_output:
         print(json.dumps({
@@ -455,6 +484,8 @@ def run_doctor(json_output: bool = False):
             "ollama": ollama,
             "agy_local": agy,
             "hybrid": hybrid,
+            "routing": routing,
+            "llmfit": llmfit,
             "status": hybrid["summary"]["status"],
         }, indent=2))
         return
@@ -578,6 +609,11 @@ def run_doctor(json_output: bool = False):
         print(f"  ❌ Telemetry DB not found at {tdb['path']}")
 
     summary = hybrid["summary"]
+    print(f"\n[8] Local-First Routing & Model Advisor")
+    print(f"  🎯 Active profile:      {routing['active']} (<={routing['active_max_files']} files)")
+    print(f"  💡 Recommended profile: {routing['recommended']} (<={routing['recommended_max_files']} files) — {routing['reason']}")
+    print(f"  🧭 llmfit:              {'✅ ' + llmfit['path'] if llmfit['installed'] else 'ℹ️  Not installed (brew install llmfit)'}")
+
     print("\n" + "=" * 60)
     icon = {"READY": "✨", "DEGRADED": "⚠️", "NEEDS_SETUP": "❌"}.get(summary["status"], "ℹ️")
     print(f"{icon} Diagnosis: {summary['status']}")

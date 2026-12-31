@@ -1,0 +1,104 @@
+import json
+from unittest.mock import MagicMock, patch
+
+from tokencraft.routing_profiles import (
+    ROUTING_END_MARKER,
+    ROUTING_START_MARKER,
+    get_active_routing_profile,
+    get_model_recommendations,
+    recommend_routing_profile,
+    upsert_routing_section,
+)
+from tokencraft.setup_env import set_routing_profile
+
+
+def test_recommend_routing_profile_tiers():
+    r16 = recommend_routing_profile(ram_gb=16, model_name="gemma4:9b", num_ctx=16384)
+    assert r16["profile"] == "conservative"
+    assert r16["max_files"] == 2
+
+    r24 = recommend_routing_profile(ram_gb=24, model_name="gemma4-26b-24k:latest", num_ctx=24576)
+    assert r24["profile"] == "balanced"
+    assert r24["max_files"] == 3
+
+    r36_coder = recommend_routing_profile(ram_gb=36, model_name="qwen2.5-coder:32b", num_ctx=32768)
+    assert r36_coder["profile"] == "aggressive"
+    assert r36_coder["max_files"] == 6
+    assert r36_coder["is_coder"] is True
+
+    r64_70b = recommend_routing_profile(ram_gb=64, model_name="llama3.3:70b", num_ctx=32768)
+    assert r64_70b["profile"] == "aggressive"
+
+
+def test_recommend_routing_profile_downgrades_on_thrashing():
+    r = recommend_routing_profile(
+        ram_gb=64,
+        model_name="qwen2.5-coder:32b",
+        num_ctx=32768,
+        memory_thrashing=True,
+    )
+    assert r["profile"] == "balanced"
+    assert "thrashing" in r["reason"]
+
+    r_gpu = recommend_routing_profile(
+        ram_gb=36,
+        model_name="gemma4-26b-24k:latest",
+        num_ctx=24576,
+        gpu_offload_pct=72.0,
+    )
+    assert r_gpu["profile"] == "conservative"
+    assert "GPU offload" in r_gpu["reason"]
+
+
+def test_upsert_routing_section_preserves_user_rules():
+    original = "# Global Rules\n\nKeep this top rule.\n\n## Custom Footer\n\nKeep this bottom rule.\n"
+    added = upsert_routing_section(original, "conservative")
+    assert "Keep this top rule." in added
+    assert "Keep this bottom rule." in added
+    assert ROUTING_START_MARKER in added
+    assert ROUTING_END_MARKER in added
+    assert "<=2 files" in added
+
+    switched = upsert_routing_section(added, "aggressive")
+    assert "Keep this top rule." in switched
+    assert "Keep this bottom rule." in switched
+    assert switched.count(ROUTING_START_MARKER) == 1
+    assert switched.count(ROUTING_END_MARKER) == 1
+    assert "<=6 files" in switched
+    assert "<=2 files" not in switched
+
+
+def test_get_model_recommendations_llmfit_and_fallback():
+    mock_proc = MagicMock(
+        returncode=0,
+        stdout=json.dumps({"models": [{"name": "qwen3-coder:30b", "context": 32768}]}),
+    )
+    with patch("tokencraft.routing_profiles.detect_llmfit", return_value={"installed": True, "path": "/opt/homebrew/bin/llmfit"}), \
+         patch("tokencraft.routing_profiles.subprocess.run", return_value=mock_proc):
+        res = get_model_recommendations(ram_gb=36)
+        assert res["source"] == "llmfit"
+        assert res["models"][0]["name"] == "qwen3-coder:30b"
+
+    with patch("tokencraft.routing_profiles.detect_llmfit", return_value={"installed": False, "path": None}), \
+         patch("tokencraft.routing_profiles.CATALOG_CACHE_PATH", "/nonexistent/cache.json"):
+        fallback = get_model_recommendations(ram_gb=24, allow_remote=False)
+        assert fallback["source"] == "catalog"
+        assert len(fallback["models"]) >= 1
+
+
+def test_set_routing_profile_persists_and_updates_gemini_md(tmp_path):
+    cfg_path = tmp_path / "config.json"
+    gemini_path = tmp_path / "GEMINI.md"
+    gemini_path.write_text("# My Global Rules\n\nAlways be concise.\n", encoding="utf-8")
+
+    res = set_routing_profile("aggressive", config_path=str(cfg_path), global_gemini_path=str(gemini_path))
+    assert res["ok"] is True
+    assert res["profile"] == "aggressive"
+    assert res["max_files"] == 6
+    assert str(gemini_path) in res["updated_files"]
+
+    assert get_active_routing_profile(config_path=str(cfg_path)) == "aggressive"
+    updated = gemini_path.read_text(encoding="utf-8")
+    assert "Always be concise." in updated
+    assert "<=6 files" in updated
+    assert ROUTING_START_MARKER in updated

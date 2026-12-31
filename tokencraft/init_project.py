@@ -3,7 +3,13 @@
 import os
 import shutil
 import subprocess
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
+
+from tokencraft.routing_profiles import (
+    get_active_routing_profile,
+    render_routing_section,
+    upsert_routing_section,
+)
 
 GRAPHIFY_GITIGNORE_HEADER = "# Graphify structural cache"
 GRAPHIFY_GITIGNORE_PATTERNS = [
@@ -102,33 +108,40 @@ def _ensure_lines(path: str, header: str, patterns: List[str], dry_run: bool, re
         report["created"].append(path)
 
 
-def _ensure_markdown_sections(path: str, title: str, dry_run: bool, report: Dict[str, Any]):
+def _ensure_markdown_sections(
+    path: str,
+    title: str,
+    dry_run: bool,
+    report: Dict[str, Any],
+    routing_profile: Optional[str] = None,
+):
+    profile_id = routing_profile or get_active_routing_profile()
     existed = os.path.exists(path)
     existing_text = ""
     if existed:
         with open(path, "r", encoding="utf-8") as f:
             existing_text = f.read()
 
-    sections_to_add = []
-    if "## Local-First Routing" not in existing_text:
-        sections_to_add.append(GEMINI_ROUTING_SECTION)
-    if "## Context Hygiene" not in existing_text:
-        sections_to_add.append(GEMINI_HYGIENE_SECTION)
+    if not existed:
+        new_text = f"# {title}\n\n{render_routing_section(profile_id)}\n\n{GEMINI_HYGIENE_SECTION}\n"
+    else:
+        new_text = existing_text
+        if "## Local-First Routing" not in new_text or (routing_profile is not None):
+            new_text = upsert_routing_section(new_text, profile_id)
+        if "## Context Hygiene" not in new_text:
+            sep = "\n" if new_text.endswith("\n") else "\n\n"
+            if not new_text.endswith("\n\n"):
+                sep = "\n"
+            new_text = new_text + sep + GEMINI_HYGIENE_SECTION + "\n"
 
-    if not sections_to_add:
+    if existed and new_text == existing_text:
         report["unchanged"].append(path)
         return
 
     if not dry_run:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        with open(path, "a" if existed else "w", encoding="utf-8") as f:
-            if not existed:
-                f.write(f"# {title}\n\n")
-            else:
-                if existing_text and not existing_text.endswith("\n"):
-                    f.write("\n")
-                f.write("\n")
-            f.write("\n\n".join(sections_to_add) + "\n")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(new_text)
 
     if existed:
         report["updated"].append(path)
@@ -136,8 +149,14 @@ def _ensure_markdown_sections(path: str, title: str, dry_run: bool, report: Dict
         report["created"].append(path)
 
 
-def _ensure_gemini_md(path: str, repo_name: str, dry_run: bool, report: Dict[str, Any]):
-    _ensure_markdown_sections(path, f"{repo_name} Workspace Rules", dry_run, report)
+def _ensure_gemini_md(
+    path: str,
+    repo_name: str,
+    dry_run: bool,
+    report: Dict[str, Any],
+    routing_profile: Optional[str] = None,
+):
+    _ensure_markdown_sections(path, f"{repo_name} Workspace Rules", dry_run, report, routing_profile=routing_profile)
 
 
 def init_project(
@@ -145,8 +164,10 @@ def init_project(
     skip_graphify: bool = False,
     with_rust_fixer: bool = False,
     dry_run: bool = False,
+    routing_profile: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Bootstraps hybrid local-first rules, ignores, agent, and graphify index in target_dir."""
+    profile_id = routing_profile or get_active_routing_profile()
     root = os.path.abspath(target_dir)
     if not os.path.isdir(root):
         raise FileNotFoundError(f"Target directory does not exist: {root}")
@@ -201,7 +222,13 @@ def init_project(
         )
 
     # 3. GEMINI.md (append-only routing & context hygiene sections)
-    _ensure_gemini_md(os.path.join(root, "GEMINI.md"), repo_name, dry_run, report)
+    _ensure_gemini_md(
+        os.path.join(root, "GEMINI.md"),
+        repo_name,
+        dry_run,
+        report,
+        routing_profile=routing_profile,
+    )
 
     # 3b. Cursor (.cursor/rules/tokencraft.mdc) & Windsurf (.windsurfrules) if installed
     if os.path.isdir("/Applications/Cursor.app") or os.path.isdir(os.path.expanduser("~/.cursor")):
@@ -212,12 +239,18 @@ def init_project(
             if not dry_run:
                 os.makedirs(os.path.dirname(mdc_path), exist_ok=True)
                 with open(mdc_path, "w", encoding="utf-8") as f:
-                    f.write(f"---\ndescription: TokenCraft local-first routing and context hygiene\nalwaysApply: true\n---\n\n{GEMINI_ROUTING_SECTION}\n\n{GEMINI_HYGIENE_SECTION}\n")
+                    f.write(f"---\ndescription: TokenCraft local-first routing and context hygiene\nalwaysApply: true\n---\n\n{render_routing_section(profile_id)}\n\n{GEMINI_HYGIENE_SECTION}\n")
             report["created"].append(mdc_path)
 
     if os.path.isdir("/Applications/Windsurf.app") or os.path.isdir(os.path.expanduser("~/.codeium/windsurf")):
         ws_path = os.path.join(root, ".windsurfrules")
-        _ensure_markdown_sections(ws_path, "TokenCraft Local-First Routing", dry_run, report)
+        _ensure_markdown_sections(
+            ws_path,
+            "TokenCraft Local-First Routing",
+            dry_run,
+            report,
+            routing_profile=routing_profile,
+        )
 
     # 4. .agents/agents/rust-fixer.md (when Cargo.toml exists or explicitly requested)
     has_cargo = os.path.exists(os.path.join(root, "Cargo.toml"))
