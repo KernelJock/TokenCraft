@@ -478,12 +478,14 @@ struct SetupSkippedItem: Codable, Identifiable {
 
 struct ScanReposReport: Codable {
     let rootsScanned: [String]
+    let permissionDenied: [String]?
     let totalRepos: Int
     let unconfiguredCount: Int
     let repos: [LocalRepoStatus]
 
     enum CodingKeys: String, CodingKey {
         case rootsScanned = "roots_scanned"
+        case permissionDenied = "permission_denied"
         case totalRepos = "total_repos"
         case unconfiguredCount = "unconfigured_count"
         case repos

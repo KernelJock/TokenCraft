@@ -17,6 +17,12 @@ struct RulesTabView: View {
                     }
                 }
                 Spacer()
+                Button("Scan Folder…") {
+                    service.chooseScanRootFolder()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
                 Button {
                     service.refreshRepoScan()
                 } label: {
@@ -24,6 +30,19 @@ struct RulesTabView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
+            }
+
+            if let denied = service.repoScan?.permissionDenied, !denied.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.shield")
+                        .foregroundStyle(.orange)
+                    Text("macOS blocked access to Documents. Click 'Scan Folder…' or allow in Privacy & Security.")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(7)
+                .background(Color.orange.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
             }
 
             if let scan = service.repoScan, !scan.repos.isEmpty {

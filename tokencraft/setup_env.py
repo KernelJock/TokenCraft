@@ -616,6 +616,7 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
     search_roots = [os.path.expanduser(r) for r in (roots or DEFAULT_SCAN_ROOTS)]
     seen = set()
     repos: List[Dict[str, Any]] = []
+    permission_denied: List[str] = []
 
     def _walk(current: str, depth: int):
         if depth > max_depth or not os.path.isdir(current):
@@ -670,6 +671,9 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
 
         try:
             entries = sorted(os.listdir(current))
+        except PermissionError:
+            permission_denied.append(current)
+            return
         except OSError:
             return
 
@@ -688,6 +692,7 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
     unconfigured = sum(1 for r in repos if not r["configured"])
     return {
         "roots_scanned": [r for r in search_roots if os.path.isdir(r)],
+        "permission_denied": permission_denied,
         "total_repos": len(repos),
         "unconfigured_count": unconfigured,
         "repos": repos,

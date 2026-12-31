@@ -28,6 +28,7 @@ final class TokenCraftService: ObservableObject {
     @Published var isApplyingSetup = false
     @Published var repoScan: ScanReposReport?
     @Published var isScanningRepos = false
+    @Published var customScanRoot: String = UserDefaults.standard.string(forKey: "tokencraft.customScanRoot") ?? ""
     @Published var showOnboarding: Bool = !UserDefaults.standard.bool(forKey: "tokencraft.onboardingDismissed")
     @Published var launchAtLogin: Bool = (SMAppService.mainApp.status == .enabled)
     @Published var pythonMissing: Bool = false
@@ -172,8 +173,17 @@ final class TokenCraftService: ObservableObject {
     func refreshRepoScan() {
         guard !isScanningRepos else { return }
         isScanningRepos = true
+        let customRoot = customScanRoot
         Task.detached { [weak self] in
-            let result = Self.runCliJSON(["scan-repos", "--json"], as: ScanReposReport.self)
+            // Trigger native macOS TCC Documents permission prompt if needed
+            let home = FileManager.default.homeDirectoryForCurrentUser.path
+            let _ = try? FileManager.default.contentsOfDirectory(atPath: "\(home)/Documents/Developer")
+
+            var args = ["scan-repos", "--json"]
+            if !customRoot.isEmpty {
+                args += ["--root", customRoot]
+            }
+            let result = Self.runCliJSON(args, as: ScanReposReport.self)
             await MainActor.run {
                 guard let self else { return }
                 self.isScanningRepos = false
@@ -181,6 +191,21 @@ final class TokenCraftService: ObservableObject {
                     self.repoScan = report
                 }
             }
+        }
+    }
+
+    func chooseScanRootFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Scan Folder"
+        panel.message = "Choose your Developer/Projects folder to scan for Git repositories."
+        NSApp.activate(ignoringOtherApps: true)
+        if panel.runModal() == .OK, let url = panel.url {
+            customScanRoot = url.path
+            UserDefaults.standard.set(url.path, forKey: "tokencraft.customScanRoot")
+            refreshRepoScan()
         }
     }
 
