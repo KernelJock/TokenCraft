@@ -10,12 +10,12 @@ TokenCraft is a native **macOS menu bar cockpit & automated hybrid environment o
 
 ## Why Developers Use TokenCraft
 
-Most AI coding setups waste **40–70% of their token budget** before writing a single line of code—reading giant build logs, scanning irrelevant folders, and sending simple fixes to paid cloud models when your Mac's GPU is sitting idle.
+Most AI coding setups waste a significant share of their token budget before writing a single line of code—reading giant build logs, scanning irrelevant folders, and sending simple fixes to paid cloud models when your Mac's GPU is sitting idle.
 
 TokenCraft fixes that automatically:
 
 - **One-Click Hybrid Environment Setup** — Detects your Mac's Unified Memory, configures Ollama / LM Studio / Apple MLX so models stay 100% on GPU (no slow CPU swap), and wires your IDEs (**Antigravity**, **Claude Code**, **Cursor**, **Windsurf**, **OpenCode**, **Zed**, **VS Code**, and **Continue.dev for JetBrains**).
-- **Automated RTK Setup (*"A Diet for Your Terminal Logs"*)** — **RTK (Rust Token Killer)** sits between your shell and your AI assistant, automatically stripping repetitive `git`, `cargo`, `pytest`, and build noise before it hits your context window—saving 60%+ on command output tokens without hiding real errors.
+- **Automated RTK Setup (*"A Diet for Your Terminal Logs"*)** — **RTK (Rust Token Killer)** sits between your shell and your AI assistant, automatically stripping repetitive `git`, `cargo`, `pytest`, and build noise before it hits your context window (observed ~64% CLI output reduction via `rtk gain` in our own runs) without hiding real errors.
 - **Automated Graphify Setup (*"A GPS Map of Your Codebase"*)** — Instead of forcing your AI to read dozens of files just to understand how your project connects, **Graphify** builds a lightweight structural map of your code so agents jump straight to the right functions in a fraction of the tokens.
 - **Smart Repo Routing Rules** — Scans your local Git repositories, flags any missing setup, and deploys routing & ignore rules (`GEMINI.md`, `.cursor/rules/tokencraft.mdc`, `.windsurfrules`, `.geminiignore`, `.cursorignore`) so simple edits stay local and complex architecture goes to the cloud.
 - **Live Menu Bar Gauges & Alerts** — Track **Cache Hit Efficiency**, **Local GPU Offload**, **RTK Savings**, **Estimated Cost Saved**, and **Context Bloat `/compact` nudges** right from your toolbar.
