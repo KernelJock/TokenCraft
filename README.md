@@ -37,9 +37,10 @@ Most developers don't hit AI quota limits because their prompts are bad—they h
 Every `git status`, `cargo build`, `pytest`, or compiler run dumps repetitive boilerplate straight into your model's context window. **RTK (Rust Token Killer)** sits between your shell and your AI assistant to strip that noise before the model ever sees it—keeping real errors intact (observed ~64% CLI output reduction via `rtk gain` in our own runs).
 - **What TokenCraft handles:** Detects whether RTK is installed and wired, then configures it across your supported editors and hooks automatically—no manual shell wrappers or per-IDE config hunting.
 
-### 2. Automated Graphify Setup — *Give Agents a Structural Map of Your Codebase*
-Without a code graph, coding agents burn tens of thousands of tokens opening file after file just to trace callers, imports, and side effects. **Graphify** builds a lightweight structural graph of each repository so agents jump straight to the relevant functions and dependencies.
-- **What TokenCraft handles:** Wires the **Graphify MCP** server across **Antigravity**, **Claude Code**, **Cursor**, **Windsurf**, and **Zed**, scans your local developer folders for Git repos missing a graph, and lets you build or update any repo's structural map in one click (`tokencraft build-graph`).
+### 2. Automated Graphify & Context Mode MCP — *Code Maps + Tool-Output Diet*
+Without a code graph, coding agents burn tens of thousands of tokens opening file after file just to trace callers, imports, and side effects. **Graphify** builds a lightweight structural graph of each repository so agents jump straight to the relevant functions—and non-blocking **`post-commit` / `post-checkout` Git hooks** keep it fresh automatically (with an orange **`Stale`** badge + 1-click **Update** fallback in the **Rules** tab).
+- **What TokenCraft handles:** Wires **Graphify MCP** across **Antigravity**, **Claude Code**, **Cursor**, **Windsurf**, and **Zed**, scans your local Git repos, and lets you build or update any repo's structural map in one click (`tokencraft build-graph`).
+- **Context Mode MCP (`mksglu/context-mode`, optional):** Model-agnostic local SQLite FTS5 layer that sandboxes large MCP/JSON/HTML payloads so tool outputs never choke your context window—wired non-destructively across **Antigravity**, **Claude Code**, **Cursor**, **Windsurf**, **Gemini CLI**, **VS Code**, and **Zed**.
 
 ### 3. Model-to-RAM Matching & Apple Silicon GPU Calibration (`llmfit` + Ollama / MLX)
 Running local models on macOS defaults often spills layers onto CPU swap or wastes Unified Memory—turning "free local edits" into a sluggish slog.
@@ -54,7 +55,8 @@ Stop copying dotfiles between repos or letting agents read 15 files just to loca
 - **Structural search tools:** Checks for **`ast-grep` (`sg`)**, **`ripgrep` (`rg`)**, and **`fd`** and gives 1-click `brew install` setup so agents locate exact AST patterns and symbols in a single call.
 - **3-tier routing aggressiveness:** Switch between **`Conservative (≤2 files)`**, **`Balanced (≤3 files)`**, and **`Aggressive (≤6 files)`**—auto-recommended from your Mac's RAM, loaded model size, coding-model specialization, context window, and live Metal swap health.
 - **Global IDE & tool wiring (declarative registry):** Flags `OK` vs. `MISSING` and tracks **12 editors & AI clients** in [tokencraft/ide_registry.json](tokencraft/ide_registry.json)—**Xcode** (`AGENTS.md` + `xcrun mcpbridge`), **Antigravity**, **Claude Code**, **Claude Desktop**, **OpenAI Codex CLI**, **Cursor**, **Windsurf**, **Zed**, **OpenCode**, **Gemini CLI**, **VS Code Native MCP**, and **Continue.dev (JetBrains)**. Adding a new editor or updating a config path is a tiny JSON PR, backed by a weekly upstream drift-check workflow.
-- **Automatic repo discovery & dotfiles:** Scans your local Git repositories, flags missing setup, and deploys routing & ignore rules (**`AGENTS.md`**, `GEMINI.md`, `.cursor/rules/tokencraft.mdc`, `.windsurfrules`, `.geminiignore`, `.cursorignore`) plus an optional `rust-fixer` subagent.
+- **Automatic repo discovery & dotfiles:** Scans your local Git repositories (works with **GitHub**, **GitLab**, **Bitbucket**, **Codeberg**, or purely local repos—no GitHub account required), flags missing setup, and deploys routing & ignore rules (**`AGENTS.md`**, **`CLAUDE.md`**, `GEMINI.md`, `.cursor/rules/tokencraft.mdc`, `.windsurfrules`, `.geminiignore`, `.cursorignore`) plus an optional `rust-fixer` subagent.
+- **Safety & rollback built in for vibe coders:** Optional **`PreToolUse` Safety Guard Hook** blocks catastrophic commands (`rm -rf ~`, `git push --force`, `git reset --hard`, `git clean -fd`, `DROP DATABASE`). Includes 1-click **`Checkpoint`** (local commit before big prompts), 1-click **`Initialize Git`** for plain folders, and 1-click **`Update Stack`** (`brew`/`uv` upgrades + registry refresh).
 - **Non-destructive & append-only:** Checks existing files first, wraps TokenCraft's routing section in markers (`<!-- tokencraft:routing:start -->` … `<!-- tokencraft:routing:end -->`) so switching presets never touches your custom rules, and supports dry-run **Preview** (`tokencraft init --dry-run`) before writing anything.
 
 ---
@@ -66,7 +68,8 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
 - **Toolbar Savings Readout:** Live combined token savings `%` right in your macOS menu bar.
 - **Proof Across Every Dimension:** Circular gauges and trends for **Cache Hit Efficiency**, **Local GPU Offload**, and **Local + RTK** across `Session`, `Today`, `7d`, `30d`, and `All`, plus a **Token Usage Trend** chart and **Compute Breakdown**.
 - **Multi-Client Visibility:** Unified local reporting across **Antigravity**, **Claude Code**, **OpenAI Codex CLI**, **OpenCode**, **Zed**, and local GPU runs.
-- **Actionable Nudges:** Alerts when a session grows bloated (with 1-click **Copy `/compact`**) or when a workspace keeps sending local-eligible edits to paid cloud models.
+- **Actionable Nudges & Startup Context Tax Audit:** Alerts when a session grows bloated (with 1-click **Copy `/compact`**), when a workspace keeps sending local-eligible edits to paid cloud models, or when your **Startup Context Tax** (enabled MCP schemas + rule files charged on every turn) gets `heavy` (`>=8K` tokens/turn).
+- **Direct In-App Updates:** Checks GitHub Releases and downloads + mounts the latest signed `.dmg` straight to `~/Downloads/`.
 - **Local SQLite Ownership:** Stored strictly in `~/.tokencraft/telemetry.db` with built-in CSV export and 90-day pruning.
 
 ---
@@ -76,7 +79,7 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
 ### Download macOS App (Apple Silicon)
 Download the latest signed and notarized installer from **[GitHub Releases](https://github.com/KernelJock/TokenCraft/releases/latest)**:
 
-1. Download **`TokenCraft-0.3.1-arm64.dmg`**.
+1. Download **`TokenCraft-0.4.0-arm64.dmg`**.
 2. Open the DMG and drag **`TokenCraft.app`** into **Applications**.
 3. Launch **TokenCraft** from Applications (macOS 14+ on Apple Silicon), open the **Setup** tab, and deploy what's marked `MISSING`.
 
@@ -117,6 +120,9 @@ ln -sf "$(pwd)/bin/tokencraft" ~/.local/bin/tokencraft
 | `tokencraft unload [--json]` | Unloads resident Ollama model to immediately free Unified Memory |
 | `tokencraft audit [--window session\|today\|7d\|30d\|all] [--json]` | Audits Cloud vs. Local + RTK usage, cache hit rate, bloat alerts, and per-repo breakdown |
 | `tokencraft dashboard [--window ...]` | Generates standalone HTML/SVG gauge cockpit |
+| `tokencraft checkpoint [path] [--message "..."] [--json]` | Creates a local git checkpoint commit (no push) before big AI prompts |
+| `tokencraft git-init [path] [--json]` | Initializes a local Git repository in a plain folder (no GitHub account needed) |
+| `tokencraft update-tools [--dry-run] [--json]` | Refreshes `models_catalog.json` / `ide_registry.json` and upgrades installed `brew`/`uv` tools |
 | `tokencraft db-maint [--export out.csv] [--prune-days 90]` | Exports SQLite telemetry to CSV or prunes old events |
 
 ---

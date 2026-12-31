@@ -104,3 +104,31 @@ def test_inspect_setup_targets_includes_safety_guard_and_context_mode():
     by_id = {t["id"]: t for t in report["targets"]}
     assert "safety_guard" in by_id
     assert "context_mode" in by_id
+
+
+def test_apply_setup_context_mode_preserves_existing_servers(tmp_path):
+    import json
+    from unittest.mock import patch
+    from tokencraft.setup_env import apply_setup
+
+    zed_cfg = tmp_path / "settings.json"
+    zed_cfg.write_text(json.dumps({"context_servers": {"graphify": {"command": "graphify-mcp"}}}), encoding="utf-8")
+    vscode_cfg = tmp_path / "mcp.json"
+    vscode_cfg.write_text(json.dumps({"servers": {"existing": {"command": "echo"}}}), encoding="utf-8")
+
+    fake_targets = [
+        ("Zed", str(zed_cfg), "context_servers"),
+        ("VS Code", str(vscode_cfg), "servers"),
+    ]
+    with patch("tokencraft.setup_env._CONTEXT_MODE_TARGETS", fake_targets), \
+         patch("tokencraft.setup_env.shutil.which", return_value="/opt/homebrew/bin/npx"):
+        res = apply_setup(["context_mode"], dry_run=False)
+
+    assert len(res["applied"]) == 1
+    zed_data = json.loads(zed_cfg.read_text(encoding="utf-8"))
+    assert "graphify" in zed_data["context_servers"]
+    assert zed_data["context_servers"]["context-mode"] == {"command": "npx", "args": ["-y", "context-mode"]}
+
+    vscode_data = json.loads(vscode_cfg.read_text(encoding="utf-8"))
+    assert "existing" in vscode_data["servers"]
+    assert vscode_data["servers"]["context-mode"] == {"command": "npx", "args": ["-y", "context-mode"]}

@@ -437,7 +437,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 plugin_json = {
                     "name": "tokencraft",
                     "displayName": "TokenCraft",
-                    "version": "0.3.1",
+                    "version": "0.4.0",
                     "description": "Local-first AI token telemetry cockpit, gauge dashboard, and hardware calibration doctor.",
                     "author": "TokenCraft",
                     "skills": ["skills/tokencraft"],
@@ -707,17 +707,14 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 mcp_entry = {"command": "npx", "args": ["-y", "context-mode"]}
                 wired: List[str] = []
                 if not dry_run:
-                    for label, cfg_path in [
-                        ("Antigravity", os.path.expanduser("~/.gemini/config/mcp_config.json")),
-                        ("Claude Code", os.path.expanduser("~/.claude.json")),
-                        ("Cursor", os.path.expanduser("~/.cursor/mcp.json")),
-                    ]:
-                        if os.path.exists(cfg_path) or label == "Antigravity":
-                            cfg = _load_json_dict(cfg_path)
-                            servers = cfg.setdefault("mcpServers", {})
+                    for label, cfg_path, key in _CONTEXT_MODE_TARGETS:
+                        expanded = os.path.expanduser(cfg_path)
+                        if os.path.exists(expanded) or label == "Antigravity":
+                            cfg = _load_json_dict(expanded)
+                            servers = cfg.setdefault(key, {})
                             if isinstance(servers, dict) and "context-mode" not in servers:
                                 servers["context-mode"] = mcp_entry
-                                _write_json_dict(cfg_path, cfg)
+                                _write_json_dict(expanded, cfg)
                                 wired.append(label)
                 applied.append({
                     "target": "context_mode",
@@ -869,14 +866,22 @@ def set_routing_profile(
     }
 
 
+_CONTEXT_MODE_TARGETS = [
+    ("Antigravity", "~/.gemini/config/mcp_config.json", "mcpServers"),
+    ("Claude Code", "~/.claude.json", "mcpServers"),
+    ("Cursor", "~/.cursor/mcp.json", "mcpServers"),
+    ("Windsurf", "~/.codeium/windsurf/mcp_config.json", "mcpServers"),
+    ("Gemini CLI", "~/.gemini/settings.json", "mcpServers"),
+    ("VS Code", "~/Library/Application Support/Code/User/mcp.json", "servers"),
+    ("Zed", "~/.config/zed/settings.json", "context_servers"),
+]
+
+
 def _is_context_mode_configured() -> bool:
     if shutil.which("context-mode"):
         return True
-    for p in (
-        os.path.expanduser("~/.claude.json"),
-        os.path.expanduser("~/.gemini/config/mcp_config.json"),
-        os.path.expanduser("~/.cursor/mcp.json"),
-    ):
+    for _, cfg_path, _ in _CONTEXT_MODE_TARGETS:
+        p = os.path.expanduser(cfg_path)
         if os.path.exists(p):
             try:
                 with open(p, "r", encoding="utf-8") as f:

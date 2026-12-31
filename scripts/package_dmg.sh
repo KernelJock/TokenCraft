@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/TokenCraft.app"
-VERSION="0.3.1"
+VERSION="0.4.0"
 ARCH="$(uname -m)"
 DMG_PATH="$DIST_DIR/TokenCraft-${VERSION}-${ARCH}.dmg"
 TMP_DMG="/tmp/TokenCraft-${VERSION}-${ARCH}.dmg"
