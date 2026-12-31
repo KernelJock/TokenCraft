@@ -685,6 +685,7 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
             graph_file = os.path.join(current, "graphify-out", "graph.json")
             has_graphify = os.path.exists(graph_file)
             graph_nodes = 0
+            graph_stale = False
             if has_graphify:
                 try:
                     with open(graph_file, "r", encoding="utf-8", errors="ignore") as gf:
@@ -692,6 +693,19 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
                         graph_nodes = len(gdata.get("nodes") or [])
                 except Exception:
                     pass
+                try:
+                    graph_mtime = os.path.getmtime(graph_file)
+                    proc = subprocess.run(
+                        ["git", "-C", current, "log", "-1", "--format=%ct"],
+                        capture_output=True,
+                        text=True,
+                        timeout=1.5,
+                    )
+                    if proc.returncode == 0 and proc.stdout.strip():
+                        latest_commit_ts = float(proc.stdout.strip())
+                        graph_stale = latest_commit_ts > (graph_mtime + 5.0)
+                except Exception:
+                    graph_stale = False
             is_rust = os.path.exists(os.path.join(current, "Cargo.toml"))
             has_rust_fixer = os.path.exists(os.path.join(current, ".agents", "agents", "rust-fixer.md"))
             configured = has_rules and has_ignores and (not is_rust or has_rust_fixer)
@@ -704,6 +718,7 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
                 "has_ignores": has_ignores,
                 "has_graphify": has_graphify,
                 "graph_nodes": graph_nodes,
+                "graph_stale": graph_stale,
                 "is_rust": is_rust,
                 "has_rust_fixer": has_rust_fixer,
             })

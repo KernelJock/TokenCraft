@@ -249,6 +249,7 @@ final class TokenCraftService: ObservableObject {
                     hasIgnores: true,
                     hasGraphify: true,
                     graphNodes: 412,
+                    graphStale: false,
                     isRust: true,
                     hasRustFixer: true
                 ),
@@ -260,6 +261,7 @@ final class TokenCraftService: ObservableObject {
                     hasIgnores: true,
                     hasGraphify: true,
                     graphNodes: 286,
+                    graphStale: false,
                     isRust: false,
                     hasRustFixer: false
                 ),
@@ -271,6 +273,7 @@ final class TokenCraftService: ObservableObject {
                     hasIgnores: false,
                     hasGraphify: false,
                     graphNodes: nil,
+                    graphStale: false,
                     isRust: false,
                     hasRustFixer: false
                 ),

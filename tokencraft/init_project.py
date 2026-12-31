@@ -77,6 +77,49 @@ You are a precision Rust compilation and test-repair specialist. Your job is to 
 """
 
 
+GRAPHIFY_HOOK_START = "# >>> tokencraft-graphify >>>"
+GRAPHIFY_HOOK_END = "# <<< tokencraft-graphify <<<"
+GRAPHIFY_HOOK_SNIPPET = f"""{GRAPHIFY_HOOK_START}
+(
+  GF="$(command -v graphify || echo "$HOME/.local/bin/graphify")"
+  if [ -x "$GF" ]; then
+    "$GF" update . >/dev/null 2>&1 &
+  fi
+)
+{GRAPHIFY_HOOK_END}
+"""
+
+
+def _ensure_git_hook(hook_path: str, dry_run: bool, report: Dict[str, Any]):
+    existed = os.path.exists(hook_path)
+    existing_text = ""
+    if existed:
+        with open(hook_path, "r", encoding="utf-8") as f:
+            existing_text = f.read()
+
+    if GRAPHIFY_HOOK_START in existing_text:
+        report["unchanged"].append(hook_path)
+        return
+
+    if not dry_run:
+        os.makedirs(os.path.dirname(hook_path), exist_ok=True)
+        with open(hook_path, "a" if existed else "w", encoding="utf-8") as f:
+            if not existed:
+                f.write("#!/usr/bin/env bash\n\n")
+            elif existing_text:
+                if not existing_text.endswith("\n"):
+                    f.write("\n")
+                f.write("\n")
+            f.write(GRAPHIFY_HOOK_SNIPPET)
+        current_mode = os.stat(hook_path).st_mode
+        os.chmod(hook_path, current_mode | 0o111)
+
+    if existed:
+        report["updated"].append(hook_path)
+    else:
+        report["created"].append(hook_path)
+
+
 def _ensure_lines(path: str, header: str, patterns: List[str], dry_run: bool, report: Dict[str, Any]):
     existed = os.path.exists(path)
     existing_text = ""
@@ -275,7 +318,12 @@ def init_project(
     else:
         report["skipped"].append(f"{rust_fixer_path} (no Cargo.toml; pass --with-rust-fixer to add)")
 
-    # 5. graphify update .
+    # 5. graphify update . & non-blocking git hooks
+    if not skip_graphify and os.path.isdir(os.path.join(root, ".git")):
+        hooks_dir = os.path.join(root, ".git", "hooks")
+        for hook_name in ("post-commit", "post-checkout"):
+            _ensure_git_hook(os.path.join(hooks_dir, hook_name), dry_run, report)
+
     if skip_graphify:
         report["graphify"] = {"status": "skipped", "reason": "--skip-graphify"}
     elif dry_run:

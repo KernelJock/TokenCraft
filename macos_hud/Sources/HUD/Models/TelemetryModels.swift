@@ -584,6 +584,7 @@ struct LocalRepoStatus: Codable, Identifiable {
     let hasIgnores: Bool
     let hasGraphify: Bool
     let graphNodes: Int?
+    let graphStale: Bool?
     let isRust: Bool
     let hasRustFixer: Bool
 
@@ -593,6 +594,7 @@ struct LocalRepoStatus: Codable, Identifiable {
         case hasIgnores = "has_ignores"
         case hasGraphify = "has_graphify"
         case graphNodes = "graph_nodes"
+        case graphStale = "graph_stale"
         case isRust = "is_rust"
         case hasRustFixer = "has_rust_fixer"
     }

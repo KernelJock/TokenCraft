@@ -123,6 +123,14 @@ struct RulesTabView: View {
                                                 .background(Color.blue.opacity(0.15))
                                                 .foregroundStyle(.blue)
                                                 .clipShape(RoundedRectangle(cornerRadius: 3))
+                                            if repo.graphStale == true {
+                                                Text("Stale")
+                                                    .font(.system(size: 8, weight: .bold))
+                                                    .padding(.horizontal, 4)
+                                                    .background(Color.orange.opacity(0.18))
+                                                    .foregroundStyle(.orange)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                                            }
                                         }
                                     }
                                     Text(repo.configured ? "Routing rules & ignores active" : "Missing GEMINI.md / ignore rules")
@@ -132,8 +140,8 @@ struct RulesTabView: View {
 
                                 Spacer()
 
-                                if !repo.hasGraphify {
-                                    Button("Graph") {
+                                if !repo.hasGraphify || repo.graphStale == true {
+                                    Button(repo.hasGraphify ? "Update" : "Graph") {
                                         service.buildGraphForRepo(repo.path)
                                     }
                                     .buttonStyle(.bordered)
