@@ -40,7 +40,7 @@ jobs:
           rm -f "${CERT_PATH}"
 
           curl -fsSL https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "${RUNNER_TEMP}/DeveloperIDG2CA.cer"
-          security add-certificates -k "${KEYCHAIN_PATH}" "${RUNNER_TEMP}/DeveloperIDG2CA.cer"
+          security add-certificates -k "${KEYCHAIN_PATH}" "${RUNNER_TEMP}/DeveloperIDG2CA.cer" || true
           rm -f "${RUNNER_TEMP}/DeveloperIDG2CA.cer"
 
           security find-identity -v -p codesigning "${KEYCHAIN_PATH}"
