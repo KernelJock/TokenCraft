@@ -74,7 +74,14 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+SIGN_ID="${DEVELOPER_ID:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}')}"
+if [[ -n "$SIGN_ID" ]]; then
+  echo "🔏 Signing with Developer ID: $SIGN_ID"
+  codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" "$APP_BUNDLE"
+else
+  echo "ℹ️  No Developer ID Application certificate found; using ad-hoc signature."
+  codesign --force --deep --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
+fi
 
 echo "✅ Built $APP_BUNDLE"
 echo "   Launch with: open \"$APP_BUNDLE\""

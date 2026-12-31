@@ -27,4 +27,22 @@ hdiutil create \
   "$DMG_PATH" >/dev/null
 
 rm -rf "$STAGE_DIR"
+
+SIGN_ID="${DEVELOPER_ID:-$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}')}"
+if [[ -n "$SIGN_ID" ]]; then
+  echo "🔏 Signing DMG with Developer ID: $SIGN_ID"
+  codesign --force --timestamp --sign "$SIGN_ID" "$DMG_PATH"
+
+  if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+    echo "🛫 Submitting to Apple Notarization (profile: $NOTARY_PROFILE)..."
+    xcrun notarytool submit "$DMG_PATH" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$DMG_PATH"
+    echo "✅ Notarized and stapled $DMG_PATH"
+  else
+    echo "ℹ️  Signed DMG. To notarize, store credentials once and re-run with NOTARY_PROFILE:"
+    echo "   xcrun notarytool store-credentials \"tokencraft-notary\" --apple-id <email> --team-id <TEAM_ID> --password <app-specific-password>"
+    echo "   NOTARY_PROFILE=tokencraft-notary ./scripts/package_dmg.sh"
+  fi
+fi
+
 echo "✅ Created $DMG_PATH ($(du -h "$DMG_PATH" | cut -f1))"
