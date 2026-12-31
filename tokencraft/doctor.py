@@ -228,6 +228,51 @@ def _read_json(path):
         return None
 
 
+def check_search_tools():
+    """Checks fast structural/text search tools: ast-grep (sg), ripgrep (rg), and fd."""
+    def _has_bin(*names):
+        for name in names:
+            if shutil.which(name):
+                return True
+            for prefix in ("/opt/homebrew/bin", "/usr/local/bin", os.path.expanduser("~/.local/bin")):
+                candidate = os.path.join(prefix, name)
+                if os.path.exists(candidate) and os.access(candidate, os.X_OK):
+                    return True
+        return False
+
+    ast_grep = _has_bin("sg", "ast-grep")
+    ripgrep = _has_bin("rg")
+    fd = _has_bin("fd")
+    missing = []
+    if not ast_grep:
+        missing.append("ast-grep")
+    if not ripgrep:
+        missing.append("ripgrep")
+    if not fd:
+        missing.append("fd")
+    return {
+        "ast_grep": ast_grep,
+        "ripgrep": ripgrep,
+        "fd": fd,
+        "all_installed": len(missing) == 0,
+        "missing": missing,
+    }
+
+
+def check_mlx_lm():
+    """Checks whether Apple MLX (`mlx-lm`) is installed for native Apple Silicon inference."""
+    candidates = [
+        shutil.which("mlx_lm.server"),
+        shutil.which("mlx_lm"),
+        os.path.expanduser("~/.local/bin/mlx_lm.server"),
+        "/opt/homebrew/bin/mlx_lm.server",
+    ]
+    for path in candidates:
+        if path and os.path.exists(path) and os.access(path, os.X_OK):
+            return {"installed": True, "path": path}
+    return {"installed": False, "path": None}
+
+
 def check_local_backends():
     """Detects running OpenAI-compatible local runtimes (Ollama :11434, LM Studio :1234, MLX/llama-server :8080)."""
     backends = []
@@ -433,6 +478,8 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "zed": zed,
         "telemetry_db": telemetry_db,
         "memory_thrashing": mem,
+        "search_tools": check_search_tools(),
+        "mlx_lm": check_mlx_lm(),
         "local_backends": check_local_backends(),
         "summary": {
             "status": status,
@@ -612,7 +659,11 @@ def run_doctor(json_output: bool = False):
     print(f"\n[8] Local-First Routing & Model Advisor")
     print(f"  🎯 Active profile:      {routing['active']} (<={routing['active_max_files']} files)")
     print(f"  💡 Recommended profile: {routing['recommended']} (<={routing['recommended_max_files']} files) — {routing['reason']}")
+    search_tools = hybrid.get("search_tools") or {}
+    mlx_lm = hybrid.get("mlx_lm") or {}
     print(f"  🧭 llmfit:              {'✅ ' + llmfit['path'] if llmfit['installed'] else 'ℹ️  Not installed (brew install llmfit)'}")
+    print(f"  🔎 Search tools:        {'✅ ast-grep, rg, fd' if search_tools.get('all_installed') else 'ℹ️  Missing: ' + ', '.join(search_tools.get('missing', []))}")
+    print(f"  ⚡ Apple MLX (mlx-lm):  {'✅ ' + mlx_lm['path'] if mlx_lm.get('installed') else 'ℹ️  Not installed (uv tool install mlx-lm)'}")
 
     print("\n" + "=" * 60)
     icon = {"READY": "✨", "DEGRADED": "⚠️", "NEEDS_SETUP": "❌"}.get(summary["status"], "ℹ️")

@@ -7,7 +7,14 @@ import shutil
 import subprocess
 from typing import Any, Dict, List, Optional
 
-from tokencraft.doctor import check_agy_local, check_hardware, check_hybrid_stack, check_ollama
+from tokencraft.doctor import (
+    check_agy_local,
+    check_hardware,
+    check_hybrid_stack,
+    check_mlx_lm,
+    check_ollama,
+    check_search_tools,
+)
 from tokencraft.routing_profiles import (
     ROUTING_PROFILES,
     detect_llmfit,
@@ -267,6 +274,24 @@ def inspect_setup_targets() -> Dict[str, Any]:
             "recommended": True,
             "can_auto_deploy": False,
             "manual_hint": None if detect_llmfit()["installed"] else "brew install llmfit",
+        },
+        {
+            "id": "search_tools",
+            "title": "Structural Search (ast-grep, rg, fd)",
+            "description": "Fast AST & text search so agents locate symbols in 1 call instead of reading full files",
+            "configured": bool(check_search_tools()["all_installed"]),
+            "recommended": True,
+            "can_auto_deploy": False,
+            "manual_hint": None if check_search_tools()["all_installed"] else "brew install " + " ".join(check_search_tools()["missing"]),
+        },
+        {
+            "id": "mlx_lm",
+            "title": "Apple MLX Runtime (mlx-lm)",
+            "description": "Native Apple Silicon inference server alongside Ollama & LM Studio",
+            "configured": bool(check_mlx_lm()["installed"]),
+            "recommended": bool(hw.get("is_apple_silicon")),
+            "can_auto_deploy": False,
+            "manual_hint": None if check_mlx_lm()["installed"] else ("uv tool install mlx-lm" if shutil.which("uv") else "pipx install mlx-lm"),
         },
     ]
 

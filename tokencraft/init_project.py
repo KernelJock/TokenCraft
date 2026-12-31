@@ -47,6 +47,7 @@ GEMINI_ROUTING_SECTION = """## Local-First Routing (Antigravity)
 GEMINI_HYGIENE_SECTION = """## Context Hygiene
 
 - Never read `target/`, `node_modules/`, `Cargo.lock`, or `package-lock.json`.
+- Prefer `rg`, `fd`, or `sg` (`ast-grep`) to locate symbols before reading full files.
 - Run `cargo check --message-format=short` instead of verbose `cargo build` when checking syntax.
 - Remind me to run `/compact` (or start a fresh session) after finishing major multi-file discovery or architectural planning before starting implementation edits."""
 

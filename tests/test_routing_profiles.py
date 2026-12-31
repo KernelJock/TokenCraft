@@ -102,3 +102,33 @@ def test_set_routing_profile_persists_and_updates_gemini_md(tmp_path):
     assert "Always be concise." in updated
     assert "<=6 files" in updated
     assert ROUTING_START_MARKER in updated
+
+
+def test_check_search_tools_reports_exact_missing():
+    from tokencraft.doctor import check_search_tools
+
+    def fake_which(name):
+        return f"/opt/homebrew/bin/{name}" if name in ("rg", "fd") else None
+
+    with patch("tokencraft.doctor.shutil.which", side_effect=fake_which), \
+         patch("tokencraft.doctor.os.path.exists", return_value=False):
+        res = check_search_tools()
+        assert res["ast_grep"] is False
+        assert res["ripgrep"] is True
+        assert res["fd"] is True
+        assert res["all_installed"] is False
+        assert res["missing"] == ["ast-grep"]
+
+
+def test_inspect_setup_targets_includes_new_local_tools():
+    from tokencraft.setup_env import inspect_setup_targets
+
+    with patch("tokencraft.setup_env.detect_llmfit", return_value={"installed": False, "path": None}), \
+         patch("tokencraft.setup_env.check_search_tools", return_value={"ast_grep": False, "ripgrep": True, "fd": True, "all_installed": False, "missing": ["ast-grep"]}), \
+         patch("tokencraft.setup_env.check_mlx_lm", return_value={"installed": False, "path": None}):
+        report = inspect_setup_targets()
+        by_id = {t["id"]: t for t in report["targets"]}
+        assert by_id["llmfit"]["manual_hint"] == "brew install llmfit"
+        assert by_id["search_tools"]["manual_hint"] == "brew install ast-grep"
+        assert by_id["mlx_lm"]["manual_hint"] in ("uv tool install mlx-lm", "pipx install mlx-lm")
+

@@ -7,7 +7,7 @@
 
 **Configure a fast, token-efficient hybrid AI coding environment on your Mac in minutes—not hours.**
 
-Wiring **RTK**, **Graphify MCP**, calibrated **Apple Silicon GPU** settings, and per-repo routing rules across half a dozen AI editors is tedious, brittle, and easy to miss. TokenCraft automates the entire setup from your macOS menu bar, detects every missing piece across your tools and Git repos, and then gives you live telemetry to prove what your setup is actually saving.
+Wiring **RTK**, **Graphify MCP**, **`llmfit`**, **`ast-grep` / `rg` / `fd`**, calibrated **Apple Silicon GPU** settings (**Ollama / Apple MLX**), and per-repo routing rules across half a dozen AI editors is tedious, brittle, and easy to miss. TokenCraft automates the entire open-source, local-first stack from your macOS menu bar, detects every missing piece across your tools and Git repos, and then gives you live telemetry to prove what your setup is actually saving.
 
 **100% local · Zero telemetry leaves your Mac.**
 
@@ -33,19 +33,21 @@ Every `git status`, `cargo build`, `pytest`, or compiler run dumps repetitive bo
 Without a code graph, coding agents burn tens of thousands of tokens opening file after file just to trace callers, imports, and side effects. **Graphify** builds a lightweight structural graph of each repository so agents jump straight to the relevant functions and dependencies.
 - **What TokenCraft handles:** Wires the **Graphify MCP** server across **Antigravity**, **Claude Code**, **Cursor**, **Windsurf**, and **Zed**, scans your local developer folders for Git repos missing a graph, and lets you build or update any repo's structural map in one click (`tokencraft build-graph`).
 
-### 3. Apple Silicon GPU & Local Runtime Calibration
+### 3. Model-to-RAM Matching & Apple Silicon GPU Calibration (`llmfit` + Ollama / MLX)
 Running local models on macOS defaults often spills layers onto CPU swap or wastes Unified Memory—turning "free local edits" into a sluggish slog.
 - **What TokenCraft handles:**
+  - Integrates **`llmfit`** (when installed) to query community-maintained coding LLM recommendations tailored to your Mac's Unified Memory—with a cached, offline-capable catalog fallback.
   - Detects your Mac's **Unified Memory** and calculates a safe **Metal GPU ceiling**.
-  - Configures **Ollama Metal & KV-Cache tuning** (`FlashAttention`, `q8_0` KV cache, and RAM-matched context presets: **`16K` / `24K` / `32K`**).
-  - Creates calibrated local model aliases (e.g., RAM-matched `gemma4` `16k` / `24k` / `32k`) so models stay 100% on GPU.
+  - Configures **Ollama Metal & KV-Cache tuning** (`FlashAttention`, `q8_0` KV cache, and RAM-matched context presets: **`16K` / `24K` / `32K`**) and detects **Apple MLX (`mlx-lm`)** as a fast native local runtime.
   - Gives you 1-click **Benchmark** (`tok/s` + GPU %) and **Unload** controls to reclaim ~15 GB RAM before heavy builds.
 
-### 4. Multi-IDE Wiring & Smart Per-Repo Routing Rules
-Stop copying dotfiles between repos or guessing which editor has the right rules enabled.
+### 4. Structural Search (`ast-grep`, `ripgrep`, `fd`), Multi-IDE Wiring & Routing Profiles
+Stop copying dotfiles between repos or letting agents read 15 files just to locate one function.
+- **Structural search tools:** Checks for **`ast-grep` (`sg`)**, **`ripgrep` (`rg`)**, and **`fd`** and gives 1-click `brew install` setup so agents locate exact AST patterns and symbols in a single call.
+- **3-tier routing aggressiveness:** Switch between **`Conservative (≤2 files)`**, **`Balanced (≤3 files)`**, and **`Aggressive (≤6 files)`**—auto-recommended from your Mac's RAM, loaded model size, coding-model specialization, context window, and live Metal swap health.
 - **Global IDE & tool wiring:** Flags `OK` vs. `MISSING` and deploys setup for **Antigravity**, **Claude Code**, **Cursor**, **Windsurf**, **OpenCode**, **Zed**, **VS Code** (`.vsix`), **Continue.dev** (JetBrains & VS Code), and global routing rules.
-- **Automatic repo discovery & dotfiles:** Scans your local Git repositories, flags missing setup, and deploys routing & ignore rules (`GEMINI.md`, `.cursor/rules/tokencraft.mdc`, `.windsurfrules`, `.geminiignore`, `.cursorignore`) plus an optional `rust-fixer` subagent—so quick single-file fixes stay local and complex architecture goes to the cloud.
-- **Non-destructive & append-only:** Checks existing files first, appends only missing rules/patterns, never overwrites your existing customizations, and supports dry-run **Preview** (`tokencraft init --dry-run`) before writing anything.
+- **Automatic repo discovery & dotfiles:** Scans your local Git repositories, flags missing setup, and deploys routing & ignore rules (`GEMINI.md`, `.cursor/rules/tokencraft.mdc`, `.windsurfrules`, `.geminiignore`, `.cursorignore`) plus an optional `rust-fixer` subagent.
+- **Non-destructive & append-only:** Checks existing files first, wraps TokenCraft's routing section in markers so switching presets never touches your custom rules, and supports dry-run **Preview** (`tokencraft init --dry-run`) before writing anything.
 
 ---
 
@@ -102,6 +104,8 @@ ln -sf "$(pwd)/bin/tokencraft" ~/.local/bin/tokencraft
 | `tokencraft build-graph [path] [--json]` | Builds or updates a repo's Graphify structural map |
 | `tokencraft benchmark [--json]` | Measures live `tok/s` and Metal GPU offload % on Ollama, LM Studio, or Apple MLX |
 | `tokencraft set-ctx <16k\|24k\|32k> [--json]` | Switches calibrated context preset in `agy-local` and `launchctl` |
+| `tokencraft set-routing <conservative\|balanced\|aggressive> [--json]` | Switches local-vs-cloud routing aggressiveness (`≤2` / `≤3` / `≤6` files) |
+| `tokencraft models [--refresh] [--json]` | Recommends coding LLMs for your Mac RAM via `llmfit` (or cached catalog) |
 | `tokencraft unload [--json]` | Unloads resident Ollama model to immediately free Unified Memory |
 | `tokencraft audit [--window session\|today\|7d\|30d\|all] [--json]` | Audits Cloud vs. Local + RTK usage, cache hit rate, bloat alerts, and per-repo breakdown |
 | `tokencraft dashboard [--window ...]` | Generates standalone HTML/SVG gauge cockpit |
