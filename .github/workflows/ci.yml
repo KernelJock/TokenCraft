@@ -18,7 +18,7 @@ jobs:
     name: Python & JS Syntax
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -34,7 +34,7 @@ jobs:
     name: macOS HUD Build
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build SwiftUI HUD
         working-directory: macos_hud
         run: swift build
@@ -43,7 +43,7 @@ jobs:
     name: Rust Visualizer Check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Cargo check
         working-directory: visualizer_app
         run: cargo check

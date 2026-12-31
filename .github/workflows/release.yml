@@ -13,7 +13,7 @@ jobs:
   macos-release:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Import Apple Developer ID certificate into temporary keychain
         env:
