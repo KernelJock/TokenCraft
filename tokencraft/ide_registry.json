@@ -65,6 +65,52 @@
       "mcp_key": "mcpServers",
       "repo_rules_file": "AGENTS.md",
       "repo_ignore_file": ".gitignore"
+    },
+    {
+      "id": "xcode",
+      "name": "Xcode",
+      "detect_paths": ["/Applications/Xcode.app", "~/Library/Developer/Xcode/CodingAssistant"],
+      "mcp_config_path": "~/Library/Developer/Xcode/CodingAssistant/ClaudeAgentConfig",
+      "mcp_key": "mcpServers",
+      "repo_rules_file": "AGENTS.md",
+      "repo_ignore_file": ".gitignore",
+      "mcp_bridge": "xcrun mcpbridge"
+    },
+    {
+      "id": "codex",
+      "name": "OpenAI Codex CLI",
+      "detect_paths": ["~/.codex"],
+      "mcp_config_path": "~/.codex/config.toml",
+      "mcp_key": "mcp_servers",
+      "repo_rules_file": "AGENTS.md",
+      "repo_ignore_file": ".gitignore"
+    },
+    {
+      "id": "vscode_mcp",
+      "name": "VS Code (Native MCP)",
+      "detect_paths": ["/Applications/Visual Studio Code.app", "~/Library/Application Support/Code/User"],
+      "mcp_config_path": "~/Library/Application Support/Code/User/mcp.json",
+      "mcp_key": "servers",
+      "repo_rules_file": "AGENTS.md",
+      "repo_ignore_file": ".gitignore"
+    },
+    {
+      "id": "claude_desktop",
+      "name": "Claude Desktop",
+      "detect_paths": ["/Applications/Claude.app", "~/Library/Application Support/Claude"],
+      "mcp_config_path": "~/Library/Application Support/Claude/claude_desktop_config.json",
+      "mcp_key": "mcpServers",
+      "repo_rules_file": "AGENTS.md",
+      "repo_ignore_file": ".gitignore"
+    },
+    {
+      "id": "gemini_cli",
+      "name": "Gemini CLI",
+      "detect_paths": ["~/.gemini/settings.json"],
+      "mcp_config_path": "~/.gemini/settings.json",
+      "mcp_key": "mcpServers",
+      "repo_rules_file": "GEMINI.md",
+      "repo_ignore_file": ".geminiignore"
     }
   ]
 }

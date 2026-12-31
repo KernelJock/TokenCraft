@@ -139,7 +139,9 @@ def test_load_ide_registry_schema():
     with patch("tokencraft.ide_registry.IDE_REGISTRY_CACHE_PATH", "/nonexistent/ide_cache.json"):
         reg = load_ide_registry(allow_remote=False)
     editors = reg.get("editors") or []
-    assert len(editors) == 7
+    assert len(editors) == 12
+    ids = {e["id"] for e in editors}
+    assert {"xcode", "codex", "vscode_mcp", "claude_desktop", "gemini_cli"}.issubset(ids)
     required = {"id", "name", "detect_paths", "mcp_config_path", "mcp_key", "repo_rules_file", "repo_ignore_file"}
     for entry in editors:
         assert required.issubset(entry.keys())
