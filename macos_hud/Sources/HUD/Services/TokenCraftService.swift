@@ -52,6 +52,9 @@ final class TokenCraftService: ObservableObject {
     @Published var isLoadingModels: Bool = false
     @Published var checkpointStatus: String?
     @Published var isCreatingCheckpoint: Bool = false
+    @Published var autoPreempt: Bool = true
+    @Published var preemptStatus: String?
+    @Published var mlxServeCommand: String?
 
     static let sponsorURL = URL(string: "https://github.com/sponsors/KernelJock")!
     static let githubReleasesAPI = URL(string: "https://api.github.com/repos/KernelJock/TokenCraft/releases/latest")!
@@ -137,6 +140,7 @@ final class TokenCraftService: ObservableObject {
                     LocalBackend(name: "MLX / llama-server", url: "http://127.0.0.1:8080", running: false, models: []),
                     LocalBackend(name: "Docker Model Runner", url: "http://127.0.0.1:12434", running: false, models: []),
                 ],
+                autoPreempt: true,
                 summary: HybridSummary(status: "healthy", issues: [], warnings: [])
             ),
             routing: RoutingInfo(
@@ -151,6 +155,8 @@ final class TokenCraftService: ObservableObject {
             status: "ok"
         )
         routingProfile = "balanced"
+        autoPreempt = true
+        mlxServeCommand = "mlx_lm.server --model mlx-community/Qwen2.5-Coder-14B-Instruct-4bit --port 8080 --max-kv-size 24576 --kv-bits 8"
         modelRecommendations = ModelRecommendationSet(
             source: "llmfit",
             ramGb: 36.0,
@@ -233,6 +239,15 @@ final class TokenCraftService: ObservableObject {
                     title: "Multi-IDE Routing Rules",
                     description: "Deploy global rules for Cursor, Windsurf, Claude Code & VS Code.",
                     configured: false,
+                    recommended: true,
+                    canAutoDeploy: true,
+                    manualHint: nil
+                ),
+                SetupTarget(
+                    id: "local_embeddings",
+                    title: "Local Embeddings (nomic-embed-text)",
+                    description: "~275 MB local embedding model pinned in Ollama for Continue.dev & local RAG.",
+                    configured: true,
                     recommended: true,
                     canAutoDeploy: true,
                     manualHint: nil
@@ -427,6 +442,9 @@ final class TokenCraftService: ObservableObject {
                     self.doctor = report
                     if let active = report.routing?.active {
                         self.routingProfile = active
+                    }
+                    if let ap = report.hybrid?.autoPreempt {
+                        self.autoPreempt = ap
                     }
                 case .failure(let err):
                     self.cliError = err.localizedDescription
@@ -712,6 +730,80 @@ final class TokenCraftService: ObservableObject {
         }
     }
 
+    func setAutoPreempt(_ enabled: Bool) {
+        autoPreempt = enabled
+        let state = enabled ? "on" : "off"
+        Task.detached { [weak self] in
+            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            let _ = Self.runProcess(executable: exe, arguments: ["set-preempt", state, "--json"])
+            await MainActor.run {
+                self?.refreshDoctor()
+            }
+        }
+    }
+
+    func preemptRuntimes(target: String = "all") {
+        preemptStatus = "Freeing GPU memory…"
+        Task.detached { [weak self] in
+            let result = Self.runCliJSON(["preempt", "--target", target, "--json"], as: PreemptResult.self)
+            await MainActor.run {
+                guard let self else { return }
+                let msg: String
+                switch result {
+                case .success(let res):
+                    msg = res.message
+                    self.refreshDoctor()
+                case .failure(let err):
+                    msg = err.localizedDescription
+                }
+                self.preemptStatus = msg
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 4_000_000_000)
+                    guard let self, self.preemptStatus == msg else { return }
+                    self.preemptStatus = nil
+                }
+            }
+        }
+    }
+
+    func copyOrRunMlxServe(runInTerminal: Bool) {
+        let shouldPreempt = autoPreempt && runInTerminal
+        Task.detached { [weak self] in
+            var args = ["mlx-serve", "--dry-run", "--json"]
+            if shouldPreempt {
+                let _ = Self.runCliJSON(["preempt", "--target", "mlx", "--json"], as: PreemptResult.self)
+            }
+            let result = Self.runCliJSON(args, as: MlxServePlan.self)
+            await MainActor.run {
+                guard let self else { return }
+                switch result {
+                case .success(let plan):
+                    self.mlxServeCommand = plan.command
+                    if runInTerminal {
+                        self.runInTerminal(plan.command)
+                        self.preemptStatus = "Launched MLX (\(plan.maxKvSize / 1024)K KV, \(plan.kvBits)-bit)"
+                    } else {
+                        self.notifyCopied(plan.command)
+                    }
+                    self.refreshDoctor()
+                case .failure(let err):
+                    self.preemptStatus = err.localizedDescription
+                }
+            }
+        }
+    }
+
+    func toggleMcpServer(editor: String, server: String, disable: Bool) {
+        let flag = disable ? "--disable" : "--enable"
+        Task.detached { [weak self] in
+            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            let _ = Self.runProcess(executable: exe, arguments: ["toggle-mcp", "--editor", editor, "--server", server, flag, "--json"])
+            await MainActor.run {
+                self?.refreshDoctor()
+            }
+        }
+    }
+
     func setContextPreset(_ preset: String) {
         Task.detached { [weak self] in
             guard let exe = Self.resolveTokencraftExecutable() else { return }
@@ -776,7 +868,7 @@ final class TokenCraftService: ObservableObject {
         isCheckingUpdates = true
         if !silent { updateStatusText = "Checking..." }
 
-        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.4.0"
+        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.5.0"
 
         Task.detached { [weak self] in
             var req = URLRequest(url: Self.githubReleasesAPI)

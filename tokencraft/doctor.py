@@ -277,14 +277,15 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
     """Estimates fixed startup context overhead (MCP tool schemas + rule files) charged on every turn."""
     home = home_dir or os.path.expanduser("~")
     mcp_configs = [
-        (os.path.join(home, ".gemini", "config", "mcp_config.json"), "mcpServers"),
-        (os.path.join(home, ".claude.json"), "mcpServers"),
-        (os.path.join(home, ".cursor", "mcp.json"), "mcpServers"),
-        (os.path.join(home, ".codeium", "windsurf", "mcp_config.json"), "mcpServers"),
-        (os.path.join(home, ".config", "zed", "settings.json"), "context_servers"),
+        ("antigravity", "Antigravity", os.path.join(home, ".gemini", "config", "mcp_config.json"), "mcpServers"),
+        ("claude_code", "Claude Code", os.path.join(home, ".claude.json"), "mcpServers"),
+        ("cursor", "Cursor", os.path.join(home, ".cursor", "mcp.json"), "mcpServers"),
+        ("windsurf", "Windsurf", os.path.join(home, ".codeium", "windsurf", "mcp_config.json"), "mcpServers"),
+        ("zed", "Zed", os.path.join(home, ".config", "zed", "settings.json"), "context_servers"),
     ]
     unique_servers = set()
-    for path, key in mcp_configs:
+    server_entries = []
+    for editor_id, editor_label, path, key in mcp_configs:
         if os.path.exists(path):
             try:
                 with open(path, "r", encoding="utf-8", errors="ignore") as f:
@@ -292,11 +293,22 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
                 servers = data.get(key) if isinstance(data, dict) else None
                 if isinstance(servers, dict):
                     for name, cfg in servers.items():
-                        if isinstance(cfg, dict) and cfg.get("disabled") is True:
-                            continue
-                        unique_servers.add(str(name))
+                        disabled = isinstance(cfg, dict) and cfg.get("disabled") is True
+                        server_entries.append({
+                            "name": str(name),
+                            "editor": editor_id,
+                            "editor_label": editor_label,
+                            "config_path": path,
+                            "key": key,
+                            "disabled": disabled,
+                            "estimated_tokens": 650,
+                        })
+                        if not disabled:
+                            unique_servers.add(str(name))
             except Exception:
                 pass
+
+    server_entries.sort(key=lambda item: (item["disabled"], item["name"].lower(), item["editor"]))
 
     rule_paths = [
         os.path.join(home, ".gemini", "GEMINI.md"),
@@ -340,6 +352,7 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
         "total_estimated_tokens": total_est,
         "status": status,
         "advice": advice,
+        "servers": server_entries,
     }
 
 
@@ -541,6 +554,8 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     else:
         status = "READY"
 
+    from tokencraft.routing_profiles import get_auto_preempt
+
     return {
         "ollama_env": ollama_env,
         "rtk": rtk,
@@ -553,6 +568,7 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "mlx_lm": check_mlx_lm(),
         "startup_context_tax": check_startup_context_tax(),
         "local_backends": check_local_backends(),
+        "auto_preempt": get_auto_preempt(),
         "summary": {
             "status": status,
             "issues": issues,

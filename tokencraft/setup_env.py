@@ -52,6 +52,64 @@ OLLAMA_ENV_BLOCK_START = "# >>> TokenCraft Ollama Metal Optimization >>>"
 OLLAMA_ENV_BLOCK_END = "# <<< TokenCraft Ollama Metal Optimization <<<"
 
 
+_EMBEDDING_MODEL_PREFIXES = ("nomic-embed-text", "snowflake-arctic-embed", "bge-m3")
+
+_MCP_EDITOR_TARGETS = {
+    "antigravity": (".gemini/config/mcp_config.json", "mcpServers"),
+    "claude_code": (".claude.json", "mcpServers"),
+    "cursor": (".cursor/mcp.json", "mcpServers"),
+    "windsurf": (".codeium/windsurf/mcp_config.json", "mcpServers"),
+    "zed": (".config/zed/settings.json", "context_servers"),
+}
+
+
+def _is_local_embeddings_configured(ollama_info: Dict[str, Any]) -> bool:
+    for m in ollama_info.get("models", []) or []:
+        name = str(m.get("name") or "").lower()
+        if any(name.startswith(prefix) for prefix in _EMBEDDING_MODEL_PREFIXES):
+            return True
+    return False
+
+
+def toggle_mcp_server(
+    editor: str,
+    server_name: str,
+    disabled: bool,
+    home_dir: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Non-destructively sets disabled=True/False on a single MCP server entry for an editor."""
+    key_tuple = _MCP_EDITOR_TARGETS.get(editor.lower().strip())
+    if not key_tuple:
+        return {
+            "ok": False,
+            "error": f"Unknown editor '{editor}'. Expected one of: {', '.join(sorted(_MCP_EDITOR_TARGETS))}",
+        }
+    rel_path, section_key = key_tuple
+    home = home_dir or os.path.expanduser("~")
+    path = os.path.join(home, rel_path)
+    if not os.path.exists(path):
+        return {"ok": False, "error": f"Config file not found: {path}"}
+
+    data = _load_json_dict(path)
+    servers = data.get(section_key)
+    if not isinstance(servers, dict) or server_name not in servers:
+        return {"ok": False, "error": f"MCP server '{server_name}' not found in {path}"}
+
+    entry = servers[server_name]
+    if not isinstance(entry, dict):
+        return {"ok": False, "error": f"MCP server '{server_name}' has unexpected entry format."}
+
+    entry["disabled"] = bool(disabled)
+    _write_json_dict(path, data)
+    return {
+        "ok": True,
+        "editor": editor.lower().strip(),
+        "server": server_name,
+        "disabled": bool(disabled),
+        "config_path": path,
+    }
+
+
 def _recommended_profile(ram_gb: float) -> Dict[str, Any]:
     if ram_gb >= 48:
         return {"base_model": "gemma4:26b-a4b-it-qat", "model": "gemma4-26b-32k:latest", "ctx": 32768, "tier": "48GB+"}
@@ -311,6 +369,15 @@ def inspect_setup_targets() -> Dict[str, Any]:
             "can_auto_deploy": bool(shutil.which("npx")),
             "manual_hint": None if shutil.which("npx") else "brew install node",
         },
+        {
+            "id": "local_embeddings",
+            "title": "Local Embeddings (nomic-embed-text)",
+            "description": "~275 MB local embedding model pinned in Ollama for Continue.dev & local RAG without evicting your coding LLM",
+            "configured": _is_local_embeddings_configured(ollama),
+            "recommended": bool(ollama.get("running")),
+            "can_auto_deploy": bool(shutil.which("ollama")),
+            "manual_hint": None if shutil.which("ollama") else "brew install ollama && ollama pull nomic-embed-text",
+        },
     ]
 
     unconfigured_count = sum(1 for t in targets if not t["configured"])
@@ -437,7 +504,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 plugin_json = {
                     "name": "tokencraft",
                     "displayName": "TokenCraft",
-                    "version": "0.4.0",
+                    "version": "0.5.0",
                     "description": "Local-first AI token telemetry cockpit, gauge dashboard, and hardware calibration doctor.",
                     "author": "TokenCraft",
                     "skills": ["skills/tokencraft"],
@@ -719,6 +786,44 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 applied.append({
                     "target": "context_mode",
                     "detail": f"Registered context-mode MCP ({', '.join(wired) if wired else 'already configured / dry-run'})",
+                })
+
+        elif target == "local_embeddings":
+            ollama_bin = shutil.which("ollama")
+            if not ollama_bin:
+                skipped.append({"target": "local_embeddings", "reason": "ollama binary not found"})
+                manual_commands.append("brew install ollama && ollama pull nomic-embed-text")
+            else:
+                details = ["nomic-embed-text (~275 MB)"]
+                if not dry_run:
+                    ollama_info = check_ollama()
+                    if not _is_local_embeddings_configured(ollama_info):
+                        subprocess.run([ollama_bin, "pull", "nomic-embed-text"], check=False)
+                        details.append("pulled")
+                    if platform.system() == "Darwin":
+                        subprocess.run(["launchctl", "setenv", "OLLAMA_MAX_LOADED_MODELS", "2"], check=False)
+                        details.append("pinned (OLLAMA_MAX_LOADED_MODELS=2)")
+                    continue_yaml = os.path.expanduser("~/.continue/config.yaml")
+                    if os.path.exists(continue_yaml):
+                        with open(continue_yaml, "r", encoding="utf-8", errors="ignore") as cf:
+                            ctext = cf.read()
+                        if "nomic-embed-text" not in ctext:
+                            _backup_file(continue_yaml)
+                            embed_block = (
+                                "\n# >>> TokenCraft Local Embeddings >>>\n"
+                                "embeddingsProvider:\n"
+                                "  provider: ollama\n"
+                                "  model: nomic-embed-text\n"
+                                "# <<< TokenCraft Local Embeddings <<<\n"
+                            )
+                            with open(continue_yaml, "a", encoding="utf-8") as cf:
+                                cf.write(embed_block)
+                            details.append("wired Continue.dev")
+                else:
+                    details.append("dry-run")
+                applied.append({
+                    "target": "local_embeddings",
+                    "detail": f"Local embedding offload: {', '.join(details)}",
                 })
 
     return {

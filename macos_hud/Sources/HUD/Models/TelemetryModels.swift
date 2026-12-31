@@ -399,6 +399,7 @@ struct HybridInfo: Codable {
     let memoryThrashing: MemoryThrashing?
     let startupContextTax: StartupContextTax?
     let localBackends: [LocalBackend]?
+    let autoPreempt: Bool?
     let summary: HybridSummary?
 
     enum CodingKeys: String, CodingKey {
@@ -408,7 +409,23 @@ struct HybridInfo: Codable {
         case memoryThrashing = "memory_thrashing"
         case startupContextTax = "startup_context_tax"
         case localBackends = "local_backends"
+        case autoPreempt = "auto_preempt"
         case summary
+    }
+}
+
+struct McpServerTaxItem: Codable, Identifiable {
+    var id: String { "\(editor):\(name)" }
+    let name: String
+    let editor: String
+    let editorLabel: String
+    let disabled: Bool
+    let estimatedTokens: Int
+
+    enum CodingKeys: String, CodingKey {
+        case name, editor, disabled
+        case editorLabel = "editor_label"
+        case estimatedTokens = "estimated_tokens"
     }
 }
 
@@ -418,13 +435,35 @@ struct StartupContextTax: Codable {
     let totalEstimatedTokens: Int
     let status: String
     let advice: String
+    let servers: [McpServerTaxItem]?
 
     enum CodingKeys: String, CodingKey {
-        case status, advice
+        case status, advice, servers
         case mcpServerCount = "mcp_server_count"
         case rulesEstimatedTokens = "rules_estimated_tokens"
         case totalEstimatedTokens = "total_estimated_tokens"
     }
+}
+
+struct MlxServePlan: Codable {
+    let ok: Bool
+    let model: String
+    let port: Int
+    let maxKvSize: Int
+    let kvBits: Int
+    let command: String
+
+    enum CodingKeys: String, CodingKey {
+        case ok, model, port, command
+        case maxKvSize = "max_kv_size"
+        case kvBits = "kv_bits"
+    }
+}
+
+struct PreemptResult: Codable {
+    let ok: Bool
+    let target: String
+    let message: String
 }
 
 struct LocalBackend: Codable, Identifiable {

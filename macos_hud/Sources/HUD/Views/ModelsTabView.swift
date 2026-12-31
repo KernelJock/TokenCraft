@@ -158,6 +158,46 @@ struct ModelsTabView: View {
 
             Divider()
 
+            // Memory Mutual-Exclusion & Calibrated MLX Controls
+            HStack(spacing: 6) {
+                Toggle(isOn: Binding(
+                    get: { service.autoPreempt },
+                    set: { service.setAutoPreempt($0) }
+                )) {
+                    Text("Auto-Preempt GPU")
+                        .font(.system(size: 9.5, weight: .semibold))
+                }
+                .toggleStyle(.checkbox)
+                .controlSize(.mini)
+
+                Spacer()
+
+                Button("Free GPU") {
+                    service.preemptRuntimes(target: "all")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+
+                Button("MLX Serve") {
+                    service.copyOrRunMlxServe(runInTerminal: true)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+
+                Button("Copy MLX") {
+                    service.copyOrRunMlxServe(runInTerminal: false)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.mini)
+            }
+
+            if let pStatus = service.preemptStatus {
+                Text(pStatus)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(.blue)
+                    .lineLimit(1)
+            }
+
             // Quick Context & GPU Controls
             HStack(spacing: 6) {
                 Text("Context")

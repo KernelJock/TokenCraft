@@ -77,6 +77,21 @@ def get_active_routing_profile(config_path: Optional[str] = None) -> str:
     return profile if profile in ROUTING_PROFILES else "balanced"
 
 
+def get_auto_preempt(config_path: Optional[str] = None) -> bool:
+    cfg = load_config(config_path=config_path)
+    val = cfg.get("auto_preempt")
+    if isinstance(val, bool):
+        return val
+    return True
+
+
+def set_auto_preempt(enabled: bool, config_path: Optional[str] = None) -> Dict[str, Any]:
+    cfg = load_config(config_path=config_path)
+    cfg["auto_preempt"] = bool(enabled)
+    path = save_config(cfg, config_path=config_path)
+    return {"ok": True, "auto_preempt": bool(enabled), "config_path": path}
+
+
 def parse_model_params_b(model_name: Optional[str]) -> Optional[float]:
     if not model_name:
         return None

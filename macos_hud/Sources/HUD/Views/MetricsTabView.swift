@@ -308,20 +308,44 @@ struct MetricsTabView: View {
                 .frame(maxWidth: .infinity, minHeight: 90)
             }
 
-            // Startup Context Tax Warning (only when heavy)
-            if let tax = service.doctor?.hybrid?.startupContextTax, tax.status == "heavy" {
-                HStack(spacing: 6) {
-                    Image(systemName: "scalemass.fill")
-                        .foregroundStyle(.orange)
-                        .font(.caption)
-                    Text("Startup tax: ~\(formatCompact(tax.totalEstimatedTokens)) tok/turn (\(tax.mcpServerCount) MCP servers + rules)")
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                    Spacer()
+            // Startup Context Tax Warning + Per-Server Bloat Inspector
+            if let tax = service.doctor?.hybrid?.startupContextTax, tax.status != "lean" {
+                let activeServers = (tax.servers ?? []).filter { !$0.disabled }
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "scalemass.fill")
+                            .foregroundStyle(tax.status == "heavy" ? .orange : .yellow)
+                            .font(.caption)
+                        Text("Startup tax: ~\(formatCompact(tax.totalEstimatedTokens)) tok/turn (\(tax.mcpServerCount) MCP servers + rules)")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    if tax.status == "heavy", !activeServers.isEmpty {
+                        ForEach(activeServers.prefix(4)) { srv in
+                            HStack(spacing: 6) {
+                                Text(srv.name)
+                                    .font(.system(size: 9, design: .monospaced))
+                                    .lineLimit(1)
+                                Text(srv.editorLabel)
+                                    .font(.system(size: 8.5))
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Text("~\(srv.estimatedTokens) tok")
+                                    .font(.system(size: 8.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                Button("Disable") {
+                                    service.toggleMcpServer(editor: srv.editor, server: srv.name, disable: true)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                            }
+                        }
+                    }
                 }
                 .padding(7)
-                .background(Color.orange.opacity(0.10))
+                .background((tax.status == "heavy" ? Color.orange : Color.yellow).opacity(0.10))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             }
 
