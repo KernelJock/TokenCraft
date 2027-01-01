@@ -30,14 +30,11 @@ struct HUDApp: App {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "cpu")
-                Text(service.menuBarLabel)
+                    .symbolRenderingMode(.monochrome)
+                Text(service.staleGraphCount > 0
+                     ? "\(service.menuBarLabel) · ↻\(service.staleGraphCount)"
+                     : service.menuBarLabel)
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                if service.staleGraphCount > 0 {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 10))
-                    Text("\(service.staleGraphCount)")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                }
             }
         }
         .menuBarExtraStyle(.window)

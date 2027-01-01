@@ -360,7 +360,7 @@ struct MetricsTabView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Image(systemName: "scalemass.fill")
-                            .foregroundStyle(tax.status == "heavy" ? .orange : .yellow)
+                            .foregroundStyle(.orange)
                             .font(.caption)
                         Text("Every chat starts with ~\(formatCompact(tax.totalEstimatedTokens)) extra tokens")
                             .font(.system(size: 9.5, weight: .semibold))
@@ -412,7 +412,7 @@ struct MetricsTabView: View {
                     }
                 }
                 .padding(7)
-                .background((tax.status == "heavy" ? Color.orange : Color.yellow).opacity(0.10))
+                .background(Color.orange.opacity(tax.status == "heavy" ? 0.12 : 0.08))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             }
 
