@@ -14,6 +14,7 @@
           "quant": "Q4_K_M",
           "ctx": 16384,
           "est_ram_gb": 5.5,
+          "active_ram_gb": 5.0,
           "notes": "Fast dedicated coder for lint, typos, and 1-2 file fixes"
         },
         {
@@ -21,6 +22,7 @@
           "quant": "Q4_K_M",
           "ctx": 16384,
           "est_ram_gb": 7.2,
+          "active_ram_gb": 6.4,
           "notes": "Balanced general + code model fitting comfortably on Metal GPU"
         }
       ]
@@ -36,13 +38,15 @@
           "quant": "Q4",
           "ctx": 24576,
           "est_ram_gb": 16.4,
-          "notes": "Sweet spot MoE model with fast Metal tok/s for <=3 file edits"
+          "active_ram_gb": 3.0,
+          "notes": "Sweet spot MoE model (~4B active) with fast Metal tok/s for <=3 file edits"
         },
         {
           "name": "qwen3-coder:30b",
           "quant": "Q4_K_M",
           "ctx": 24576,
           "est_ram_gb": 17.5,
+          "active_ram_gb": 2.2,
           "notes": "30B MoE (3B active) — fits 24 GB Macs comfortably alongside nomic-embed-text"
         },
         {
@@ -50,6 +54,7 @@
           "quant": "Q4_K_M",
           "ctx": 24576,
           "est_ram_gb": 20.5,
+          "active_ram_gb": 20.0,
           "notes": "32B dense coder — recommended for 36 GB+ Macs (tight on 24 GB)"
         }
       ]
@@ -65,6 +70,7 @@
           "quant": "Q8_0",
           "ctx": 32768,
           "est_ram_gb": 36.0,
+          "active_ram_gb": 34.0,
           "notes": "Dense 32B coder with generous context headroom on 48-64 GB Macs"
         },
         {
@@ -72,6 +78,7 @@
           "quant": "Q8_0",
           "ctx": 32768,
           "est_ram_gb": 26.5,
+          "active_ram_gb": 25.5,
           "notes": "Agentic software engineering model with generous context headroom"
         }
       ]
@@ -87,6 +94,7 @@
           "quant": "Q8_0",
           "ctx": 65536,
           "est_ram_gb": 36.0,
+          "active_ram_gb": 34.0,
           "notes": "Near-lossless quant with large repository context cache"
         },
         {
@@ -94,6 +102,7 @@
           "quant": "Q4_K_M",
           "ctx": 32768,
           "est_ram_gb": 44.0,
+          "active_ram_gb": 42.0,
           "notes": "Workstation-class local reasoning & multi-file refactoring"
         }
       ]

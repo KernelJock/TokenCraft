@@ -162,7 +162,7 @@ def get_local_telemetry(
 
 
 def get_rtk_telemetry(since_utc: Optional[datetime] = None) -> Dict[str, Any]:
-    """Reads live CLI output compression stats from `rtk gain` (filtered by date when since_utc is set)."""
+    """Reads live CLI output compression stats from `rtk gain` with RTK_PRO_HINT=0 (no interactive TUI)."""
     empty = {
         "installed": False,
         "total_commands": 0,
@@ -170,27 +170,39 @@ def get_rtk_telemetry(since_utc: Optional[datetime] = None) -> Dict[str, Any]:
         "total_output": 0,
         "total_saved": 0,
         "avg_savings_pct": 0.0,
+        "proxy_local_tokens": 0,
     }
     rtk_bin = shutil.which("rtk")
     if not rtk_bin:
         return empty
 
+    rtk_env = {**os.environ, "RTK_PRO_HINT": "0"}
     try:
         out = None
         if since_utc is not None:
-            args = [rtk_bin, "gain", "--daily", "--format", "json"]
-            out = subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=5)
-        else:
-            # Prefer RTK v0.30+ --all ledger when supported
-            for args in ([rtk_bin, "gain", "--all", "--format", "json"], [rtk_bin, "gain", "--format", "json"]):
+            for args in (
+                [rtk_bin, "gain", "--all", "--daily", "--format", "json"],
+                [rtk_bin, "gain", "--daily", "--format", "json"],
+            ):
                 try:
-                    out = subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=5)
+                    out = subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=5, env=rtk_env)
+                    break
+                except subprocess.CalledProcessError:
+                    continue
+        else:
+            for args in (
+                [rtk_bin, "gain", "--all", "--format", "json"],
+                [rtk_bin, "gain", "--format", "json"],
+            ):
+                try:
+                    out = subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=5, env=rtk_env)
                     break
                 except subprocess.CalledProcessError:
                     continue
         if out is None:
             return empty
         payload = json.loads(out)
+        proxy_local_tokens = int((payload.get("summary") or payload).get("proxy_local_tokens", 0) or 0)
         if since_utc is not None:
             cutoff_date = since_utc.astimezone().strftime("%Y-%m-%d")
             total_commands = 0
@@ -211,6 +223,7 @@ def get_rtk_telemetry(since_utc: Optional[datetime] = None) -> Dict[str, Any]:
                 "total_output": total_output,
                 "total_saved": total_saved,
                 "avg_savings_pct": avg_pct,
+                "proxy_local_tokens": proxy_local_tokens,
             }
 
         summary = payload.get("summary") or {}
@@ -221,9 +234,68 @@ def get_rtk_telemetry(since_utc: Optional[datetime] = None) -> Dict[str, Any]:
             "total_output": int(summary.get("total_output", 0) or 0),
             "total_saved": int(summary.get("total_saved", 0) or 0),
             "avg_savings_pct": round(float(summary.get("avg_savings_pct", 0.0) or 0.0), 1),
+            "proxy_local_tokens": proxy_local_tokens,
         }
     except Exception:
         return {**empty, "installed": True}
+
+
+CACHE_MISS_MULTIPLIER = 8.0
+
+
+def evaluate_compact_breakeven(
+    latest_ctx: int,
+    cache_hit_rate: float,
+    turns: int,
+    horizon_turns: int = 12,
+) -> Dict[str, Any]:
+    """Computes whether /compact pays off given the ~8x uncached-vs-cached input cost penalty."""
+    if latest_ctx <= 0:
+        return {
+            "recommend": False,
+            "cache_miss_multiplier": int(CACHE_MISS_MULTIPLIER),
+            "rewrite_cost": 0,
+            "projected_net_savings": 0,
+            "break_even_turns": None,
+            "reason": "",
+        }
+    # Compaction keeps ~30% summary and invalidates prefix cache once (charged at ~8x uncached multiplier)
+    rewrite_cost = int(latest_ctx * 0.30 * CACHE_MISS_MULTIPLIER)
+    miss_ratio = max(0.0, (100.0 - cache_hit_rate) / 100.0)
+    per_turn_savings = (latest_ctx * 0.70) * (1.0 + miss_ratio * (CACHE_MISS_MULTIPLIER - 1.0))
+    projected_savings = int(per_turn_savings * horizon_turns)
+    net_savings = projected_savings - rewrite_cost
+    break_even_turns = round(rewrite_cost / per_turn_savings, 1) if per_turn_savings > 0 else None
+
+    if latest_ctx >= 160_000:
+        return {
+            "recommend": True,
+            "cache_miss_multiplier": int(CACHE_MISS_MULTIPLIER),
+            "rewrite_cost": rewrite_cost,
+            "projected_net_savings": net_savings,
+            "break_even_turns": break_even_turns,
+            "reason": f"Context reached {latest_ctx // 1000}K tokens (long-context degradation) — run /compact",
+        }
+    if latest_ctx >= 80_000 and turns >= 15 and net_savings > 0:
+        return {
+            "recommend": True,
+            "cache_miss_multiplier": int(CACHE_MISS_MULTIPLIER),
+            "rewrite_cost": rewrite_cost,
+            "projected_net_savings": net_savings,
+            "break_even_turns": break_even_turns,
+            "reason": (
+                f"/compact breaks even in ~{break_even_turns} turns (saves ~{net_savings // 1000}K eq. tokens "
+                f"over {horizon_turns} turns; cache misses cost ~8x)"
+            ),
+        }
+    return {
+        "recommend": False,
+        "cache_miss_multiplier": int(CACHE_MISS_MULTIPLIER),
+        "rewrite_cost": rewrite_cost,
+        "projected_net_savings": net_savings,
+        "break_even_turns": break_even_turns,
+        "reason": "",
+    }
 
 
 def find_transcript(session_id: Optional[str] = None, explicit_path: Optional[str] = None) -> Optional[str]:
@@ -472,7 +544,12 @@ def _finalize_audit(
     agg["billed_tokens"] = explicit_sum if saw_explicit else (agg["input_tokens"] + agg["output_tokens"])
     agg["total_cloud_tokens"] = agg["input_tokens"] + agg["cache_read_tokens"] + agg["output_tokens"]
 
-    local_total = int(local.get("total_tokens", 0) or 0)
+    raw_local_total = int(local.get("total_tokens", 0) or 0)
+    proxy_local = int(rtk.get("proxy_local_tokens", 0) or 0)
+    # Prevent double-counting tokens routed through rtk-proxy against local Ollama/MLX totals
+    rtk_proxy_deduped = proxy_local > 0 and raw_local_total > 0
+    local_total = max(0, raw_local_total - proxy_local) if rtk_proxy_deduped else raw_local_total
+    agg["rtk_proxy_deduped"] = rtk_proxy_deduped
     rtk_saved = int(rtk.get("total_saved", 0) or 0)
     antigravity_billed = agg["billed_tokens"]
 
@@ -554,14 +631,15 @@ def _finalize_audit(
     breakdown.sort(key=lambda x: -x["tokens"])
     agg["model_breakdown"] = breakdown[:6]
 
-    # 1. Session Bloat & /compact Nudge
+    # 1. Session Bloat & Cache Break-Even /compact Nudge
     turns = max(int(agg.get("total_turns", 0) or 0), 1)
     avg_turn = int(agg["billed_tokens"] // turns)
+    breakeven = evaluate_compact_breakeven(latest_ctx, float(agg.get("cache_hit_rate", 100.0)), turns)
     bloat_reason = None
-    if latest_ctx >= 140_000:
-        bloat_reason = f"Context reached {latest_ctx // 1000}K tokens — run /compact to cut per-turn cost"
+    if breakeven["recommend"]:
+        bloat_reason = breakeven["reason"]
     elif turns >= 25 and agg.get("cache_hit_rate", 100.0) < 75.0:
-        bloat_reason = f"Cache hit dropped to {agg['cache_hit_rate']}% over {turns} turns — consider /compact"
+        bloat_reason = f"Cache hit dropped to {agg['cache_hit_rate']}% over {turns} turns (misses cost ~8x) — consider /compact"
     elif unscoped_reads >= 3:
         bloat_reason = f"{unscoped_reads} large/lockfile reads detected — check .geminiignore"
 
@@ -583,6 +661,9 @@ def _finalize_audit(
         "latest_context_tokens": latest_ctx,
         "avg_turn_tokens": avg_turn,
         "unscoped_reads": unscoped_reads,
+        "cache_miss_multiplier": breakeven["cache_miss_multiplier"],
+        "break_even_turns": breakeven["break_even_turns"],
+        "projected_net_savings": breakeven["projected_net_savings"],
     }
 
     # 3 & 5. Per-Repo Breakdown + Actionable Missed-Offload Attribution
@@ -859,7 +940,12 @@ def print_audit_report(data: Dict[str, Any]):
         print(f"  Tokens saved:     {rtk.get('total_saved', 0):,} ({rtk.get('avg_savings_pct', 0.0)}% avg savings)")
         print(f"  Raw -> Filtered:  {rtk.get('total_input', 0):,} -> {rtk.get('total_output', 0):,}")
 
-    local_total = int(local.get("total_tokens", 0) or 0)
+    raw_local_total = int(local.get("total_tokens", 0) or 0)
+    proxy_local = int(rtk.get("proxy_local_tokens", 0) or 0)
+    # Prevent double-counting tokens routed through rtk-proxy against local Ollama/MLX totals
+    rtk_proxy_deduped = proxy_local > 0 and raw_local_total > 0
+    local_total = max(0, raw_local_total - proxy_local) if rtk_proxy_deduped else raw_local_total
+    agg["rtk_proxy_deduped"] = rtk_proxy_deduped
     rtk_saved = int(rtk.get("total_saved", 0) or 0)
     combined_saved = int(data.get("combined_saved_tokens", local_total + rtk_saved) or 0)
     combined_ratio = float(data.get("combined_savings_ratio", data.get("offload_ratio", 0.0)) or 0.0)

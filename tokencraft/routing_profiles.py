@@ -94,6 +94,43 @@ def set_auto_preempt(enabled: bool, config_path: Optional[str] = None) -> Dict[s
     return {"ok": True, "auto_preempt": bool(enabled), "config_path": path}
 
 
+def recommended_ollama_concurrency(ram_gb: float) -> Dict[str, int]:
+    """Selects OLLAMA_NUM_PARALLEL and OLLAMA_MAX_QUEUE by Apple Silicon Unified Memory.
+
+    Explicitly setting OLLAMA_NUM_PARALLEL overrides Ollama 0.40.17+ MLX auto-slot scaling.
+    Lowering OLLAMA_MAX_QUEUE (from default 512) bounds Ollama's scheduling backlog
+    rather than per-runner semaphore waits.
+    """
+    if ram_gb >= 60:
+        return {"num_parallel": 4, "max_queue": 8}
+    if ram_gb >= 32:
+        return {"num_parallel": 2, "max_queue": 6}
+    return {"num_parallel": 1, "max_queue": 4}
+
+
+def get_cloud_overflow(config_path: Optional[str] = None) -> bool:
+    """Opt-in cheap cloud overflow during local queue congestion (default strictly False)."""
+    cfg = load_config(config_path=config_path)
+    val = cfg.get("cloud_overflow_enabled")
+    return bool(val) if isinstance(val, bool) else False
+
+
+def set_cloud_overflow(enabled: bool, config_path: Optional[str] = None) -> Dict[str, Any]:
+    cfg = load_config(config_path=config_path)
+    cfg["cloud_overflow_enabled"] = bool(enabled)
+    path = save_config(cfg, config_path=config_path)
+    return {"ok": True, "cloud_overflow_enabled": bool(enabled), "config_path": path}
+
+
+def estimate_model_tok_per_sec(bandwidth_gbs: float, active_ram_gb: float) -> Optional[str]:
+    """Estimates decode throughput range (~60–78% effective bandwidth / active parameter GB)."""
+    if bandwidth_gbs <= 0 or active_ram_gb <= 0:
+        return None
+    low = max(1, int(round((bandwidth_gbs * 0.60) / active_ram_gb)))
+    high = max(low + 1, int(round((bandwidth_gbs * 0.78) / active_ram_gb)))
+    return f"~{low}–{high} tok/s"
+
+
 def parse_model_params_b(model_name: Optional[str]) -> Optional[float]:
     if not model_name:
         return None
@@ -177,17 +214,20 @@ def recommend_routing_profile(
     }
 
 
-def render_routing_section(profile_id: str) -> str:
+def render_routing_section(profile_id: str, ram_gb: Optional[float] = None) -> str:
     pid = profile_id if profile_id in ROUTING_PROFILES else "balanced"
     meta = ROUTING_PROFILES[pid]
+    slot_cap = recommended_ollama_concurrency(ram_gb if ram_gb is not None else 24.0)["num_parallel"]
     return "\n".join(
         [
             ROUTING_START_MARKER,
             f"## Local-First Routing (Antigravity) — {meta['label']} (<={meta['max_files']} files)",
             "",
+            "- Keep the lead orchestrator/planner on cloud; delegate bounded implementation/fix loops locally.",
             f"- {meta['local_rule']}",
             f"- {meta['cloud_rule']}",
-            "- If `agy-local` fails to resolve an issue after 2 attempts, inspect `git diff` and take over directly in the cloud session.",
+            f"- Cap concurrent local subagents to <={slot_cap} (matches this Mac's `OLLAMA_NUM_PARALLEL` Metal slot budget) to avoid swap thrashing.",
+            "- 2-attempt circuit breaker: if `agy-local` fails twice on the same issue, inspect `git diff` and escalate to cloud immediately.",
             ROUTING_END_MARKER,
         ]
     )
@@ -273,7 +313,29 @@ def _catalog_models_for_ram(catalog: Dict[str, Any], ram_gb: float) -> List[Dict
     return list(tiers[-1].get("models") or []) if tiers else []
 
 
-def get_model_recommendations(ram_gb: float, allow_remote: bool = False) -> Dict[str, Any]:
+def _attach_bandwidth_estimates(models: List[Dict[str, Any]], bandwidth_gbs: Optional[float]) -> List[Dict[str, Any]]:
+    if not bandwidth_gbs or bandwidth_gbs <= 0:
+        return models
+    out: List[Dict[str, Any]] = []
+    for m in models:
+        item = dict(m)
+        active_gb = item.get("active_ram_gb") or item.get("est_ram_gb") or item.get("estimated_memory_gb")
+        if active_gb:
+            try:
+                est = estimate_model_tok_per_sec(float(bandwidth_gbs), float(active_gb))
+                if est:
+                    item["est_tok_per_sec"] = est
+            except (TypeError, ValueError):
+                pass
+        out.append(item)
+    return out
+
+
+def get_model_recommendations(
+    ram_gb: float,
+    allow_remote: bool = False,
+    bandwidth_gbs: Optional[float] = None,
+) -> Dict[str, Any]:
     """Queries `llmfit` if installed; otherwise falls back to cached/bundled models_catalog.json."""
     llmfit = detect_llmfit()
     if llmfit["installed"]:
@@ -291,7 +353,8 @@ def get_model_recommendations(ram_gb: float, allow_remote: bool = False) -> Dict
                     return {
                         "source": "llmfit",
                         "ram_gb": ram_gb,
-                        "models": models[:5],
+                        "memory_bandwidth_gbs": bandwidth_gbs,
+                        "models": _attach_bandwidth_estimates(models[:5], bandwidth_gbs),
                     }
         except Exception:
             pass
@@ -300,6 +363,7 @@ def get_model_recommendations(ram_gb: float, allow_remote: bool = False) -> Dict
     return {
         "source": "catalog",
         "ram_gb": ram_gb,
+        "memory_bandwidth_gbs": bandwidth_gbs,
         "updated_at": catalog.get("updated_at"),
-        "models": _catalog_models_for_ram(catalog, ram_gb),
+        "models": _attach_bandwidth_estimates(_catalog_models_for_ram(catalog, ram_gb), bandwidth_gbs),
     }

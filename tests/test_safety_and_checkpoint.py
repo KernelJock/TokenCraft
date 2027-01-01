@@ -101,7 +101,7 @@ def test_check_startup_context_tax_lean_and_heavy(tmp_path):
     rules_dir.mkdir()
     (rules_dir / "CLAUDE.md").write_text("x" * 12000, encoding="utf-8")
 
-    heavy = check_startup_context_tax(home_dir=str(tmp_path))
+    heavy = check_startup_context_tax(home_dir=str(tmp_path), env={"ENABLE_TOOL_SEARCH": "false"})
     assert heavy["status"] == "heavy"
     assert heavy["mcp_server_count"] == 10
     assert heavy["total_estimated_tokens"] >= 8000

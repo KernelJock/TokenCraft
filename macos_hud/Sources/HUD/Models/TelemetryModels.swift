@@ -311,12 +311,14 @@ struct RecommendedModel: Codable, Identifiable {
     let context: Int?
     let estRamGb: Double?
     let estimatedMemoryGb: Double?
+    let estTokPerSec: String?
     let notes: String?
 
     enum CodingKeys: String, CodingKey {
         case name, quant, quantization, ctx, context, notes
         case estRamGb = "est_ram_gb"
         case estimatedMemoryGb = "estimated_memory_gb"
+        case estTokPerSec = "est_tok_per_sec"
     }
 
     var displaySubtitle: String {
@@ -329,6 +331,9 @@ struct RecommendedModel: Codable, Identifiable {
         }
         if let ram = estRamGb ?? estimatedMemoryGb, ram > 0 {
             parts.append(String(format: "~%.1f GB", ram))
+        }
+        if let tps = estTokPerSec, !tps.isEmpty {
+            parts.append(tps)
         }
         if !parts.isEmpty {
             return parts.joined(separator: " · ")
@@ -343,12 +348,14 @@ struct HardwareInfo: Codable {
     let chip: String
     let ramGb: Double
     let gpuBudgetGb: Double
+    let memoryBandwidthGbs: Double?
     let isAppleSilicon: Bool
 
     enum CodingKeys: String, CodingKey {
         case os, arch, chip
         case ramGb = "ram_gb"
         case gpuBudgetGb = "gpu_budget_gb"
+        case memoryBandwidthGbs = "memory_bandwidth_gbs"
         case isAppleSilicon = "is_apple_silicon"
     }
 }
@@ -410,6 +417,7 @@ struct HybridInfo: Codable {
     let telemetryDb: DbCheck?
     let memoryThrashing: MemoryThrashing?
     let startupContextTax: StartupContextTax?
+    let swarmConcurrency: SwarmConcurrencyInfo?
     let localBackends: [LocalBackend]?
     let autoPreempt: Bool?
     let summary: HybridSummary?
@@ -420,9 +428,34 @@ struct HybridInfo: Codable {
         case telemetryDb = "telemetry_db"
         case memoryThrashing = "memory_thrashing"
         case startupContextTax = "startup_context_tax"
+        case swarmConcurrency = "swarm_concurrency"
         case localBackends = "local_backends"
         case autoPreempt = "auto_preempt"
         case summary
+    }
+}
+
+struct SwarmConcurrencyInfo: Codable {
+    let slotCap: Int
+    let maxQueue: Int
+    let recommendedNumParallel: Int
+    let recommendedMaxQueue: Int
+    let activeAgents: Int
+    let queuedAgents: Int
+    let congested: Bool
+    let cloudOverflowEnabled: Bool
+    let batchingRecommendation: String?
+
+    enum CodingKeys: String, CodingKey {
+        case congested
+        case slotCap = "slot_cap"
+        case maxQueue = "max_queue"
+        case recommendedNumParallel = "recommended_num_parallel"
+        case recommendedMaxQueue = "recommended_max_queue"
+        case activeAgents = "active_agents"
+        case queuedAgents = "queued_agents"
+        case cloudOverflowEnabled = "cloud_overflow_enabled"
+        case batchingRecommendation = "batching_recommendation"
     }
 }
 
@@ -432,6 +465,7 @@ struct McpServerTaxItem: Codable, Identifiable {
     let editor: String
     let editorLabel: String
     let disabled: Bool
+    let loadingMode: String?
     let estimatedTokens: Int
     let heavy: Bool?
     let why: String?
@@ -439,6 +473,7 @@ struct McpServerTaxItem: Codable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case name, editor, disabled, heavy, why
         case editorLabel = "editor_label"
+        case loadingMode = "loading_mode"
         case estimatedTokens = "estimated_tokens"
     }
 }

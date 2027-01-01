@@ -13,14 +13,45 @@ import time
 import urllib.request
 from typing import Optional
 
+def estimate_chip_bandwidth_gbs(chip: str) -> float:
+    """Maps Apple Silicon chip brand string (M1–M5 Base/Pro/Max/Ultra) to memory bandwidth in GB/s."""
+    c = (chip or "").lower()
+    if "ultra" in c:
+        if "m3" in c or "m4" in c or "m5" in c:
+            return 819.0
+        return 800.0
+    if "max" in c:
+        if "m4" in c or "m5" in c:
+            return 546.0
+        return 400.0
+    if "pro" in c:
+        if "m5" in c:
+            return 307.0
+        if "m4" in c:
+            return 273.0
+        if "m3" in c:
+            return 150.0
+        return 200.0
+    if "m5" in c:
+        return 153.0
+    if "m4" in c:
+        return 120.0
+    if "m2" in c or "m3" in c:
+        return 100.0
+    if "m1" in c:
+        return 68.0
+    return 150.0
+
+
 def check_hardware():
-    """Detects CPU/GPU architecture and unified memory."""
+    """Detects CPU/GPU architecture, unified memory, and Apple Silicon bandwidth."""
     res = {
         "os": platform.system(),
         "arch": platform.machine(),
         "chip": "Unknown",
         "ram_gb": 0,
         "gpu_budget_gb": 0,
+        "memory_bandwidth_gbs": 0.0,
         "is_apple_silicon": False
     }
 
@@ -29,6 +60,8 @@ def check_hardware():
             chip = subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"], text=True).strip()
             res["chip"] = chip
             res["is_apple_silicon"] = "Apple" in chip
+            if res["is_apple_silicon"]:
+                res["memory_bandwidth_gbs"] = estimate_chip_bandwidth_gbs(chip)
             
             mem_bytes = int(subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True).strip())
             res["ram_gb"] = round(mem_bytes / (1024 ** 3), 1)
@@ -329,6 +362,21 @@ def check_competing_proxies(home_dir: Optional[str] = None, env: Optional[dict] 
             rtk_proxy_active = True
     except Exception:
         pass
+    rtk_bin = shutil.which("rtk")
+    if rtk_bin and not rtk_proxy_active:
+        try:
+            st = subprocess.run(
+                [rtk_bin, "llm-proxy", "status"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                env={**environ, "RTK_PRO_HINT": "0"},
+            )
+            combined_out = (st.stdout + "\n" + st.stderr).lower()
+            if st.returncode == 0 and ("running" in combined_out or "active" in combined_out or "listening" in combined_out):
+                rtk_proxy_active = True
+        except Exception:
+            pass
     if rtk_proxy_active:
         detected.append("rtk_proxy")
         warnings.append(
@@ -490,9 +538,85 @@ def _estimate_mcp_server_tokens(name: str, cfg: object) -> tuple:
     return base, base >= 2000, why
 
 
-def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional[str] = None) -> dict:
-    """Estimates fixed startup overhead (weighted MCP tool schemas + rule files) and lints cache-breakers."""
+def _is_claude_tool_search_deferred(home: str, env: Optional[dict] = None) -> bool:
+    """Claude Code defers MCP tool schemas when ENABLE_TOOL_SEARCH is unset, true, or auto."""
+    environ = env if env is not None else os.environ
+    raw = environ.get("ENABLE_TOOL_SEARCH")
+    if raw is None:
+        settings_path = os.path.join(home, ".claude", "settings.json")
+        if os.path.exists(settings_path):
+            try:
+                with open(settings_path, "r", encoding="utf-8", errors="ignore") as f:
+                    sdata = json.load(f)
+                s_env = sdata.get("env") if isinstance(sdata, dict) else None
+                if isinstance(s_env, dict) and "ENABLE_TOOL_SEARCH" in s_env:
+                    raw = s_env.get("ENABLE_TOOL_SEARCH")
+            except Exception:
+                pass
+    if raw is None:
+        return True
+    val = str(raw).strip().lower()
+    return val not in ("false", "0", "off", "no")
+
+
+def check_swarm_concurrency(
+    ram_gb: Optional[float] = None,
+    ollama_env: Optional[dict] = None,
+    active_agents_override: Optional[int] = None,
+) -> dict:
+    """Checks hardware-backed OLLAMA_NUM_PARALLEL/OLLAMA_MAX_QUEUE caps and live agy-local queue pressure."""
+    from tokencraft.routing_profiles import get_cloud_overflow, recommended_ollama_concurrency
+
+    mem_gb = float(ram_gb if ram_gb is not None else (check_hardware().get("ram_gb") or 24.0))
+    rec = recommended_ollama_concurrency(mem_gb)
+    env_map = ollama_env or {}
+    try:
+        slot_cap = int(env_map.get("OLLAMA_NUM_PARALLEL") or rec["num_parallel"])
+    except (TypeError, ValueError):
+        slot_cap = rec["num_parallel"]
+    try:
+        max_queue = int(env_map.get("OLLAMA_MAX_QUEUE") or rec["max_queue"])
+    except (TypeError, ValueError):
+        max_queue = rec["max_queue"]
+
+    if active_agents_override is not None:
+        active_agents = int(active_agents_override)
+    else:
+        active_agents = 0
+        try:
+            pg = subprocess.run(["pgrep", "-f", "agy-local"], capture_output=True, text=True, timeout=2)
+            if pg.returncode == 0 and pg.stdout.strip():
+                active_agents = len([line for line in pg.stdout.splitlines() if line.strip()])
+        except Exception:
+            pass
+
+    queued_agents = max(0, active_agents - max(slot_cap, 1))
+    congested = queued_agents > 0
+    return {
+        "slot_cap": slot_cap,
+        "max_queue": max_queue,
+        "recommended_num_parallel": rec["num_parallel"],
+        "recommended_max_queue": rec["max_queue"],
+        "active_agents": active_agents,
+        "queued_agents": queued_agents,
+        "congested": congested,
+        "cloud_overflow_enabled": get_cloud_overflow(),
+        "batching_recommendation": (
+            "Consider switching to oMLX or LM Studio 0.4.2+ for continuous batching when running multiple agents."
+            if congested
+            else None
+        ),
+    }
+
+
+def check_startup_context_tax(
+    repo_dir: Optional[str] = None,
+    home_dir: Optional[str] = None,
+    env: Optional[dict] = None,
+) -> dict:
+    """Estimates fixed startup overhead (client-aware deferred vs eager MCP schemas + rule files) and lints cache-breakers."""
     home = home_dir or os.path.expanduser("~")
+    claude_deferred = _is_claude_tool_search_deferred(home, env=env)
     mcp_configs = [
         ("antigravity", "Antigravity", os.path.join(home, ".gemini", "config", "mcp_config.json"), "mcpServers"),
         ("claude_code", "Claude Code", os.path.join(home, ".claude.json"), "mcpServers"),
@@ -512,7 +636,21 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
                 if isinstance(servers, dict):
                     for name, cfg in servers.items():
                         disabled = isinstance(cfg, dict) and cfg.get("disabled") is True
-                        est_tok, is_heavy, why = _estimate_mcp_server_tokens(str(name), cfg)
+                        always_load = isinstance(cfg, dict) and cfg.get("alwaysLoad") is True
+                        is_deferred = (editor_id == "claude_code") and claude_deferred and not always_load
+                        serialized = json.dumps(cfg) if isinstance(cfg, dict) else ""
+                        is_craft_deep = (
+                            ("craft-anything" in str(name).lower() or "craft-anything-cli" in serialized)
+                            and "--all-tools" in serialized
+                        )
+                        if is_deferred and not is_craft_deep:
+                            est_tok = 80
+                            is_heavy = False
+                            why = "Deferred via Claude Code Tool Search (loaded on demand)"
+                            loading_mode = "deferred"
+                        else:
+                            est_tok, is_heavy, why = _estimate_mcp_server_tokens(str(name), cfg)
+                            loading_mode = "eager_always_load" if always_load else "eager"
                         server_entries.append({
                             "name": str(name),
                             "editor": editor_id,
@@ -520,6 +658,7 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
                             "config_path": path,
                             "key": key,
                             "disabled": disabled,
+                            "loading_mode": loading_mode,
                             "estimated_tokens": est_tok,
                             "heavy": is_heavy,
                             "why": why,
@@ -529,9 +668,7 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
                             if est_tok > prev:
                                 unique_active_weights[str(name)] = est_tok
                             if (
-                                isinstance(cfg, dict)
-                                and "craft-anything" in json.dumps(cfg).lower()
-                                and "--all-tools" in json.dumps(cfg)
+                                is_craft_deep
                                 and not any(cb.get("kind") == "craft_deep_mode" for cb in cache_breakers)
                             ):
                                 cache_breakers.append({
@@ -549,7 +686,7 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
             cache_breakers.append({
                 "kind": "heavy_mcp",
                 "title": f"'{name}' adds ~{est:,} tokens to every message",
-                "detail": "Turn it off when you aren't using it so your AI responds faster and costs less.",
+                "detail": "Uncached input costs ~8x cached reads. Turn it off when unused or switch to an MCP profile.",
             })
 
     rule_paths = [
@@ -594,12 +731,12 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
 
     if total_est >= 8000:
         status = "heavy"
-        advice = "High startup overhead — turn off unused add-on tools or shorten large rule files."
-        plain_summary = f"Every new chat starts with ~{total_est:,} extra tokens loaded before you type a word. Turning off unused tools below can cut this fast."
+        advice = "High startup overhead (~8x uncached-vs-cached cost penalty on misses) — apply an MCP profile or turn off unused eager tools."
+        plain_summary = f"Every new chat starts with ~{total_est:,} extra tokens loaded before you type a word (uncached input costs ~8x cached reads). Turning off unused eager tools below can cut this fast."
     elif total_est >= 3500:
         status = "moderate"
-        advice = "Moderate startup overhead — periodically turn off tools you don't use."
-        plain_summary = f"Each new chat pre-loads ~{total_est:,} tokens of tools and instructions. That's fine, though disabling unused heavy tools helps."
+        advice = "Moderate startup overhead — uncached misses cost ~8x cached reads; prune unused eager tools."
+        plain_summary = f"Each new chat pre-loads ~{total_est:,} tokens of tools and instructions (misses cost ~8x cached reads)."
     else:
         status = "lean"
         advice = "Lean startup context overhead."
@@ -615,6 +752,8 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
         "status": status,
         "advice": advice,
         "plain_summary": plain_summary,
+        "claude_tool_search_deferred": claude_deferred,
+        "cache_miss_multiplier": 8,
         "cache_breakers": cache_breakers,
         "servers": server_entries,
     }
@@ -659,12 +798,37 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "OLLAMA_MAX_LOADED_MODELS",
         "OLLAMA_KEEP_ALIVE",
         "OLLAMA_CONTEXT_LENGTH",
+        "OLLAMA_NUM_PARALLEL",
+        "OLLAMA_MAX_QUEUE",
     ]
     ollama_env = {k: _get_env_var(k) for k in env_keys}
+    hw_for_conc = check_hardware()
+    from tokencraft.routing_profiles import recommended_ollama_concurrency
+    conc_rec = recommended_ollama_concurrency(float(hw_for_conc.get("ram_gb") or 24.0))
     if ollama_env.get("OLLAMA_FLASH_ATTENTION") != "1":
         warnings.append("OLLAMA_FLASH_ATTENTION is not set to 1.")
     if ollama_env.get("OLLAMA_KV_CACHE_TYPE") != "q8_0":
         warnings.append("OLLAMA_KV_CACHE_TYPE is not set to q8_0.")
+    par_val = ollama_env.get("OLLAMA_NUM_PARALLEL")
+    if par_val:
+        try:
+            if int(par_val) > conc_rec["num_parallel"]:
+                warnings.append(
+                    f"OLLAMA_NUM_PARALLEL={par_val} exceeds recommended {conc_rec['num_parallel']} slot(s) for {hw_for_conc.get('ram_gb')} GB RAM."
+                )
+        except ValueError:
+            warnings.append(f"OLLAMA_NUM_PARALLEL={par_val!r} is not an integer.")
+    else:
+        warnings.append(
+            f"OLLAMA_NUM_PARALLEL is unset (Ollama 0.40.17+ may auto-scale slots); recommend {conc_rec['num_parallel']}."
+        )
+    q_val = ollama_env.get("OLLAMA_MAX_QUEUE")
+    if q_val:
+        try:
+            if int(q_val) > 16:
+                warnings.append(f"OLLAMA_MAX_QUEUE={q_val} is high (recommend {conc_rec['max_queue']} to bound backlog).")
+        except ValueError:
+            pass
     ctx_val = ollama_env.get("OLLAMA_CONTEXT_LENGTH")
     if ctx_val:
         try:
@@ -836,6 +1000,7 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "craft_anything": check_craft_anything(),
         "competing_proxies": proxies,
         "telemetry_parsers": check_telemetry_parsers(),
+        "swarm_concurrency": check_swarm_concurrency(ram_gb=float(hw_for_conc.get("ram_gb") or 24.0), ollama_env=ollama_env),
         "startup_context_tax": check_startup_context_tax(),
         "local_backends": check_local_backends(),
         "auto_preempt": get_auto_preempt(),

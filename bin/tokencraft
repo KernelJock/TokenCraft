@@ -104,6 +104,30 @@ def main():
     tmcp_group.add_argument("--enable", action="store_true")
     sub_tmcp.add_argument("--json", action="store_true")
 
+    # mcp-profile
+    sub_mp = subparsers.add_parser("mcp-profile", help="Switch MCP server profile (minimal, dev, debug, browser)")
+    sub_mp.add_argument("profile", choices=["minimal", "dev", "debug", "browser"])
+    sub_mp.add_argument("--editor", choices=["antigravity", "claude_code", "cursor", "windsurf", "zed"], default=None)
+    sub_mp.add_argument("--dry-run", action="store_true")
+    sub_mp.add_argument("--json", action="store_true")
+
+    # set-cloud-overflow
+    sub_co = subparsers.add_parser("set-cloud-overflow", help="Opt-in cheap cloud overflow when local slots queue (default off)")
+    sub_co.add_argument("state", choices=["on", "off"])
+    sub_co.add_argument("--json", action="store_true")
+
+    # export / apply shareable tokencraft.json
+    sub_exp = subparsers.add_parser("export", help="Export a shareable zero-secret tokencraft.json workspace profile")
+    sub_exp.add_argument("path", nargs="?", default=".")
+    sub_exp.add_argument("--out", type=str, default=None)
+    sub_exp.add_argument("--json", action="store_true")
+
+    sub_app = subparsers.add_parser("apply", help="Apply a shareable tokencraft.json workspace profile")
+    sub_app.add_argument("path", nargs="?", default=".")
+    sub_app.add_argument("--file", type=str, default=None)
+    sub_app.add_argument("--dry-run", action="store_true")
+    sub_app.add_argument("--json", action="store_true")
+
     # set-ctx
     sub_ctx = subparsers.add_parser("set-ctx", help="Switch calibrated context preset (16k, 24k, 32k)")
     sub_ctx.add_argument("preset", choices=["16k", "24k", "32k"])
@@ -300,6 +324,46 @@ def main():
             else:
                 print(f"Error: {res.get('error', 'unknown error')}")
                 sys.exit(1)
+    elif args.command == "mcp-profile":
+        import json
+        from tokencraft.setup_env import apply_mcp_profile
+        res = apply_mcp_profile(args.profile, editor=args.editor, dry_run=args.dry_run)
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            verb = "Would apply" if args.dry_run else "Applied"
+            print(f"{verb} MCP profile '{res['profile']}' ({len(res.get('enabled', []))} enabled, {len(res.get('disabled', []))} disabled)")
+    elif args.command == "set-cloud-overflow":
+        import json
+        from tokencraft.routing_profiles import set_cloud_overflow
+        print(json.dumps(set_cloud_overflow(args.state == "on"), indent=2))
+    elif args.command == "export":
+        import json
+        from tokencraft.doctor import check_hardware
+        from tokencraft.workspace_profile import export_workspace_profile
+        hw = check_hardware()
+        res = export_workspace_profile(args.path, out_path=args.out, ram_gb=float(hw.get("ram_gb") or 24.0))
+        if args.json:
+            print(json.dumps(res, indent=2))
+        elif res.get("ok"):
+            print(f"Exported shareable profile: {res['path']}")
+        else:
+            print(f"Error: {res.get('error', 'unknown error')}")
+            sys.exit(1)
+    elif args.command == "apply":
+        import json
+        from tokencraft.workspace_profile import apply_workspace_profile
+        res = apply_workspace_profile(args.path, profile_path=args.file, dry_run=args.dry_run)
+        if args.json:
+            print(json.dumps(res, indent=2))
+        elif res.get("ok"):
+            for line in res.get("actions", []):
+                print(f"  • {line}")
+        else:
+            print(f"Error: {res.get('error', 'unknown error')}")
+            for err in res.get("validation_errors") or []:
+                print(f"  - {err}")
+            sys.exit(1)
     elif args.command == "set-ctx":
         import json
         from tokencraft.benchmark import set_context_preset
@@ -316,7 +380,11 @@ def main():
         hw = check_hardware()
         ollama = check_ollama()
         agy = check_agy_local()
-        recs = get_model_recommendations(float(hw.get("ram_gb") or 16.0), allow_remote=args.refresh)
+        recs = get_model_recommendations(
+            float(hw.get("ram_gb") or 16.0),
+            allow_remote=args.refresh,
+            bandwidth_gbs=float(hw.get("memory_bandwidth_gbs") or 0.0) or None,
+        )
         routing_rec = recommend_routing_profile(
             ram_gb=float(hw.get("ram_gb") or 0),
             model_name=ollama.get("active_model") or agy.get("default_model"),
@@ -327,12 +395,16 @@ def main():
         if args.json:
             print(json.dumps(payload, indent=2))
         else:
-            print(f"Coding Model Recommendations (source: {recs['source']}, RAM: {recs['ram_gb']} GB)")
+            bw = recs.get("memory_bandwidth_gbs")
+            bw_str = f", ~{int(bw)} GB/s" if bw else ""
+            print(f"Coding Model Recommendations (source: {recs['source']}, RAM: {recs['ram_gb']} GB{bw_str})")
             for m in recs["models"]:
                 name = m.get("name", "unknown")
                 ctx = m.get("ctx") or m.get("context") or ""
+                tps = m.get("est_tok_per_sec") or ""
                 note = m.get("notes") or m.get("quant") or ""
-                print(f"  • {name}" + (f" (ctx: {ctx})" if ctx else "") + (f" — {note}" if note else ""))
+                meta = ", ".join(p for p in (f"ctx: {ctx}" if ctx else "", tps) if p)
+                print(f"  • {name}" + (f" ({meta})" if meta else "") + (f" — {note}" if note else ""))
             print(f"\nRecommended routing: {routing_rec['profile']} (<={routing_rec['max_files']} files) — {routing_rec['reason']}")
     elif args.command == "update-tools":
         import json

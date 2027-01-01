@@ -58,6 +58,8 @@ final class TokenCraftService: ObservableObject {
     @Published var expandedSetupHelpId: String?
     @Published var expandedGaugeHelpTitle: String?
     @Published var isUpdatingStaleGraphs: Bool = false
+    @Published var cloudOverflowEnabled: Bool = false
+    @Published var activeMcpProfile: String = "dev"
 
     static let sponsorURL = URL(string: "https://github.com/sponsors/KernelJock")!
     static let githubReleasesAPI = URL(string: "https://api.github.com/repos/KernelJock/TokenCraft/releases/latest")!
@@ -95,6 +97,7 @@ final class TokenCraftService: ObservableObject {
                 chip: "Apple M4 Pro",
                 ramGb: 36.0,
                 gpuBudgetGb: 28.1,
+                memoryBandwidthGbs: 273.0,
                 isAppleSilicon: true
             ),
             ollama: OllamaInfo(
@@ -138,6 +141,17 @@ final class TokenCraftService: ObservableObject {
                     gpuOffloadPct: 100.0
                 ),
                 startupContextTax: nil,
+                swarmConcurrency: SwarmConcurrencyInfo(
+                    slotCap: 2,
+                    maxQueue: 6,
+                    recommendedNumParallel: 2,
+                    recommendedMaxQueue: 6,
+                    activeAgents: 0,
+                    queuedAgents: 0,
+                    congested: false,
+                    cloudOverflowEnabled: false,
+                    batchingRecommendation: nil
+                ),
                 localBackends: [
                     LocalBackend(name: "Ollama", url: "http://127.0.0.1:11434", running: true, models: ["gemma4-26b-24k:latest"]),
                     LocalBackend(name: "LM Studio", url: "http://127.0.0.1:1234", running: false, models: []),
@@ -174,6 +188,7 @@ final class TokenCraftService: ObservableObject {
                     context: nil,
                     estRamGb: 16.4,
                     estimatedMemoryGb: nil,
+                    estTokPerSec: "~55–71 tok/s",
                     notes: "Sweet spot MoE model with fast Metal tok/s"
                 ),
                 RecommendedModel(
@@ -184,6 +199,7 @@ final class TokenCraftService: ObservableObject {
                     context: nil,
                     estRamGb: 17.5,
                     estimatedMemoryGb: nil,
+                    estTokPerSec: "~74–97 tok/s",
                     notes: "30B MoE (3B active) — fits 24–36 GB Macs with headroom for embeddings"
                 ),
                 RecommendedModel(
@@ -194,6 +210,7 @@ final class TokenCraftService: ObservableObject {
                     context: nil,
                     estRamGb: 20.5,
                     estimatedMemoryGb: nil,
+                    estTokPerSec: "~8–11 tok/s",
                     notes: "32B dense coder — best on 36 GB+ Macs"
                 ),
             ]
@@ -406,6 +423,33 @@ final class TokenCraftService: ObservableObject {
         repoScan?.repos.filter { $0.hasGraphify && ($0.graphStale == true) }.count ?? 0
     }
 
+    var queuedAgentsCount: Int {
+        doctor?.hybrid?.swarmConcurrency?.queuedAgents ?? 0
+    }
+
+    func setCloudOverflow(_ enabled: Bool) {
+        cloudOverflowEnabled = enabled
+        let state = enabled ? "on" : "off"
+        Task.detached { [weak self] in
+            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            let _ = Self.runProcess(executable: exe, arguments: ["set-cloud-overflow", state, "--json"])
+            await MainActor.run {
+                self?.refreshDoctor()
+            }
+        }
+    }
+
+    func applyMcpProfile(_ profile: String) {
+        activeMcpProfile = profile
+        Task.detached { [weak self] in
+            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            let _ = Self.runProcess(executable: exe, arguments: ["mcp-profile", profile, "--json"])
+            await MainActor.run {
+                self?.refreshDoctor()
+            }
+        }
+    }
+
     func rebuildAllStaleGraphs() {
         guard !isUpdatingStaleGraphs else { return }
         let stalePaths = repoScan?.repos
@@ -522,6 +566,9 @@ final class TokenCraftService: ObservableObject {
                     }
                     if let ap = report.hybrid?.autoPreempt {
                         self.autoPreempt = ap
+                    }
+                    if let co = report.hybrid?.swarmConcurrency?.cloudOverflowEnabled {
+                        self.cloudOverflowEnabled = co
                     }
                 case .failure(let err):
                     self.cliError = err.localizedDescription
@@ -945,7 +992,7 @@ final class TokenCraftService: ObservableObject {
         isCheckingUpdates = true
         if !silent { updateStatusText = "Checking..." }
 
-        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.3"
+        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.7.0"
 
         Task.detached { [weak self] in
             var req = URLRequest(url: Self.githubReleasesAPI)

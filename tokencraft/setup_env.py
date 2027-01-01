@@ -82,6 +82,82 @@ _MCP_EDITOR_TARGETS = {
     "zed": (".config/zed/settings.json", "context_servers"),
 }
 
+MCP_PROFILES: Dict[str, List[str]] = {
+    "minimal": ["tokencraft", "graphify", "context-mode"],
+    "dev": ["tokencraft", "graphify", "context-mode", "github", "linear", "supabase", "cloudflare"],
+    "debug": ["tokencraft", "graphify", "context-mode", "chrome-devtools", "playwright", "sentry"],
+    "browser": ["tokencraft", "graphify", "context-mode", "chrome-devtools", "playwright", "figma"],
+}
+
+
+def apply_mcp_profile(
+    profile_name: str,
+    editor: Optional[str] = None,
+    home_dir: Optional[str] = None,
+    dry_run: bool = False,
+) -> Dict[str, Any]:
+    """Enables/disables MCP server groups per task profile without deleting entries."""
+    pid = profile_name.lower().strip()
+    if pid not in MCP_PROFILES:
+        return {
+            "ok": False,
+            "error": f"Unknown MCP profile '{profile_name}'. Choose one of: {', '.join(MCP_PROFILES)}",
+        }
+    allow_keywords = MCP_PROFILES[pid]
+    home = home_dir or os.path.expanduser("~")
+    targets = (
+        {editor.lower().strip(): _MCP_EDITOR_TARGETS[editor.lower().strip()]}
+        if editor and editor.lower().strip() in _MCP_EDITOR_TARGETS
+        else _MCP_EDITOR_TARGETS
+    )
+
+    updated_configs: List[str] = []
+    enabled: List[str] = []
+    disabled: List[str] = []
+
+    for ed_id, (rel_path, section_key) in targets.items():
+        cfg_path = os.path.join(home, rel_path)
+        if not os.path.exists(cfg_path):
+            continue
+        data = _load_json_dict(cfg_path)
+        servers = data.get(section_key)
+        if not isinstance(servers, dict):
+            continue
+        changed = False
+        for srv_name, entry in servers.items():
+            if not isinstance(entry, dict):
+                continue
+            low = str(srv_name).lower()
+            should_enable = any(kw in low for kw in allow_keywords)
+            desired_disabled = not should_enable
+            if entry.get("disabled") is not desired_disabled:
+                entry["disabled"] = desired_disabled
+                changed = True
+            label = f"{ed_id}:{srv_name}"
+            if should_enable:
+                enabled.append(label)
+            else:
+                disabled.append(label)
+        if changed:
+            if not dry_run:
+                _write_json_dict(cfg_path, data)
+            updated_configs.append(cfg_path)
+
+    if not dry_run:
+        cfg_path_override = os.path.join(home, ".tokencraft", "config.json") if home_dir else None
+        cfg = load_config(config_path=cfg_path_override)
+        cfg["active_mcp_profile"] = pid
+        save_config(cfg, config_path=cfg_path_override)
+
+    return {
+        "ok": True,
+        "profile": pid,
+        "dry_run": dry_run,
+        "updated_configs": updated_configs,
+        "enabled": enabled,
+        "disabled": disabled,
+    }
+
 
 def _is_local_embeddings_configured(ollama_info: Dict[str, Any]) -> bool:
     for m in ollama_info.get("models", []) or []:
@@ -470,12 +546,17 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
 
     for target in targets:
         if target == "ollama_env":
+            from tokencraft.routing_profiles import recommended_ollama_concurrency
+            conc = recommended_ollama_concurrency(float(hw.get("ram_gb") or 24.0))
             env_vars = {
                 "OLLAMA_FLASH_ATTENTION": "1",
                 "OLLAMA_KV_CACHE_TYPE": "q8_0",
                 "OLLAMA_MAX_LOADED_MODELS": "1",
                 "OLLAMA_KEEP_ALIVE": "15m",
                 "OLLAMA_CONTEXT_LENGTH": str(profile["ctx"]),
+                # Override Ollama 0.40.17+ MLX auto-slot scaling; max_queue bounds scheduling backlog
+                "OLLAMA_NUM_PARALLEL": str(conc["num_parallel"]),
+                "OLLAMA_MAX_QUEUE": str(conc["max_queue"]),
             }
             zshrc = os.path.expanduser("~/.zshrc")
             if not dry_run:
@@ -495,7 +576,10 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                         f.write(block)
             applied.append({
                 "target": "ollama_env",
-                "detail": f"Configured launchctl & ~/.zshrc ({profile['ctx']} ctx, q8_0 KV, FlashAttention)",
+                "detail": (
+                    f"Configured launchctl & ~/.zshrc ({profile['ctx']} ctx, q8_0 KV, FlashAttention, "
+                    f"OLLAMA_NUM_PARALLEL={conc['num_parallel']}, OLLAMA_MAX_QUEUE={conc['max_queue']})"
+                ),
             })
 
         elif target == "ollama_model":
@@ -551,7 +635,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 plugin_json = {
                     "name": "tokencraft",
                     "displayName": "TokenCraft",
-                    "version": "0.6.3",
+                    "version": "0.7.0",
                     "description": "Local-first AI token telemetry cockpit, gauge dashboard, and hardware calibration doctor.",
                     "author": "TokenCraft",
                     "skills": ["skills/tokencraft"],

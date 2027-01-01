@@ -39,7 +39,7 @@
           TokenCraft audits what’s missing, configures your 100% open-source local stack in one click, and tracks real token savings from your menu bar.
         </p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/KernelJock/TokenCraft/releases/latest">Download v0.6.3 (.dmg)</a>
+          <a class="btn btn-primary" href="https://github.com/KernelJock/TokenCraft/releases/latest">Download v0.7.0 (.dmg)</a>
           <a class="btn btn-secondary" href="https://github.com/KernelJock/TokenCraft">View on GitHub</a>
           <a class="btn btn-sponsor" href="https://github.com/sponsors/KernelJock">♥ Sponsor</a>
         </div>
@@ -55,7 +55,7 @@
       <div class="container">
         <div class="section-header" style="margin-bottom:28px;">
           <h2>Why This Didn’t Exist Until Now</h2>
-          <p>The best local AI tools live in separate CLI silos, every editor wants its own config format, and most cost trackers are cloud proxies.</p>
+          <p>The best local AI tools live in separate CLI silos, every editor wants its own config format, and most cost trackers are cloud proxies. According to OpenRouter / a16z 2026 data, coding agents average ~86K tokens per request (24× human chat) and uncached input costs ~8× cached reads.</p>
         </div>
         <div class="grid-4" style="grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); margin-bottom:20px;">
           <div class="card">
@@ -116,7 +116,8 @@
               <li><strong>12 registry-backed editors &amp; AI clients:</strong> Xcode (<code>xcrun mcpbridge</code>), Antigravity, Claude Code, Claude Desktop, Codex CLI, Cursor, Windsurf, Zed, OpenCode, Gemini CLI, VS Code Native MCP, and Continue.dev (JetBrains).</li>
               <li><strong>Safety Guard Hook &amp; 1-click Update Stack:</strong> Blocks catastrophic shell commands (<code>rm -rf ~</code>, <code>git reset --hard</code>, <code>git push --force</code>) and upgrades installed <code>brew</code>/<code>uv</code> tools in one click.</li>
               <li><strong>Local Embeddings Offload (<code>nomic-embed-text</code>):</strong> Pins a ~275 MB embedding model in Ollama alongside your coding LLM so workspace indexing stays 100% local.</li>
-              <li><strong>Craft Anything &amp; Proxy Coexistence:</strong> Detects <code>craft.json</code> workspaces and audits <code>craft-anything-cli mcp</code> Deep mode (<code>--all-tools</code>) startup tax. Also detects <code>rtk-proxy</code> (RTK v0.30+), LiteLLM (<code>:4000</code>), Claude Code Router (<code>ccr</code>), and custom gateways—reading RTK’s native JSON ledger instead of competing.</li>
+              <li><strong>Craft Anything &amp; Proxy Coexistence:</strong> Detects <code>craft.json</code> workspaces and audits <code>craft-anything-cli mcp</code> Deep mode (<code>--all-tools</code>) startup tax. Also detects <code>rtk-proxy</code> (RTK v0.30+), LiteLLM (<code>:4000</code>), Claude Code Router (<code>ccr</code>), and custom gateways—reading RTK’s native JSON ledger (<code>RTK_PRO_HINT=0</code>) instead of competing.</li>
+              <li><strong>Client-Aware MCP Profiles:</strong> Distinguishes deferred Claude Code Tool Search servers from eager-loading editors (Cursor, Zed, OpenCode, Windsurf) and adds 1-click <code>minimal</code>, <code>dev</code>, <code>debug</code>, and <code>browser</code> MCP profiles.</li>
               <li><strong>Zero-Mutation First Run &amp; Atomic Backups:</strong> First launch runs a read-only audit before asking to modify any file, and snapshots every edited config to <code>~/.tokencraft/backups/</code> (<code>tokencraft restore --latest</code>).</li>
             </ul>
           </div>
@@ -134,7 +135,8 @@
             </p>
             <ul class="feature-list">
               <li>Live runtime pills for <strong>Ollama</strong>, <strong>LM Studio</strong>, <strong>MLX / llama-server</strong>, and <strong>Docker Model Runner</strong>.</li>
-              <li><strong>Auto-Free GPU Memory (no slowdowns):</strong> Automatically unloads competing local AI apps (<strong>Ollama</strong>, <strong>LM Studio</strong>, <strong>MLX</strong>, and <strong>oMLX</strong>) before starting a new one so your Mac stays snappy without swap thrashing.</li>
+              <li><strong>Auto-Free GPU Memory &amp; Swarm Concurrency Guard:</strong> Unloads competing local AI apps (<strong>Ollama</strong>, <strong>LM Studio</strong>, <strong>MLX</strong>, <strong>oMLX</strong>) before starting a new one, explicitly caps <code>OLLAMA_NUM_PARALLEL</code> / <code>OLLAMA_MAX_QUEUE</code> to your RAM tier (<code>1</code> / <code>2</code> / <code>4</code> slots), alerts in the menu bar when agents queue on Metal, and keeps cheap cloud overflow strictly opt-in (<code>OFF</code> by default).</li>
+              <li><strong>Bandwidth-Aware <code>tok/s</code> Estimates:</strong> Detects Apple Silicon M1–M5 memory bandwidth (GB/s) to show estimated decode speed right beside each model—making the MoE advantage (e.g., <code>qwen3-coder:30b</code> ~3B active) immediately visible on 24 GB Macs.</li>
               <li><strong>Apple MLX Tuning &amp; Port Guard:</strong> Builds ready-to-run <code>mlx_lm.server</code> / <code>oMLX</code> commands with <code>--prompt-cache-bytes</code> auto-capped to ~28% of free Metal RAM after weights (with a clear note that <code>--kv-bits</code> disables request batching on upstream <code>mlx_lm.server</code>), switches ports automatically if <code>:8080</code> is busy, and syncs to your <code>16K / 24K / 32K</code> preset.</li>
               <li>Quantization, context window, and RAM estimate for each pick with 1-click <strong>Pull</strong> &amp; <strong>Copy</strong>.</li>
               <li>Instant <strong>16K / 24K / 32K</strong> context preset buttons, <strong>Benchmark</strong>, <strong>Free GPU</strong>, and <strong>Unload</strong>.</li>
@@ -191,6 +193,7 @@
               <li>Keeps simple single-file edits local and reserves cloud quota for complex architecture.</li>
               <li><strong>2-Attempt Local Circuit Breaker:</strong> Routes <code>≤2–6</code> file edits locally with an automatic 2-failure escalation rule (plus <strong>Local Escalation Waste</strong> tracking in Metrics) so stuck local retries never bloat cloud context.</li>
               <li><strong>Idempotent &amp; Reversible:</strong> Wraps injected rules in <code>tokencraft:start/end</code> markers, snapshots every modified config to <code>~/.tokencraft/backups/</code>, and stores Git checkpoints in hidden <code>refs/tokencraft/checkpoints/*</code> without touching <code>HEAD</code>, <code>git stash</code>, or pre-commit hooks.</li>
+              <li><strong>Shareable Workspace Profiles (<code>tokencraft.json</code>):</strong> Commit a zero-secret, zero-absolute-path <code>tokencraft.json</code> via <code>tokencraft export</code> and apply team defaults with <code>tokencraft apply --dry-run</code>.</li>
             </ul>
           </div>
           <div class="showcase-media">
@@ -208,7 +211,7 @@
             <ul class="feature-list">
               <li>Circular gauges for <strong>Cache Hit</strong>, <strong>Local Offload</strong>, and <strong>Local + RTK</strong> across <code>Session</code>, <code>Today</code>, <code>7d</code>, <code>30d</code>, and <code>All</code>.</li>
               <li><strong>Token Usage Trend</strong> chart, compute breakdown, and estimated cost saved.</li>
-              <li>Actionable <code>/compact</code> nudges, plain-English <strong>Startup Tax &amp; Cache-Breaker</strong> tips (flags <code>HEAVY</code> add-on tools with 1-click <strong>Turn Off</strong>), <strong>Local Escalation Waste</strong> alerts, and missed local-offload alerts per workspace.</li>
+              <li>Actionable <strong>cache break-even <code>/compact</code> nudges</strong> (factoring the ~8× uncached-vs-cached input cost penalty), plain-English <strong>Startup Tax &amp; Cache-Breaker</strong> tips (flags eager <code>HEAVY</code> add-on tools with 1-click <strong>Turn Off</strong>), <strong>Local Escalation Waste</strong> alerts, and missed local-offload alerts per workspace.</li>
               <li>Transparent local log parsing with honest <strong>Setup-Only</strong> labeling for editors that don’t expose local token logs (Xcode, Cursor, Windsurf, Claude Desktop, Continue.dev).</li>
               <li>Live Apple Silicon RAM vs. Metal ceiling bar plus direct in-app <code>.dmg</code> updates.</li>
             </ul>
@@ -275,6 +278,10 @@ tokencraft mlx-serve --dry-run
 
 <span class="cli-comment"># Disable a noisy MCP server without deleting its config</span>
 tokencraft toggle-mcp --editor cursor --server heavy-docs --disable
+
+<span class="cli-comment"># Switch MCP profiles or share team config via tokencraft.json</span>
+tokencraft mcp-profile minimal
+tokencraft export . &amp;&amp; tokencraft apply . --dry-run
 
 <span class="cli-comment"># Manage detached checkpoints &amp; atomic config backups</span>
 tokencraft checkpoint . --list

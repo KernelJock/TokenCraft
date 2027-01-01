@@ -106,7 +106,7 @@
           <article class="card" id="rtk">
             <div class="eyebrow">CLI Compression</div>
             <h3>RTK (Rust Token Killer)</h3>
-            <p>Filters repetitive terminal logs (<code>git</code>, <code>cargo</code>, <code>pytest</code>, <code>swift build</code>) while keeping errors intact. Across 542 real commands measured locally via <code>rtk gain</code>, RTK cut input from <strong>217.0K</strong> to <strong>59.9K</strong> tokens (<strong>−72.8%</strong>). If RTK v0.30+ runs its own <code>rtk-proxy</code>, TokenCraft detects it in <code>tokencraft doctor</code> and reads RTK’s native JSON ledger (<code>rtk gain --all --format json</code>) without double-intercepting.</p>
+            <p>Filters repetitive terminal logs (<code>git</code>, <code>cargo</code>, <code>pytest</code>, <code>swift build</code>) while keeping errors intact. Across 542 real commands measured locally via <code>rtk gain</code>, RTK cut input from <strong>217.0K</strong> to <strong>59.9K</strong> tokens (<strong>−72.8%</strong>). If RTK v0.30+ runs its own <code>rtk-proxy</code>, TokenCraft detects it via <code>rtk llm-proxy status</code>, passes <code>RTK_PRO_HINT=0</code> on every <code>rtk gain --all --format json</code> call (no interactive TUI hang), and deduplicates proxy-routed local tokens.</p>
           </article>
 
           <article class="card" id="graphify">
@@ -155,6 +155,12 @@
             <div class="eyebrow">Safe Edits</div>
             <h3>Routing Rules &amp; Safety Guard</h3>
             <p><strong>Idempotent &amp; Reversible:</strong> Wraps injected rules in <code>tokencraft:start/end</code> markers, snapshots every modified config to <code>~/.tokencraft/backups/</code> (<code>tokencraft restore --latest</code>), and stores Git checkpoints in hidden <code>refs/tokencraft/checkpoints/*</code> without touching <code>HEAD</code>, <code>git stash</code>, or pre-commit hooks. Includes a <strong>2-attempt local circuit breaker</strong> so stuck local retries escalate cleanly to cloud without bloating context, plus the optional Safety Guard hook blocking <code>rm -rf ~</code>, <code>git push --force</code>, and <code>git reset --hard</code>.</p>
+          </article>
+
+          <article class="card" id="swarm-guard">
+            <div class="eyebrow">Multi-Agent Protection</div>
+            <h3>Swarm Concurrency Guard &amp; MCP Profiles</h3>
+            <p>Explicitly calibrates <code>OLLAMA_NUM_PARALLEL</code> (<code>1</code> on 16–24 GB, <code>2</code> on 36–48 GB, <code>4</code> on 64 GB+) and lowers <code>OLLAMA_MAX_QUEUE</code> (<code>4–8</code>) to bound scheduling backlog. Alerts in the menu bar when local agents queue on Metal (recommending <code>oMLX</code> / LM Studio 0.4.2+ continuous batching) while keeping cheap cloud overflow strictly opt-in (<code>OFF</code> by default). Also distinguishes deferred Claude Code Tool Search MCP servers from eager editors and provides 1-click <code>minimal</code>, <code>dev</code>, <code>debug</code>, and <code>browser</code> MCP profiles plus shareable <code>tokencraft.json</code> (<code>export</code> / <code>apply</code>).</p>
           </article>
 
           <article class="card" id="ide-wiring">

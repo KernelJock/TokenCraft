@@ -31,9 +31,16 @@ struct HUDApp: App {
             HStack(spacing: 4) {
                 Image(systemName: "cpu")
                     .symbolRenderingMode(.monochrome)
-                Text(service.staleGraphCount > 0
-                     ? "\(service.menuBarLabel) · ↻\(service.staleGraphCount)"
-                     : service.menuBarLabel)
+                Text({
+                    var parts = [service.menuBarLabel]
+                    if service.queuedAgentsCount > 0 {
+                        parts.append("\(service.queuedAgentsCount) queued")
+                    }
+                    if service.staleGraphCount > 0 {
+                        parts.append("↻\(service.staleGraphCount)")
+                    }
+                    return parts.joined(separator: " · ")
+                }())
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
             }
         }
@@ -174,6 +181,33 @@ struct HUDPopoverView: View {
                 }
                 .padding(9)
                 .background(Color.blue.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
+            // Swarm Concurrency Queue Alert (visible when local agents exceed slot cap)
+            if service.queuedAgentsCount > 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "square.stack.3d.up.fill")
+                        .foregroundStyle(.orange)
+                        .font(.caption)
+                    Text("\(service.queuedAgentsCount) agent\(service.queuedAgentsCount == 1 ? "" : "s") queued on Metal")
+                        .font(.system(size: 10, weight: .medium))
+                        .lineLimit(1)
+                    Spacer()
+                    Button("Use oMLX") {
+                        service.selectedTab = .models
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    Button(service.cloudOverflowEnabled ? "Overflow ON" : "Overflow OFF") {
+                        service.setCloudOverflow(!service.cloudOverflowEnabled)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .help("Opt-in cheap cloud overflow (OFF by default)")
+                }
+                .padding(7)
+                .background(Color.orange.opacity(0.12))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             }
 

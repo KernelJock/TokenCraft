@@ -36,7 +36,7 @@ struct MetricsTabView: View {
                         percent: audit.cacheHitRate,
                         color: .green,
                         badgeText: "Cached",
-                        helpText: "Target >85% Cache Hit. Drops below 60% usually mean a heavy MCP server or dynamic rule timestamp is breaking prompt caching.",
+                        helpText: "Uncached input costs ~8x cached reads. Target >85% Cache Hit. Drops below 60% usually mean an eager MCP server or dynamic rule timestamp is breaking prompt caching.",
                         onToggleHelp: {
                             service.expandedGaugeHelpTitle = (service.expandedGaugeHelpTitle == "Cache Hit") ? nil : "Cache Hit"
                         }
@@ -71,7 +71,7 @@ struct MetricsTabView: View {
                     let explanation: String = {
                         switch helpTitle {
                         case "Cache Hit":
-                            return "Target >85% Cache Hit. Drops below 60% usually mean a heavy MCP server or dynamic rule timestamp is breaking prompt caching."
+                            return "Uncached input costs ~8x cached reads. Target >85% Cache Hit. Drops below 60% usually mean an eager MCP server or dynamic rule timestamp is breaking prompt caching."
                         case "Local Offload":
                             return "Share of tokens handled on your Mac's Metal GPU at $0 API cost. Raise it via the Models tab and Rules routing tier."
                         default:
@@ -389,6 +389,19 @@ struct MetricsTabView: View {
                             .font(.system(size: 8.5))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 4) {
+                        Text("MCP Profile:")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(["minimal", "dev", "debug", "browser"], id: \.self) { prof in
+                            Button(prof.capitalized) {
+                                service.applyMcpProfile(prof)
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(service.activeMcpProfile == prof ? .blue : .secondary)
+                            .controlSize(.mini)
+                        }
                     }
                     if tax.status == "heavy", !activeServers.isEmpty {
                         ForEach(activeServers.prefix(4)) { srv in

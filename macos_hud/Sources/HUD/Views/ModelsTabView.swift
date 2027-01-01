@@ -14,9 +14,15 @@ struct ModelsTabView: View {
                         if let hw = service.doctor?.hardware {
                             Text("\(hw.chip) · \(Int(round(hw.ramGb))) GB Unified Memory")
                                 .font(.system(size: 11.5, weight: .semibold))
-                            Text(String(format: "Safe Metal GPU ceiling: ~%.1f GB", hw.gpuBudgetGb))
-                                .font(.system(size: 9.5))
-                                .foregroundStyle(.secondary)
+                            if let bw = hw.memoryBandwidthGbs, bw > 0 {
+                                Text(String(format: "Safe Metal ceiling: ~%.1f GB · ~%.0f GB/s", hw.gpuBudgetGb, bw))
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text(String(format: "Safe Metal GPU ceiling: ~%.1f GB", hw.gpuBudgetGb))
+                                    .font(.system(size: 9.5))
+                                    .foregroundStyle(.secondary)
+                            }
                         } else {
                             Text("Local Models & Runtimes")
                                 .font(.system(size: 11.5, weight: .semibold))
@@ -198,6 +204,26 @@ struct ModelsTabView: View {
                     .font(.system(size: 8.5))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+
+                HStack(spacing: 6) {
+                    if let sc = service.doctor?.hybrid?.swarmConcurrency {
+                        Text("Metal slots: \(sc.slotCap) · Queue cap: \(sc.maxQueue)")
+                            .font(.system(size: 8.5, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Toggle(isOn: Binding(
+                        get: { service.cloudOverflowEnabled },
+                        set: { service.setCloudOverflow($0) }
+                    )) {
+                        Text("Allow Cheap Cloud Overflow")
+                            .font(.system(size: 8.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .toggleStyle(.checkbox)
+                    .controlSize(.mini)
+                    .help("Strictly opt-in (OFF by default). Never silently spills to frontier models.")
+                }
             }
 
             if let pStatus = service.preemptStatus {

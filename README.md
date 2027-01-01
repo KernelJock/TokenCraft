@@ -98,7 +98,7 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
 ### Download macOS App (Apple Silicon)
 Download the latest signed and notarized installer from **[GitHub Releases](https://github.com/KernelJock/TokenCraft/releases/latest)**:
 
-1. Download **`TokenCraft-0.6.3-arm64.dmg`**.
+1. Download **`TokenCraft-0.7.0-arm64.dmg`**.
 2. Open the DMG and drag **`TokenCraft.app`** into **Applications**.
 3. Launch **TokenCraft** from Applications (macOS 14+ on Apple Silicon), open the **Setup** tab, and deploy what's marked `MISSING`.
 
@@ -145,6 +145,10 @@ ln -sf "$(pwd)/bin/tokencraft" ~/.local/bin/tokencraft
 | `tokencraft dashboard [--window ...]` | Generates standalone HTML/SVG gauge cockpit |
 | `tokencraft checkpoint [path] [--list] [--restore [ref]] [--json]` | Saves, lists, or restores detached checkpoints (`refs/tokencraft/checkpoints/*`) with zero `git log`/stash/hook pollution |
 | `tokencraft restore [--latest \| --id <ts>] [--list] [--dry-run] [--json]` | Lists or atomically restores TokenCraft config/rule backup snapshots |
+| `tokencraft mcp-profile <minimal\|dev\|debug\|browser> [--editor <id>] [--dry-run] [--json]` | Switches eager MCP server groups per task without deleting entries |
+| `tokencraft set-cloud-overflow <on\|off> [--json]` | Toggles opt-in cheap cloud overflow during local Metal queue congestion (default `off`) |
+| `tokencraft export [path] [--out tokencraft.json] [--json]` | Exports a shareable, zero-secret `tokencraft.json` workspace profile |
+| `tokencraft apply [path] [--file tokencraft.json] [--dry-run] [--json]` | Validates and applies a shareable `tokencraft.json` workspace profile |
 | `tokencraft git-init [path] [--json]` | Initializes a local Git repository in a plain folder (no GitHub account needed) |
 | `tokencraft update-tools [--dry-run] [--json]` | Refreshes `models_catalog.json` / `ide_registry.json` and upgrades installed `brew`/`uv` tools |
 | `tokencraft db-maint [--export out.csv] [--prune-days 90]` | Exports SQLite telemetry to CSV or prunes old events |
