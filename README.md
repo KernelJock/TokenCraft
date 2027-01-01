@@ -1,4 +1,4 @@
-# TokenWhack ⚡
+# <img src="website/assets/icon.png" alt="TokenWhack" width="28" align="absmiddle" /> TokenWhack
 
 [![CI](https://github.com/TheronSmash/TokenWhack/actions/workflows/ci.yml/badge.svg)](https://github.com/TheronSmash/TokenWhack/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/TheronSmash/TokenWhack)](https://github.com/TheronSmash/TokenWhack/releases/latest)

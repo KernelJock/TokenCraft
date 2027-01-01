@@ -12,7 +12,7 @@
   <header class="nav">
     <div class="container nav-inner">
       <a class="brand" href="../">
-        <span class="brand-badge">⚡</span>
+        <img src="../assets/icon.png" alt="TokenWhack" width="26" height="26" style="border-radius:6px;display:block;" />
         <span>TokenWhack</span>
       </a>
       <nav class="nav-links">
@@ -98,6 +98,12 @@
                 <td>Headless app-recreation workbench (<strong>Study → Build → Check</strong>) driving Claude Code, Codex, or OpenCode.</td>
                 <td>Keeps iterative <em>Check</em> build/test loops on local GPU and flags Deep mode MCP schema bloat.</td>
                 <td>Detects <code>craft.json</code> workspaces in <code>scan-repos</code> and audits <code>craft-anything-cli mcp</code> startup tax.</td>
+              </tr>
+              <tr>
+                <td><a href="#local-otel"><strong>Local OpenTelemetry (BYOA)</strong></a></td>
+                <td>Zero-dependency localhost-only (<code>127.0.0.1:4318</code>) OTLP/HTTP JSON receiver.</td>
+                <td>Captures accurate orchestrator vs. subagent usage for Claude Code, Codex, and any OTel agent (LangGraph, CrewAI, Pydantic AI, Omega) without storing prompts.</td>
+                <td>Normalizes <code>gen_ai.*</code>, OpenInference, and OpenLLMetry spans locally; run <code>tokenwhack otel env</code> or click <strong>Copy OTLP Env</strong>.</td>
               </tr>
             </tbody>
           </table>
