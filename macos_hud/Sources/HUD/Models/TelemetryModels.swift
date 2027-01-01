@@ -46,6 +46,10 @@ struct AuditReport: Codable {
     let clients: [ClientUsageItem]?
     let estimatedSavingsUsd: Double?
     let estimatedCloudCostUsd: Double?
+    let outputSharePct: Double?
+    let outputToUncachedRatio: Double?
+    let outputBloatTip: String?
+    let yieldMetrics: YieldMetricsInfo?
 
     enum CodingKeys: String, CodingKey {
         case sessionId = "session_id"
@@ -73,6 +77,26 @@ struct AuditReport: Codable {
         case clients
         case estimatedSavingsUsd = "estimated_savings_usd"
         case estimatedCloudCostUsd = "estimated_cloud_cost_usd"
+        case outputSharePct = "output_share_pct"
+        case outputToUncachedRatio = "output_to_uncached_ratio"
+        case outputBloatTip = "output_bloat_tip"
+        case yieldMetrics = "yield_metrics"
+    }
+}
+
+struct YieldMetricsInfo: Codable {
+    let commits: Int
+    let trackedRepos: Int
+    let uncachedTokensPerCommit: Int?
+    let outputTokensPerCommit: Int?
+    let zeroCommitBurnTokens: Int
+
+    enum CodingKeys: String, CodingKey {
+        case commits
+        case trackedRepos = "tracked_repos"
+        case uncachedTokensPerCommit = "uncached_tokens_per_commit"
+        case outputTokensPerCommit = "output_tokens_per_commit"
+        case zeroCommitBurnTokens = "zero_commit_burn_tokens"
     }
 }
 
@@ -426,6 +450,7 @@ struct HybridInfo: Codable {
     let editorDrift: EditorDriftInfo?
     let otelReceiver: OtelStatusInfo?
     let watchdog: WatchdogStatusInfo?
+    let runway: RunwayStatusInfo?
     let remoteScopeNote: String?
     let localBackends: [LocalBackend]?
     let autoPreempt: Bool?
@@ -444,10 +469,69 @@ struct HybridInfo: Codable {
         case editorDrift = "editor_drift"
         case otelReceiver = "otel_receiver"
         case watchdog
+        case runway
         case remoteScopeNote = "remote_scope_note"
         case localBackends = "local_backends"
         case autoPreempt = "auto_preempt"
         case summary
+    }
+}
+
+struct RunwayProviderInfo: Codable, Identifiable {
+    let id: String
+    let label: String
+    let planMode: String
+    let sourceType: String
+    let fiveHourUsedPct: Double
+    let fiveHourRemainingPct: Double?
+    let resetsInLabel: String
+    let weeklyUsedPct: Double
+    let weeklyRemainingPct: Double?
+    let weeklyCapOverrides5h: Bool?
+    let alertLevel: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, label
+        case planMode = "plan_mode"
+        case sourceType = "source_type"
+        case fiveHourUsedPct = "five_hour_used_pct"
+        case fiveHourRemainingPct = "five_hour_remaining_pct"
+        case resetsInLabel = "resets_in_label"
+        case weeklyUsedPct = "weekly_used_pct"
+        case weeklyRemainingPct = "weekly_remaining_pct"
+        case weeklyCapOverrides5h = "weekly_cap_overrides_5h"
+        case alertLevel = "alert_level"
+    }
+}
+
+struct RunwayRolloverNudge: Codable, Identifiable {
+    var id: String { "\(provider):\(sessionId)" }
+    let provider: String
+    let providerLabel: String
+    let sessionId: String
+    let message: String
+
+    enum CodingKeys: String, CodingKey {
+        case provider
+        case providerLabel = "provider_label"
+        case sessionId = "session_id"
+        case message
+    }
+}
+
+struct RunwayStatusInfo: Codable {
+    let providers: [RunwayProviderInfo]
+    let maxUsedPct: Double
+    let alertLevel: String
+    let shiftToLocalRecommended: Bool
+    let rolloverNudges: [RunwayRolloverNudge]?
+
+    enum CodingKeys: String, CodingKey {
+        case providers
+        case maxUsedPct = "max_used_pct"
+        case alertLevel = "alert_level"
+        case shiftToLocalRecommended = "shift_to_local_recommended"
+        case rolloverNudges = "rollover_nudges"
     }
 }
 

@@ -1278,12 +1278,16 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     else:
         status = "READY"
 
+    from tokenwhack.cache_guard import get_cache_guard_status
     from tokenwhack.otel_receiver import REMOTE_SCOPE_NOTE, get_otel_status
     from tokenwhack.routing_profiles import get_auto_preempt
+    from tokenwhack.runway import get_runway_status
     from tokenwhack.watchdog import get_watchdog_status
 
+    cache_guard_status = get_cache_guard_status()
     otel_status = get_otel_status()
     watchdog_status = get_watchdog_status()
+    runway_status = get_runway_status()
     if otel_status.get("enabled") and not otel_status.get("listening"):
         warnings.append(
             f"Reliable local telemetry (OTel) is enabled but not listening on {otel_status['host']}:{otel_status['port']}."
@@ -1321,6 +1325,8 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "editor_drift": editor_drift,
         "otel_receiver": otel_status,
         "watchdog": watchdog_status,
+        "runway": runway_status,
+        "cache_guard": cache_guard_status,
         "remote_scope_note": REMOTE_SCOPE_NOTE,
         "local_backends": check_local_backends(),
         "auto_preempt": get_auto_preempt(),

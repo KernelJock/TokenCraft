@@ -13,10 +13,6 @@ real_bin_dir = os.path.dirname(os.path.realpath(__file__))
 project_root = os.path.dirname(real_bin_dir)
 sys.path.insert(0, project_root)
 
-from tokenwhack.doctor import run_doctor
-from tokenwhack.init_project import init_project, print_init_report
-from tokenwhack.setup_env import apply_setup, inspect_setup_targets, scan_local_repos
-
 def main():
     parser = argparse.ArgumentParser(
         prog="tokenwhack",
@@ -34,6 +30,8 @@ def main():
     sub_init.add_argument("--skip-graphify", action="store_true", help="Skip running `graphify update .`")
     sub_init.add_argument("--with-rust-fixer", action="store_true", help="Create .agents/agents/rust-fixer.md even without Cargo.toml")
     sub_init.add_argument("--profile", choices=["conservative", "balanced", "aggressive"], default=None, help="Routing aggressiveness preset")
+    sub_init.add_argument("--concise-output", dest="concise_output", action="store_true", default=None, help="Include Output-Token Discipline minimal-diff rules")
+    sub_init.add_argument("--no-concise-output", dest="concise_output", action="store_false", help="Omit/remove Output-Token Discipline rules")
     sub_init.add_argument("--dry-run", action="store_true", help="Preview changes without writing files")
     sub_init.add_argument("--json", action="store_true", help="Output JSON report")
 
@@ -137,6 +135,42 @@ def main():
     sub_otel.add_argument("--port", type=int, default=None)
     sub_otel.add_argument("--json", action="store_true")
 
+    # runway
+    sub_runway = subparsers.add_parser("runway", help="Show multi-provider 5-hour & weekly quota runway and rollover nudges")
+    sub_runway.add_argument("--provider", choices=["antigravity", "claude_code", "codex", "opencode"], default=None)
+    sub_runway.add_argument("--plan", choices=["5h_weekly", "weekly_only"], default=None, help="Set provider plan mode")
+    sub_runway.add_argument("--budget-5h", type=int, default=None, help="Set 5-hour token budget for --provider")
+    sub_runway.add_argument("--budget-weekly", type=int, default=None, help="Set 7-day token budget for --provider")
+    sub_runway.add_argument("--json", action="store_true")
+
+    # statusline
+    sub_sl = subparsers.add_parser(
+        "statusline",
+        help="Sub-50ms in-terminal statusline for Claude Code & shells",
+        epilog=(
+            "Universal shell / tmux / Starship:\n"
+            "  tmux:     set -g status-right '#(tokenwhack statusline)'\n"
+            "  Starship: [custom.tokenwhack] command = \"tokenwhack statusline\" when = true\n"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sub_sl.add_argument("action", nargs="?", choices=["render", "install", "remove"], default="render")
+    sub_sl.add_argument("--dry-run", action="store_true")
+    sub_sl.add_argument("--force", action="store_true")
+    sub_sl.add_argument("--json", action="store_true")
+
+    # cache-guard
+    sub_cg = subparsers.add_parser("cache-guard", help="Manage Pre-Flight Cold-Cache Guard hooks for Claude Code & Codex CLI")
+    sub_cg.add_argument("action", choices=["enable", "disable", "status"])
+    sub_cg.add_argument("--client", choices=["all", "claude", "codex"], default="all")
+    sub_cg.add_argument("--dry-run", action="store_true")
+    sub_cg.add_argument("--json", action="store_true")
+
+    # hook (internal fast-path subcommands)
+    sub_hook = subparsers.add_parser("hook", help="Internal Claude Code & Codex CLI hook handlers")
+    sub_hook.add_argument("hook_name", choices=["cache-stop", "cache-submit"])
+    sub_hook.add_argument("--client", choices=["claude", "codex"], default="claude")
+
     # watchdog
     sub_wd = subparsers.add_parser("watchdog", help="Runaway loop, zero-Git-progress stall, and compaction-fatigue watchdog")
     sub_wd.add_argument("action", choices=["status", "test", "snooze", "dismiss", "config"])
@@ -214,15 +248,18 @@ def main():
     args = parser.parse_args()
 
     if args.command == "doctor":
+        from tokenwhack.doctor import run_doctor
         run_doctor(json_output=args.json)
     elif args.command == "init":
         import json
+        from tokenwhack.init_project import init_project, print_init_report
         report = init_project(
             args.path,
             skip_graphify=args.skip_graphify,
             with_rust_fixer=args.with_rust_fixer,
             dry_run=args.dry_run,
             routing_profile=args.profile,
+            concise_output=args.concise_output,
         )
         if args.json:
             print(json.dumps(report, indent=2))
@@ -258,6 +295,7 @@ def main():
         print(f"👉 Inline Embed Tag:\n<agent-embed src=\"file://{out_path}\"></agent-embed>")
     elif args.command == "setup":
         import json
+        from tokenwhack.setup_env import apply_setup, inspect_setup_targets
         if args.targets:
             res = apply_setup(args.targets, dry_run=args.dry_run)
         else:
@@ -268,6 +306,7 @@ def main():
             print(json.dumps(res, indent=2))
     elif args.command == "scan-repos":
         import json
+        from tokenwhack.setup_env import scan_local_repos
         res = scan_local_repos(roots=args.root)
         print(json.dumps(res, indent=2))
     elif args.command == "benchmark":
@@ -420,6 +459,62 @@ def main():
                     print("  BYOA / Agent Env:")
                     for line in env_info["snippet"].splitlines():
                         print(f"    {line}")
+    elif args.command == "runway":
+        import json
+        from tokenwhack.runway import configure_runway, get_runway_status
+        if args.provider and (args.plan or args.budget_5h is not None or args.budget_weekly is not None):
+            configure_runway(
+                provider=args.provider,
+                plan_mode=args.plan,
+                budget_5h=args.budget_5h,
+                budget_weekly=args.budget_weekly,
+            )
+        rw = get_runway_status()
+        if args.json:
+            print(json.dumps(rw, indent=2))
+        else:
+            providers = rw.get("providers") or []
+            if not providers:
+                print("No active provider quota telemetry yet.")
+            for p in providers:
+                mode_tag = "Weekly Only" if p["plan_mode"] == "weekly_only" else f"5h {p['five_hour_used_pct']}% (resets {p['resets_in_label']})"
+                cap_note = " [Weekly Cap Overrides 5h]" if p.get("weekly_cap_overrides_5h") else ""
+                print(f"  {p['label']} [{p['source_type']}]: {mode_tag} · Weekly {p['weekly_used_pct']}%{cap_note}")
+            for n in rw.get("rollover_nudges") or []:
+                print(f"  ⚠️  {n['provider_label']}: {n['message']}")
+            if rw.get("shift_to_local_recommended"):
+                print("  💡 High quota burn (>=80%) — run `tokenwhack set-routing aggressive` to shift more edits to local GPU.")
+    elif args.command == "statusline":
+        import json
+        from tokenwhack.statusline import install_statusline, remove_statusline, render_statusline
+        if args.action == "install":
+            print(json.dumps(install_statusline(dry_run=args.dry_run, force=args.force), indent=2))
+        elif args.action == "remove":
+            print(json.dumps(remove_statusline(dry_run=args.dry_run), indent=2))
+        else:
+            print(render_statusline())
+    elif args.command == "cache-guard":
+        import json
+        from tokenwhack.cache_guard import disable_cache_guard, enable_cache_guard, get_cache_guard_status
+        if args.action == "enable":
+            res = enable_cache_guard(dry_run=args.dry_run, client=args.client)
+            print(json.dumps(res, indent=2))
+            if res.get("codex_note") and not args.json:
+                print(res["codex_note"])
+        elif args.action == "disable":
+            print(json.dumps(disable_cache_guard(dry_run=args.dry_run, client=args.client), indent=2))
+        else:
+            print(json.dumps(get_cache_guard_status(), indent=2))
+    elif args.command == "hook":
+        import json
+        from tokenwhack.cache_guard import evaluate_cache_submit, record_cache_stop
+        if args.hook_name == "cache-stop":
+            record_cache_stop(client=args.client)
+        else:
+            res = evaluate_cache_submit(client=args.client)
+            if not res.get("allow", True):
+                print(res["message"], file=sys.stderr)
+                sys.exit(2)
     elif args.command == "watchdog":
         import json
         from tokenwhack.watchdog import (

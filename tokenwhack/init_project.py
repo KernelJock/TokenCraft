@@ -11,6 +11,7 @@ from typing import Dict, List, Any, Optional
 from tokenwhack.backup import snapshot_file
 from tokenwhack.routing_profiles import (
     get_active_routing_profile,
+    get_concise_output_enabled,
     render_routing_section,
     upsert_routing_section,
 )
@@ -50,6 +51,8 @@ GEMINI_ROUTING_SECTION = """## Local-First Routing (Antigravity)
 
 HYGIENE_START_MARKER = "<!-- tokenwhack:hygiene:start -->"
 HYGIENE_END_MARKER = "<!-- tokenwhack:hygiene:end -->"
+CONCISE_START_MARKER = "<!-- tokenwhack:concise-output:start -->"
+CONCISE_END_MARKER = "<!-- tokenwhack:concise-output:end -->"
 CRAFT_START_MARKER = "<!-- tokenwhack:craft-anything:start -->"
 CRAFT_END_MARKER = "<!-- tokenwhack:craft-anything:end -->"
 
@@ -61,6 +64,14 @@ GEMINI_HYGIENE_SECTION = f"""{HYGIENE_START_MARKER}
 - Run `cargo check --message-format=short` instead of verbose `cargo build` when checking syntax.
 - Remind me to run `/compact` (or start a fresh session) after finishing major multi-file discovery or architectural planning before starting implementation edits.
 {HYGIENE_END_MARKER}"""
+
+CONCISE_OUTPUT_SECTION = f"""{CONCISE_START_MARKER}
+## Output-Token Discipline
+
+- Prefer targeted diffs and minimal patches over rewriting unchanged sections of files.
+- Keep post-edit summaries to 1–3 concise bullets; skip restating code already written unless asked.
+- Avoid duplicating large file contents or raw command output in responses.
+{CONCISE_END_MARKER}"""
 
 CRAFT_ANYTHING_SECTION = f"""{CRAFT_START_MARKER}
 ## Craft Anything Routing (Study → Build → Check)
@@ -196,14 +207,28 @@ def _ensure_lines(path: str, header: str, patterns: List[str], dry_run: bool, re
         report["created"].append(path)
 
 
+def _remove_marked_block(
+    existing_text: str,
+    start_marker: str,
+    end_marker: str,
+) -> str:
+    if start_marker not in existing_text or end_marker not in existing_text:
+        return existing_text
+    pattern = re.compile(r"\n*" + re.escape(start_marker) + r".*?" + re.escape(end_marker) + r"\n*", re.DOTALL)
+    cleaned = pattern.sub("\n\n", existing_text, count=1).rstrip()
+    return (cleaned + "\n") if cleaned else ""
+
+
 def _ensure_markdown_sections(
     path: str,
     title: str,
     dry_run: bool,
     report: Dict[str, Any],
     routing_profile: Optional[str] = None,
+    concise_output: Optional[bool] = None,
 ):
     profile_id = routing_profile or get_active_routing_profile()
+    use_concise = get_concise_output_enabled() if concise_output is None else bool(concise_output)
     existed = os.path.exists(path)
     existing_text = ""
     if existed:
@@ -212,6 +237,8 @@ def _ensure_markdown_sections(
 
     if not existed:
         new_text = f"# {title}\n\n{render_routing_section(profile_id)}\n\n{GEMINI_HYGIENE_SECTION}\n"
+        if use_concise:
+            new_text = f"{new_text}\n{CONCISE_OUTPUT_SECTION}\n"
     else:
         new_text = existing_text
         if (
@@ -226,6 +253,16 @@ def _ensure_markdown_sections(
             GEMINI_HYGIENE_SECTION,
             "## Context Hygiene",
         )
+        if use_concise:
+            new_text = _upsert_marked_block(
+                new_text,
+                CONCISE_START_MARKER,
+                CONCISE_END_MARKER,
+                CONCISE_OUTPUT_SECTION,
+                "## Output-Token Discipline",
+            )
+        else:
+            new_text = _remove_marked_block(new_text, CONCISE_START_MARKER, CONCISE_END_MARKER)
 
     if existed and new_text == existing_text:
         report["unchanged"].append(path)
@@ -253,8 +290,16 @@ def _ensure_gemini_md(
     dry_run: bool,
     report: Dict[str, Any],
     routing_profile: Optional[str] = None,
+    concise_output: Optional[bool] = None,
 ):
-    _ensure_markdown_sections(path, f"{repo_name} Workspace Rules", dry_run, report, routing_profile=routing_profile)
+    _ensure_markdown_sections(
+        path,
+        f"{repo_name} Workspace Rules",
+        dry_run,
+        report,
+        routing_profile=routing_profile,
+        concise_output=concise_output,
+    )
 
 
 def init_project(
@@ -263,6 +308,7 @@ def init_project(
     with_rust_fixer: bool = False,
     dry_run: bool = False,
     routing_profile: Optional[str] = None,
+    concise_output: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Bootstraps hybrid local-first rules, ignores, agent, and graphify index in target_dir."""
     profile_id = routing_profile or get_active_routing_profile()
@@ -327,6 +373,7 @@ def init_project(
         dry_run,
         report,
         routing_profile=routing_profile,
+        concise_output=concise_output,
     )
     _ensure_markdown_sections(
         os.path.join(root, "AGENTS.md"),
@@ -334,6 +381,7 @@ def init_project(
         dry_run,
         report,
         routing_profile=routing_profile,
+        concise_output=concise_output,
     )
     _ensure_markdown_sections(
         os.path.join(root, "CLAUDE.md"),
@@ -341,6 +389,7 @@ def init_project(
         dry_run,
         report,
         routing_profile=routing_profile,
+        concise_output=concise_output,
     )
     if is_craft_anything:
         for md_name in ("AGENTS.md", "CLAUDE.md"):
@@ -372,14 +421,30 @@ def init_project(
                     report["updated"].append(md_path)
 
     # 3b. Cursor (.cursor/rules/tokenwhack.mdc) & Windsurf (.windsurfrules) if installed
+    use_concise = get_concise_output_enabled() if concise_output is None else bool(concise_output)
     if os.path.isdir("/Applications/Cursor.app") or os.path.isdir(os.path.expanduser("~/.cursor")):
         mdc_path = os.path.join(root, ".cursor", "rules", "tokenwhack.mdc")
         mdc_content = (
             "---\ndescription: TokenWhack local-first routing and context hygiene\nalwaysApply: true\n---\n\n"
             f"{render_routing_section(profile_id)}\n\n{GEMINI_HYGIENE_SECTION}\n"
         )
+        if use_concise:
+            mdc_content = f"{mdc_content}\n{CONCISE_OUTPUT_SECTION}\n"
         if os.path.exists(mdc_path):
-            report["unchanged"].append(mdc_path)
+            existing_mdc = open(mdc_path, "r", encoding="utf-8").read()
+            new_mdc = (
+                _upsert_marked_block(existing_mdc, CONCISE_START_MARKER, CONCISE_END_MARKER, CONCISE_OUTPUT_SECTION, "## Output-Token Discipline")
+                if use_concise
+                else _remove_marked_block(existing_mdc, CONCISE_START_MARKER, CONCISE_END_MARKER)
+            )
+            if new_mdc == existing_mdc:
+                report["unchanged"].append(mdc_path)
+            else:
+                if not dry_run:
+                    snapshot_file(mdc_path)
+                    with open(mdc_path, "w", encoding="utf-8") as f:
+                        f.write(new_mdc)
+                report["updated"].append(mdc_path)
         else:
             if not dry_run:
                 os.makedirs(os.path.dirname(mdc_path), exist_ok=True)
@@ -395,6 +460,7 @@ def init_project(
             dry_run,
             report,
             routing_profile=routing_profile,
+            concise_output=concise_output,
         )
 
     # 4. .agents/agents/rust-fixer.md (when Cargo.toml exists or explicitly requested)

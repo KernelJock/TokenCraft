@@ -68,6 +68,8 @@ final class TokenWhackService: ObservableObject {
     @Published var copiedOtlpEnv: Bool = false
     @Published var showOtelHelp: Bool = false
     @Published var watchdogAlerts: [WatchdogAlertItem] = []
+    @Published var runway: RunwayStatusInfo?
+    @Published var previousRoutingProfileBeforeShift: String?
     private var notifiedWatchdogIds: Set<String> = []
 
     static let sponsorURL = URL(string: "https://github.com/sponsors/TheronSmash")!
@@ -167,6 +169,7 @@ final class TokenWhackService: ObservableObject {
                 editorDrift: nil,
                 otelReceiver: nil,
                 watchdog: nil,
+                runway: nil,
                 remoteScopeNote: nil,
                 localBackends: [
                     LocalBackend(name: "Ollama", url: "http://127.0.0.1:11434", running: true, models: ["gemma4-26b-24k:latest"]),
@@ -431,7 +434,17 @@ final class TokenWhackService: ObservableObject {
                 ClientUsageItem(name: "Local GPU", tokens: 1_240_000, kind: "local"),
             ],
             estimatedSavingsUsd: 18.40,
-            estimatedCloudCostUsd: 14.20
+            estimatedCloudCostUsd: 14.20,
+            outputSharePct: 18.4,
+            outputToUncachedRatio: 0.23,
+            outputBloatTip: nil,
+            yieldMetrics: YieldMetricsInfo(
+                commits: 4,
+                trackedRepos: 2,
+                uncachedTokensPerCommit: 12500,
+                outputTokensPerCommit: 4200,
+                zeroCommitBurnTokens: 0
+            )
         )
     }
 
@@ -687,6 +700,7 @@ final class TokenWhackService: ObservableObject {
                     }
                     let alerts = report.hybrid?.watchdog?.activeAlerts ?? []
                     self.watchdogAlerts = alerts
+                    self.runway = report.hybrid?.runway
                     for alert in alerts where !self.notifiedWatchdogIds.contains(alert.id) {
                         self.notifiedWatchdogIds.insert(alert.id)
                         self.sendMacNotification(title: "TokenWhack Watchdog", body: alert.message)
@@ -696,6 +710,19 @@ final class TokenWhackService: ObservableObject {
                 }
             }
         }
+    }
+
+    func shiftToLocalAggressive() {
+        if routingProfile != "aggressive" {
+            previousRoutingProfileBeforeShift = routingProfile
+            setRoutingProfile("aggressive")
+        }
+    }
+
+    func revertLocalShift() {
+        let prev = previousRoutingProfileBeforeShift ?? "balanced"
+        previousRoutingProfileBeforeShift = nil
+        setRoutingProfile(prev)
     }
 
     func setRoutingProfile(_ profile: String) {

@@ -737,6 +737,29 @@ def _finalize_audit(
     rtk_saved_usd = (float(rtk_saved) / 1_000_000.0) * 1.25
     agg["estimated_savings_usd"] = round(cache_saved + local_saved + rtk_saved_usd, 2)
 
+    out_tok = int(agg.get("output_tokens", 0) or 0)
+    in_tok = int(agg.get("input_tokens", 0) or 0)
+    non_cached = in_tok + out_tok
+    output_share_pct = round((float(out_tok) / float(non_cached)) * 100.0, 1) if non_cached > 0 else 0.0
+    output_to_uncached_ratio = round(float(out_tok) / float(in_tok), 2) if in_tok > 0 else 0.0
+    agg["output_share_pct"] = output_share_pct
+    agg["output_to_uncached_ratio"] = output_to_uncached_ratio
+    agg["output_bloat_tip"] = (
+        f"Output tokens are {output_share_pct}% of non-cached tokens (>35%) — enable minimal-diff rules."
+        if (output_share_pct > 35.0 and out_tok >= 1000)
+        else None
+    )
+
+    from tokenwhack.yield_metrics import compute_yield_metrics
+
+    repo_paths = [r.get("path") for r in (agg.get("repo_breakdown") or []) if r.get("path")]
+    agg["yield_metrics"] = compute_yield_metrics(
+        repo_paths=repo_paths,
+        uncached_tokens=in_tok,
+        output_tokens=out_tok,
+        since_utc=since_utc,
+    )
+
     return agg
 
 
@@ -959,6 +982,19 @@ def print_audit_report(data: Dict[str, Any]):
     print(f"  Uncached input:   {data.get('input_tokens', 0):,}")
     print(f"  Cache read:       {data.get('cache_read_tokens', 0):,} ({data.get('cache_hit_rate', 0.0)}% hit rate)")
     print(f"  Output:           {data.get('output_tokens', 0):,}")
+    print(f"  Output share:     {data.get('output_share_pct', 0.0)}% ({data.get('output_to_uncached_ratio', 0.0)}x uncached input)")
+    if data.get("output_bloat_tip"):
+        print(f"  Tip:              {data['output_bloat_tip']}")
+    ym = data.get("yield_metrics") or {}
+    if ym:
+        commits = int(ym.get("commits", 0) or 0)
+        upc = ym.get("uncached_tokens_per_commit")
+        opc = ym.get("output_tokens_per_commit")
+        upc_str = f"{upc:,}" if upc is not None else "N/A"
+        opc_str = f"{opc:,}" if opc is not None else "N/A"
+        print(f"  Tokens / Commit:  {upc_str} uncached · {opc_str} output ({commits} commits)")
+        if commits == 0 and ym.get("zero_commit_burn_tokens", 0) > 0:
+            print(f"  Zero-Commit Burn: {ym['zero_commit_burn_tokens']:,} tokens")
     print(f"  Billed tokens:    {data.get('billed_tokens', 0):,}")
     print(f"  Total context:    {data.get('total_cloud_tokens', 0):,}")
     cloud_models = data.get("cloud_models") or {}

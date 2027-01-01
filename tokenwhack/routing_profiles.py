@@ -87,6 +87,21 @@ def get_auto_preempt(config_path: Optional[str] = None) -> bool:
     return True
 
 
+def get_concise_output_enabled(config_path: Optional[str] = None) -> bool:
+    cfg = load_config(config_path=config_path)
+    val = cfg.get("concise_output")
+    if isinstance(val, bool):
+        return val
+    return True
+
+
+def set_concise_output_enabled(enabled: bool, config_path: Optional[str] = None) -> Dict[str, Any]:
+    cfg = load_config(config_path=config_path)
+    cfg["concise_output"] = bool(enabled)
+    path = save_config(cfg, config_path=config_path)
+    return {"ok": True, "concise_output": cfg["concise_output"], "config_path": path}
+
+
 def set_auto_preempt(enabled: bool, config_path: Optional[str] = None) -> Dict[str, Any]:
     cfg = load_config(config_path=config_path)
     cfg["auto_preempt"] = bool(enabled)

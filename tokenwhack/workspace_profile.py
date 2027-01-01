@@ -10,8 +10,10 @@ from tokenwhack.init_project import init_project
 from tokenwhack.routing_profiles import (
     ROUTING_PROFILES,
     get_active_routing_profile,
+    get_concise_output_enabled,
     load_config,
     recommended_ollama_concurrency,
+    set_concise_output_enabled,
 )
 from tokenwhack.setup_env import MCP_PROFILES, apply_mcp_profile, set_routing_profile
 
@@ -77,6 +79,7 @@ def export_workspace_profile(
         ],
         "swarm_max_local_agents": conc["num_parallel"],
         "craft_anything": has_craft_json,
+        "concise_output": get_concise_output_enabled(),
     }
 
     dst = os.path.abspath(os.path.expanduser(out_path)) if out_path else os.path.join(root, DEFAULT_PROFILE_FILENAME)
@@ -132,11 +135,16 @@ def apply_workspace_profile(
         set_routing_profile(routing_profile)
     actions.append(f"{'Would set' if dry_run else 'Set'} routing profile: {routing_profile}")
 
+    concise_val = data.get("concise_output") if isinstance(data.get("concise_output"), bool) else None
+    if concise_val is not None and not dry_run:
+        set_concise_output_enabled(concise_val)
+
     init_report = init_project(
         root,
         skip_graphify=True,
         dry_run=dry_run,
         routing_profile=routing_profile,
+        concise_output=concise_val,
     )
     actions.append(
         f"{'Would update' if dry_run else 'Updated'} repo rules/ignores "

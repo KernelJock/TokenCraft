@@ -134,7 +134,7 @@ ln -sf "$(pwd)/bin/tokenwhack" ~/.local/bin/tokenwhack
 | `tokenwhack doctor [--json]` | Audits Apple Silicon RAM, Metal ceiling, Ollama/LM Studio/MLX, `rtk`, `graphify`, editors, and swap health |
 | `tokenwhack setup [--targets ...] [--dry-run] [--json]` | Inspects or deploys environment tuning, IDE plugins, `rtk`, `graphify-mcp`, and global routing rules |
 | `tokenwhack scan-repos [--json]` | Scans local developer folders for Git repos missing routing rules or Graphify code graphs |
-| `tokenwhack init [path] [--dry-run] [--skip-graphify] [--json]` | Deploys routing rules, ignore files, and `rust-fixer` subagent into a repository |
+| `tokenwhack init [path] [--dry-run] [--skip-graphify] [--concise-output\|--no-concise-output] [--json]` | Deploys routing rules, minimal-diff output discipline, ignore files, and `rust-fixer` subagent into a repository |
 | `tokenwhack build-graph [path] [--json]` | Builds or updates a repo's Graphify structural map |
 | `tokenwhack benchmark [--json]` | Measures live `tok/s` and Metal GPU offload % on Ollama, LM Studio, or Apple MLX |
 | `tokenwhack set-ctx <16k\|24k\|32k> [--json]` | Switches calibrated context preset in `agy-local` and `launchctl` |
@@ -154,6 +154,9 @@ ln -sf "$(pwd)/bin/tokenwhack" ~/.local/bin/tokenwhack
 | `tokenwhack clean-cache [--dry-run] [--json]` | Clears on-disk `oMLX`/`mlx_lm`/`llama-server` KV/prompt caches while preserving `.gguf` weights |
 | `tokenwhack set-battery-guard <on\|off> [--json]` | Steps down local routing by one tier on battery `<30%` or Low Power Mode |
 | `tokenwhack otel <enable\|disable\|status\|serve\|env> [--dry-run] [--port 4318] [--json]` | Manages the localhost-only (`127.0.0.1`) OTLP/HTTP JSON telemetry receiver and prints BYOA `OTEL_*` exports |
+| `tokenwhack runway [--provider ...] [--plan 5h_weekly\|weekly_only] [--json]` | Shows multi-provider 5-hour & weekly quota runway (`agy usage --json` + local `telemetry.db`), rollover nudges, and local step-up status |
+| `tokenwhack statusline [install\|remove] [--dry-run] [--force]` | Sub-50ms in-terminal statusline (tmux/Starship/Claude Code `statusLine`) |
+| `tokenwhack cache-guard <enable\|disable\|status> [--client all\|claude\|codex] [--dry-run]` | Manages Pre-Flight Cold-Cache Guard hooks (`Stop` + `UserPromptSubmit`) for Claude Code & Codex CLI |
 | `tokenwhack watchdog <status\|test\|snooze\|dismiss\|config> [--json]` | Checks, snoozes, or configures the runaway loop & compaction-fatigue watchdog |
 | `tokenwhack export [path] [--out tokenwhack.json] [--json]` | Exports a shareable, zero-secret `tokenwhack.json` workspace profile |
 | `tokenwhack apply [path] [--file tokenwhack.json] [--dry-run] [--json]` | Validates and applies a shareable `tokenwhack.json` workspace profile |

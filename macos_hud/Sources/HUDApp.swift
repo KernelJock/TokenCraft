@@ -55,6 +55,9 @@ struct HUDApp: App {
                     if service.staleGraphCount > 0 {
                         parts.append("↻\(service.staleGraphCount)")
                     }
+                    if let rw = service.runway, rw.maxUsedPct >= 80.0 {
+                        parts.append("\(Int(rw.maxUsedPct.rounded()))% quota")
+                    }
                     return parts.joined(separator: " · ")
                 }())
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))

@@ -524,6 +524,150 @@ struct MetricsTabView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             }
 
+            // Output Share stat (when available)
+            if let audit = service.audit, let outShare = audit.outputSharePct, (audit.outputTokens > 0 || audit.inputTokens > 0) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text("Output Share")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Spacer()
+                        Text("\(String(format: "%.1f", outShare))% · \(String(format: "%.2f", audit.outputToUncachedRatio ?? 0.0))× uncached")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(outShare > 35.0 ? .orange : .secondary)
+                    }
+                    if let tip = audit.outputBloatTip {
+                        Text(tip)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.orange)
+                    }
+                    if let ym = audit.yieldMetrics {
+                        HStack {
+                            Text("Tokens / Commit")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            if let upc = ym.uncachedTokensPerCommit {
+                                Text("\(formatCompact(upc)) uncached · \(ym.commits) commit\(ym.commits == 1 ? "" : "s")")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("N/A (0 commits · \(formatCompact(ym.zeroCommitBurnTokens)) burn)")
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .padding(7)
+                .background(Color.primary.opacity(0.04))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
+            // Multi-Provider 5h & Weekly Quota Runway
+            if let rw = service.runway, !rw.providers.isEmpty {
+                let hasLocalRuntime = (service.doctor?.ollama.running == true)
+                    || (service.doctor?.hybrid?.localBackends?.contains(where: { $0.running }) == true)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Quota Runway")
+                            .font(.system(size: 12, weight: .semibold))
+                        Spacer()
+                        if rw.maxUsedPct >= 80.0 {
+                            Text("\(Int(rw.maxUsedPct.rounded()))% peak")
+                                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background((rw.maxUsedPct >= 90.0 ? Color.red : Color.orange).opacity(0.16))
+                                .foregroundStyle(rw.maxUsedPct >= 90.0 ? .red : .orange)
+                                .clipShape(Capsule())
+                        }
+                    }
+
+                    ForEach(rw.providers) { p in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 5) {
+                                Text(p.label)
+                                    .font(.system(size: 11, weight: .semibold))
+                                Text(p.sourceType)
+                                    .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 1)
+                                    .background(Color.primary.opacity(0.08))
+                                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                                if p.weeklyCapOverrides5h == true {
+                                    Text("Weekly Cap Overrides 5h")
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(.red)
+                                }
+                                Spacer()
+                                if p.planMode != "weekly_only" {
+                                    Text("5h \(Int(p.fiveHourUsedPct.rounded()))% (\(p.resetsInLabel))")
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .foregroundStyle(p.fiveHourUsedPct >= 80.0 ? .orange : .secondary)
+                                }
+                                Text("Wk \(Int(p.weeklyUsedPct.rounded()))%")
+                                    .font(.system(size: 10.5, design: .monospaced))
+                                    .foregroundStyle(p.weeklyUsedPct >= 80.0 ? .orange : .secondary)
+                            }
+                            if p.planMode != "weekly_only" {
+                                GeometryReader { geo in
+                                    ZStack(alignment: .leading) {
+                                        Capsule().fill(Color.primary.opacity(0.10))
+                                        Capsule()
+                                            .fill(p.fiveHourUsedPct >= 90.0 ? Color.red : (p.fiveHourUsedPct >= 80.0 ? Color.orange : Color.blue))
+                                            .frame(width: geo.size.width * min(max(p.fiveHourUsedPct / 100.0, 0.0), 1.0))
+                                    }
+                                }
+                                .frame(height: 4)
+                            }
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(Color.primary.opacity(0.10))
+                                    Capsule()
+                                        .fill(p.weeklyUsedPct >= 90.0 ? Color.red : (p.weeklyUsedPct >= 80.0 ? Color.orange : Color.purple))
+                                        .frame(width: geo.size.width * min(max(p.weeklyUsedPct / 100.0, 0.0), 1.0))
+                                }
+                            }
+                            .frame(height: 3.5)
+                        }
+                    }
+
+                    if let nudges = rw.rolloverNudges, let first = nudges.first {
+                        Text("⚠️ \(first.providerLabel): \(first.message)")
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    if rw.shiftToLocalRecommended && hasLocalRuntime {
+                        HStack {
+                            if service.routingProfile != "aggressive" {
+                                Button("Shift to Local (Aggressive ≤6 files)") {
+                                    service.shiftToLocalAggressive()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.orange)
+                                .controlSize(.mini)
+                            } else if service.previousRoutingProfileBeforeShift != nil {
+                                Text("Shifted to Local (Aggressive ≤6)")
+                                    .font(.system(size: 10.5, weight: .medium))
+                                    .foregroundStyle(.green)
+                                Spacer()
+                                Button("Revert") {
+                                    service.revertLocalShift()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                            }
+                        }
+                    }
+                }
+                .padding(8)
+                .background(Color.primary.opacity(0.04))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
             // Scope note for remote cloud-sandboxed agents
             Text("Local metrics only — remote cloud-sandboxed agents (Codex Cloud, Claude Code Cloud) are outside local scope.")
                 .font(.system(size: 10.5))

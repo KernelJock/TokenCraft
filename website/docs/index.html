@@ -201,6 +201,13 @@
             <p>Watches active sessions on a rolling 5-minute window and flags runaway loops when uncached token burn hits <code>150K+</code> (or <code>12+</code> turns) with <strong>zero Git progress</strong> (unchanged <code>HEAD</code> and status/diff hash), plus gentle <strong>3× compaction-fatigue</strong> nudges. Includes cooldown suppression, <strong>Snooze 15m</strong>, <strong>Dismiss</strong>, and 1-click hidden <strong>Create Checkpoint</strong> actions. Inspect with <code>tokenwhack watchdog status</code> or test with <code>tokenwhack watchdog test</code>.</p>
           </article>
 
+          <article class="card" id="runway">
+            <div class="eyebrow">Quota Protection &amp; Output Discipline</div>
+            <h3>5-Hour &amp; Weekly Runway + Output-Token Discipline</h3>
+            <p>Tracks active 5-hour session clocks and 7-day burn across <strong>Antigravity</strong> (<code>Exact</code> via read-only <code>agy usage --json</code>, 3s timeout, 60s cache) and <strong>Claude Code / Codex CLI / OpenCode</strong> (<code>Est.</code> from local <code>telemetry.db</code>, supporting <code>5h_weekly</code> and <code>weekly_only</code> plan modes via <code>tokenwhack runway</code>). Warns on <strong>window-rollover traps</strong> (idle <code>≥80K</code> context sessions crossing a 5h reset) and offers 1-click <strong>Shift to Local (Aggressive ≤6 files)</strong> at <code>80%</code> burn. Also injects opt-in minimal-diff <strong>Output-Token Discipline</strong> rules (<code>--concise-output</code> / <code>--no-concise-output</code>), tracks <strong>Output Share %</strong> and Git-joined <strong>Tokens / Commit</strong> in <code>tokenwhack audit</code> and Metrics, provides a sub-50ms <code>tokenwhack statusline</code> (<code>install</code> / <code>remove</code>), and adds <strong>Pre-Flight Cold-Cache Guard</strong> hooks (<code>tokenwhack cache-guard enable|disable|status --client all|claude|codex</code>) for Claude Code and Codex CLI (approve once via <code>/hooks</code>).</p>
+            <p><strong>Universal Statusline (Codex CLI, OpenCode &amp; Antigravity terminals):</strong> Drop <code>tokenwhack statusline</code> into <code>tmux</code> (<code>set -g status-right '#(tokenwhack statusline)'</code>) or Starship (<code>[custom.tokenwhack] command = "tokenwhack statusline" when = true</code>) for live context, cache warmth, and local runtime status in any terminal.</p>
+          </article>
+
           <article class="card" id="ide-wiring">
             <div class="eyebrow">Cross-Editor Glue</div>
             <h3>12-Editor Registry &amp; CLI Tools</h3>

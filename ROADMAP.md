@@ -65,22 +65,37 @@ This roadmap tracks completed hardening, calibration, telemetry, and UI mileston
 
 ---
 
-## Next Up — High-Impact Efficiency, Quota Protection & Distribution *(Planned)*
+## `v0.8.2` — Output-Token Discipline & Multi-Provider 5h/Weekly Runway *(Completed)*
 
 ### 1. Output-Token Discipline (Minimal-Diff & Concise Output Rules)
 *Output tokens cost ~5× input tokens (and ~28× cached input) on frontier models.*
-- [ ] **Opt-In Minimal-Diff Directive:** Inject concise-output and targeted-patch rules into existing idempotent `tokenwhack:start/end` blocks (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/tokenwhack.mdc`, `.windsurfrules`)—discouraging full-file rewrites and verbose post-edit recaps.
-- [ ] **Output Share Metric:** Surface `Output Token %` and `Output-to-Input Ratio` in `tokenwhack audit` and the Metrics tab to verify that rule changes cut output bloat over time.
+- [x] **Opt-In Minimal-Diff Directive:** Injects concise-output and targeted-patch rules into idempotent `tokenwhack:concise-output:start/end` blocks (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/tokenwhack.mdc`, `.windsurfrules`), toggleable via `--concise-output` / `--no-concise-output` and `tokenwhack.json`.
+- [x] **Output Share Metric:** Surfaces `Output Token %` (`output_share_pct`) and `Output-to-Input Ratio` (`output_to_uncached_ratio`) in `tokenwhack audit` and the Metrics tab (flagging `>35%` output share).
 
 ### 2. Multi-Provider 5-Hour & Weekly Runway + Local Step-Up
 *Prevents mid-refactor lockouts across Antigravity, Claude Code, and Codex CLI.*
-- [ ] **Unified Runway Bar:** Track active 5-hour session windows and 7-day burn across supported providers:
-  - **Antigravity:** Read exact per-model-group 5-hour/weekly percentages and reset timers via `agy usage --json` (read-only, zero credentials).
-  - **Claude Code & Codex CLI:** Track active 5-hour session clocks (starting from first turn after reset) and 7-day burn from local `~/.tokenwhack/telemetry.db` (OTLP + JSONL), with auto-calibrated or user-set ceilings and a toggle for weekly-only plans (Claude Ultra / ChatGPT Pro).
-- [ ] **Window-Rollover Trap Nudge:** Warn before resuming a heavy idle session that crosses a 5-hour boundary so stale prefix re-reads don't immediately eat the fresh window.
-- [ ] **Closed-Loop Apple Silicon Fallback:** At **80% 5-hour burn** (or when a weekly pool approaches depletion), surface a 1-click **Shift to Local (`Aggressive ≤6 files`)** action so work continues on Ollama/MLX instead of stalling on a countdown.
+- [x] **Unified Runway Bar (`tokenwhack runway`):** Tracks active 5-hour session windows and 7-day burn across supported providers:
+  - **Antigravity:** Reads exact per-model-group 5-hour/weekly percentages and reset timers via `agy usage --json` (read-only, 3s timeout, 60s cache, zero credentials).
+  - **Claude Code, Codex CLI & OpenCode:** Tracks active 5-hour session clocks (anchored to first turn after reset) and 7-day burn from local `~/.tokenwhack/telemetry.db` (OTLP + JSONL), with auto-calibrated or user-set ceilings and `5h_weekly` vs. `weekly_only` plan modes.
+- [x] **Window-Rollover Trap Nudge:** Warns before resuming a heavy idle session (`≥80K` context) that crosses a 5-hour boundary so stale prefix re-reads don't eat the fresh window.
+- [x] **Closed-Loop Apple Silicon Fallback:** At **80% 5-hour or weekly burn**, surfaces a 1-click **Shift to Local (`Aggressive ≤6 files`)** action (with **Revert**) so work continues on Ollama/MLX instead of stalling on a countdown.
 
-### 3. Homebrew Cask Distribution
+---
+
+## Next Up — Planned Roadmap
+
+### Release A — Efficiency, Yield & Terminal Guardrails *(Completed)*
+- [x] **Output-Token Discipline:** Opt-in minimal-diff and concise-output rules inside idempotent `tokenwhack:concise-output:start/end` blocks (`--concise-output` / `--no-concise-output`), verified by `Output Share %` in `tokenwhack audit` and Metrics.
+- [x] **Tokens per Outcome:** Joins local Git commit history with `~/.tokenwhack/telemetry.db` to track **Tokens per Commit** (uncached + output) and **Zero-Commit Burn**—zero synthetic pricing required.
+- [x] **In-Terminal Statusline (`tokenwhack statusline`):** Sub-50ms stdlib command for Claude Code's `statusLine` (`~/.claude/settings.json`), showing live context %, cache state, and local MLX/Ollama status without leaving the terminal (`install`/`remove [--dry-run]`).
+- [x] **Pre-Flight Cold-Cache Guard:** Local `Stop` + `UserPromptSubmit` hooks (`tokenwhack cache-guard enable|disable|status`) that hold large (`>= 100K`) prompts once when prompt cache TTL has likely expired so you can `/compact` or press Enter again within 2m to confirm (auto-bypasses in headless `-p` mode and steps aside if `cold-cache-guard` or `Cache Tax` is already installed).
+
+### Release B — Multi-Provider Quotas Tab & Local Step-Up
+- [ ] **Multi-Provider Quota Engine (`tokenwhack runway`):** Combines optional `codexbar usage --json` (100+ providers, zero credentials stored in TokenWhack), native `agy usage --json` (Antigravity 5h/weekly pools), and local `telemetry.db` 5h/7d fallbacks (`Exact` vs. `Est.`).
+- [ ] **Dedicated Quotas Tab:** Pace labels (`room to spare`, `on pace`, `burning fast`), reset countdowns, `5h + Weekly` vs. `Weekly Only` plan modes, and a Focus Mode session budget.
+- [x] **Closed-Loop Apple Silicon Fallback:** 1-click **Shift to Local (`Aggressive ≤6 files`)** when an active provider hits 80% burn, plus 5-hour window-rollover awareness (to be wired into Cold-Cache Guard and `tokenwhack statusline`).
+
+### Distribution
 - [ ] **#7a Homebrew Cask (`brew install --cask theronsmash/tap/tokenwhack`)**
   - Publish `TheronSmash/homebrew-tap` with `Casks/tokenwhack.rb` and auto-update SHA256/version from `.github/workflows/release.yml` on every release tag.
 
@@ -88,6 +103,4 @@ This roadmap tracks completed hardening, calibration, telemetry, and UI mileston
 
 ## Future Exploration — Scoped Cockpit Controls
 
-### 4. Interactive Safety & Watchdog Approvals (Menu Bar / HUD)
-- [ ] Extend TokenWhack's existing **Safety Guard Hook** and **Runaway Loop Watchdog** to support scoped interactive approvals (via Claude Code `PermissionRequest` hooks with a strict fail-open heartbeat so a closed app never deadlocks a terminal).
-- [ ] Deliberately scoped to **high-risk shell actions and runaway-loop interventions**—avoiding noisy routine tool-call spam and preserving TokenWhack's calm macOS menu bar footprint.
+- [ ] **Scoped Interactive Approvals:** Extend TokenWhack's existing **Safety Guard Hook** and **Runaway Loop Watchdog** to support high-risk `PermissionRequest` approvals with a strict fail-open heartbeat so a closed app never deadlocks a terminal.
