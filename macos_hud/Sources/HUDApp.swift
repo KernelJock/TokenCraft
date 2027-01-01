@@ -24,13 +24,29 @@ struct HUDApp: App {
         }
     }
 
+    private static func loadMenuBarIcon() -> NSImage? {
+        guard let url = Bundle.module.url(forResource: "MenuBarIcon@2x", withExtension: "png")
+            ?? Bundle.module.url(forResource: "MenuBarIcon", withExtension: "png"),
+            let img = NSImage(contentsOf: url) else {
+            return nil
+        }
+        img.size = NSSize(width: 18, height: 18)
+        img.isTemplate = true
+        return img
+    }
+
     var body: some Scene {
         MenuBarExtra {
             HUDPopoverView(service: service)
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "cpu")
-                    .symbolRenderingMode(.monochrome)
+                if let menuIcon = Self.loadMenuBarIcon() {
+                    Image(nsImage: menuIcon)
+                        .renderingMode(.template)
+                } else {
+                    Image(systemName: "cpu")
+                        .symbolRenderingMode(.monochrome)
+                }
                 Text({
                     var parts = [service.menuBarLabel]
                     if service.queuedAgentsCount > 0 {
@@ -56,9 +72,17 @@ struct HUDPopoverView: View {
         VStack(alignment: .leading, spacing: 10) {
             // Header
             HStack(spacing: 8) {
-                Image(systemName: "bolt.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.blue)
+                if let url = Bundle.module.url(forResource: "AppIcon", withExtension: "png"),
+                   let appIcon = NSImage(contentsOf: url) {
+                    Image(nsImage: appIcon)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: 26, height: 26)
+                } else {
+                    Image(systemName: "bolt.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(.blue)
+                }
                 VStack(alignment: .leading, spacing: 1) {
                     Text("TokenWhack")
                         .font(.headline)

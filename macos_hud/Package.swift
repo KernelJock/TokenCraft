@@ -13,7 +13,10 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "TokenWhackHUD",
-            path: "Sources"
+            path: "Sources",
+            resources: [
+                .process("HUD/Resources")
+            ]
         )
     ]
 )
