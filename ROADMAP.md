@@ -65,7 +65,29 @@ This roadmap tracks completed hardening, calibration, telemetry, and UI mileston
 
 ---
 
-## Next — Distribution & Low-Friction Adoption *(Planned)*
+## Next Up — High-Impact Efficiency, Quota Protection & Distribution *(Planned)*
 
+### 1. Output-Token Discipline (Minimal-Diff & Concise Output Rules)
+*Output tokens cost ~5× input tokens (and ~28× cached input) on frontier models.*
+- [ ] **Opt-In Minimal-Diff Directive:** Inject concise-output and targeted-patch rules into existing idempotent `tokenwhack:start/end` blocks (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/tokenwhack.mdc`, `.windsurfrules`)—discouraging full-file rewrites and verbose post-edit recaps.
+- [ ] **Output Share Metric:** Surface `Output Token %` and `Output-to-Input Ratio` in `tokenwhack audit` and the Metrics tab to verify that rule changes cut output bloat over time.
+
+### 2. Multi-Provider 5-Hour & Weekly Runway + Local Step-Up
+*Prevents mid-refactor lockouts across Antigravity, Claude Code, and Codex CLI.*
+- [ ] **Unified Runway Bar:** Track active 5-hour session windows and 7-day burn across supported providers:
+  - **Antigravity:** Read exact per-model-group 5-hour/weekly percentages and reset timers via `agy usage --json` (read-only, zero credentials).
+  - **Claude Code & Codex CLI:** Track active 5-hour session clocks (starting from first turn after reset) and 7-day burn from local `~/.tokenwhack/telemetry.db` (OTLP + JSONL), with auto-calibrated or user-set ceilings and a toggle for weekly-only plans (Claude Ultra / ChatGPT Pro).
+- [ ] **Window-Rollover Trap Nudge:** Warn before resuming a heavy idle session that crosses a 5-hour boundary so stale prefix re-reads don't immediately eat the fresh window.
+- [ ] **Closed-Loop Apple Silicon Fallback:** At **80% 5-hour burn** (or when a weekly pool approaches depletion), surface a 1-click **Shift to Local (`Aggressive ≤6 files`)** action so work continues on Ollama/MLX instead of stalling on a countdown.
+
+### 3. Homebrew Cask Distribution
 - [ ] **#7a Homebrew Cask (`brew install --cask theronsmash/tap/tokenwhack`)**
   - Publish `TheronSmash/homebrew-tap` with `Casks/tokenwhack.rb` and auto-update SHA256/version from `.github/workflows/release.yml` on every release tag.
+
+---
+
+## Future Exploration — Scoped Cockpit Controls
+
+### 4. Interactive Safety & Watchdog Approvals (Menu Bar / HUD)
+- [ ] Extend TokenWhack's existing **Safety Guard Hook** and **Runaway Loop Watchdog** to support scoped interactive approvals (via Claude Code `PermissionRequest` hooks with a strict fail-open heartbeat so a closed app never deadlocks a terminal).
+- [ ] Deliberately scoped to **high-risk shell actions and runaway-loop interventions**—avoiding noisy routine tool-call spam and preserving TokenWhack's calm macOS menu bar footprint.
