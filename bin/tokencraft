@@ -125,10 +125,20 @@ def main():
     sub_update.add_argument("--json", action="store_true")
 
     # checkpoint
-    sub_cp = subparsers.add_parser("checkpoint", help="Create a local git checkpoint commit before big AI prompts")
+    sub_cp = subparsers.add_parser("checkpoint", help="Create, list, or restore detached git checkpoints (zero log/stash pollution)")
     sub_cp.add_argument("path", nargs="?", default=".", help="Repository path (default: current directory)")
-    sub_cp.add_argument("--message", type=str, default=None, help="Optional checkpoint commit message")
+    sub_cp.add_argument("--message", type=str, default=None, help="Optional checkpoint message")
+    sub_cp.add_argument("--list", action="store_true", help="List detached TokenCraft checkpoints")
+    sub_cp.add_argument("--restore", nargs="?", const="latest", default=None, help="Restore latest or named checkpoint ref")
     sub_cp.add_argument("--json", action="store_true")
+
+    # restore
+    sub_restore = subparsers.add_parser("restore", help="List or restore atomic config/rule backup snapshots")
+    sub_restore.add_argument("--latest", action="store_true", help="Restore the newest snapshot (default)")
+    sub_restore.add_argument("--id", type=str, default=None, help="Specific snapshot timestamp ID to restore")
+    sub_restore.add_argument("--list", action="store_true", help="List available backup snapshots")
+    sub_restore.add_argument("--dry-run", action="store_true", help="Preview files to restore without writing")
+    sub_restore.add_argument("--json", action="store_true")
 
     # git-init
     sub_git_init = subparsers.add_parser("git-init", help="Initialize a local Git repo in a folder (no GitHub account needed)")
@@ -340,17 +350,62 @@ def main():
                 print("No brew/uv managed tools found to upgrade.")
     elif args.command == "checkpoint":
         import json
-        from tokencraft.setup_env import create_git_checkpoint
-        res = create_git_checkpoint(args.path, message=args.message)
-        if args.json:
-            print(json.dumps(res, indent=2))
-        else:
-            if res["status"] == "clean":
-                print("Working tree is clean — nothing to checkpoint.")
-            elif res["ok"]:
-                print(f"Saved local checkpoint: {res['commit']} ({res['message']})")
+        from tokencraft.setup_env import create_git_checkpoint, list_git_checkpoints, restore_git_checkpoint
+        if args.list:
+            cps = list_git_checkpoints(args.path)
+            if args.json:
+                print(json.dumps({"checkpoints": cps}, indent=2))
+            elif not cps:
+                print("No detached TokenCraft checkpoints found.")
             else:
-                print(f"Checkpoint failed: {res.get('error', 'unknown error')}")
+                for cp in cps:
+                    print(f"  • {cp['commit']}  {cp['ref']}  {cp['message']}")
+        elif args.restore is not None:
+            ref = None if args.restore == "latest" else args.restore
+            res = restore_git_checkpoint(args.path, ref=ref)
+            if args.json:
+                print(json.dumps(res, indent=2))
+            elif res.get("ok"):
+                print(f"Restored working tree from {res['ref']}")
+            else:
+                print(f"Restore failed: {res.get('error', 'unknown error')}")
+                sys.exit(1)
+        else:
+            res = create_git_checkpoint(args.path, message=args.message)
+            if args.json:
+                print(json.dumps(res, indent=2))
+            else:
+                if res["status"] == "clean":
+                    print("Working tree is clean — nothing to checkpoint.")
+                elif res["ok"]:
+                    print(f"Saved detached checkpoint: {res['commit']} ({res.get('ref')})")
+                else:
+                    print(f"Checkpoint failed: {res.get('error', 'unknown error')}")
+                    sys.exit(1)
+    elif args.command == "restore":
+        import json
+        from tokencraft.backup import list_backups, restore_backup
+        if args.list:
+            snaps = list_backups()
+            if args.json:
+                print(json.dumps({"backups": snaps}, indent=2))
+            elif not snaps:
+                print("No TokenCraft backup snapshots found.")
+            else:
+                for s in snaps:
+                    print(f"  • {s['id']}  ({s['file_count']} file(s))")
+        else:
+            snap_id = args.id or "latest"
+            res = restore_backup(snapshot_id=snap_id, dry_run=args.dry_run)
+            if args.json:
+                print(json.dumps(res, indent=2))
+            elif res.get("ok"):
+                verb = "Would restore" if args.dry_run else "Restored"
+                print(f"{verb} {len(res['restored'])} file(s) from snapshot {res['snapshot_id']}")
+                for fpath in res["restored"]:
+                    print(f"  • {fpath}")
+            else:
+                print(f"Restore failed: {res.get('error', 'unknown error')}")
                 sys.exit(1)
     elif args.command == "git-init":
         import json

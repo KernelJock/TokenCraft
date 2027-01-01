@@ -36,7 +36,17 @@ def test_create_git_checkpoint_dirty_and_clean(tmp_path):
     assert created["ok"] is True
     assert created["status"] == "created"
     assert created["commit"]
+    assert created["ref"].startswith("refs/tokencraft/checkpoints/")
 
+    # Detached checkpoint must not pollute git log or stash stack
+    log = subprocess.run(["git", "-C", str(tmp_path), "log", "--oneline"], capture_output=True, text=True)
+    assert log.stdout.strip() == ""
+    stash = subprocess.run(["git", "-C", str(tmp_path), "stash", "list"], capture_output=True, text=True)
+    assert stash.stdout.strip() == ""
+
+    # Commit v1 so working tree becomes clean
+    subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-m", "init"], check=True, capture_output=True)
     clean = create_git_checkpoint(str(tmp_path))
     assert clean["ok"] is True
     assert clean["status"] == "clean"

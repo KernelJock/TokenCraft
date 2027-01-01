@@ -9,7 +9,7 @@
 
 Wiring **RTK**, **Graphify MCP**, **`llmfit`**, **`ast-grep` / `rg` / `fd`**, calibrated **Apple Silicon GPU** settings (**Ollama / Apple MLX**), and per-repo routing rules across half a dozen AI editors is tedious, brittle, and easy to miss. TokenCraft automates the entire open-source, local-first stack from your macOS menu bar, detects every missing piece across your tools and Git repos, and then gives you live telemetry to prove what your setup is actually saving.
 
-**100% local · Zero telemetry leaves your Mac.** · **[Read the Stack Guide &amp; Docs →](https://kerneljock.github.io/TokenCraft/docs/)**
+**100% local · Zero telemetry leaves your Mac.** · **[Stack Guide &amp; Docs](https://kerneljock.github.io/TokenCraft/docs/)** · **[Roadmap](ROADMAP.md)**
 
 ---
 
@@ -96,7 +96,7 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
 ### Download macOS App (Apple Silicon)
 Download the latest signed and notarized installer from **[GitHub Releases](https://github.com/KernelJock/TokenCraft/releases/latest)**:
 
-1. Download **`TokenCraft-0.6.1-arm64.dmg`**.
+1. Download **`TokenCraft-0.6.2-arm64.dmg`**.
 2. Open the DMG and drag **`TokenCraft.app`** into **Applications**.
 3. Launch **TokenCraft** from Applications (macOS 14+ on Apple Silicon), open the **Setup** tab, and deploy what's marked `MISSING`.
 
@@ -141,7 +141,8 @@ ln -sf "$(pwd)/bin/tokencraft" ~/.local/bin/tokencraft
 | `tokencraft toggle-mcp --editor <id> --server <name> --disable\|--enable [--json]` | Non-destructively disables or re-enables a noisy MCP server entry |
 | `tokencraft audit [--window session\|today\|7d\|30d\|all] [--json]` | Audits Cloud vs. Local + RTK usage, cache hit rate, bloat alerts, and per-repo breakdown |
 | `tokencraft dashboard [--window ...]` | Generates standalone HTML/SVG gauge cockpit |
-| `tokencraft checkpoint [path] [--message "..."] [--json]` | Creates a local git checkpoint commit (no push) before big AI prompts |
+| `tokencraft checkpoint [path] [--list] [--restore [ref]] [--json]` | Saves, lists, or restores detached checkpoints (`refs/tokencraft/checkpoints/*`) with zero `git log`/stash/hook pollution |
+| `tokencraft restore [--latest \| --id <ts>] [--list] [--dry-run] [--json]` | Lists or atomically restores TokenCraft config/rule backup snapshots |
 | `tokencraft git-init [path] [--json]` | Initializes a local Git repository in a plain folder (no GitHub account needed) |
 | `tokencraft update-tools [--dry-run] [--json]` | Refreshes `models_catalog.json` / `ide_registry.json` and upgrades installed `brew`/`uv` tools |
 | `tokencraft db-maint [--export out.csv] [--prune-days 90]` | Exports SQLite telemetry to CSV or prunes old events |

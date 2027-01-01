@@ -144,22 +144,29 @@ struct HUDPopoverView: View {
                         .buttonStyle(.plain)
                     }
 
-                    Text("1) Check Setup & deploy editor plugins  2) Add routing rules to your Git repos  3) Track live local/cloud savings.")
-                        .font(.system(size: 10))
+                    Text("Read-only scan complete — TokenCraft has not modified any files yet. Every change creates an automatic backup (`tokencraft restore --latest`).")
+                        .font(.system(size: 9.5))
                         .foregroundStyle(.secondary)
 
+                    if let doc = service.doctor {
+                        let missing = service.setupInspect?.unconfiguredCount ?? 0
+                        let taxStatus = doc.hybrid?.startupContextTax?.status ?? "lean"
+                        Text("Detected: \(doc.hardware.chip) (\(Int(round(doc.hardware.ramGb))) GB) · Ollama \(doc.ollama.running ? "Running" : "Stopped") · \(missing) missing · Startup Tax: \(taxStatus)")
+                            .font(.system(size: 9, design: .monospaced))
+                            .foregroundStyle(.primary.opacity(0.85))
+                            .lineLimit(2)
+                    }
+
                     HStack(spacing: 8) {
-                        Button("Go to Setup") {
+                        Button("Review Setup") {
                             service.selectedTab = .setup
                             service.dismissOnboarding()
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.mini)
 
-                        Button {
-                            service.openSponsorPage()
-                        } label: {
-                            Label("Sponsor TokenCraft", systemImage: "heart")
+                        Button("Dismiss") {
+                            service.dismissOnboarding()
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.mini)

@@ -1,10 +1,12 @@
 """TokenCraft Project Bootstrapper: idempotent, append-only hybrid setup for repositories."""
 
 import os
+import re
 import shutil
 import subprocess
 from typing import Dict, List, Any, Optional
 
+from tokencraft.backup import snapshot_file
 from tokencraft.routing_profiles import (
     get_active_routing_profile,
     render_routing_section,
@@ -44,18 +46,41 @@ GEMINI_ROUTING_SECTION = """## Local-First Routing (Antigravity)
 - Keep cross-repo architecture, schema migrations, unfamiliar crate discovery, or edits spanning more than 3 files directly in the cloud session.
 - If `agy-local` fails to resolve an issue after 2 attempts, inspect `git diff` and take over directly in the cloud session."""
 
-GEMINI_HYGIENE_SECTION = """## Context Hygiene
+HYGIENE_START_MARKER = "<!-- tokencraft:hygiene:start -->"
+HYGIENE_END_MARKER = "<!-- tokencraft:hygiene:end -->"
+CRAFT_START_MARKER = "<!-- tokencraft:craft-anything:start -->"
+CRAFT_END_MARKER = "<!-- tokencraft:craft-anything:end -->"
+
+GEMINI_HYGIENE_SECTION = f"""{HYGIENE_START_MARKER}
+## Context Hygiene
 
 - Never read `target/`, `node_modules/`, `Cargo.lock`, or `package-lock.json`.
 - Prefer `rg`, `fd`, or `sg` (`ast-grep`) to locate symbols before reading full files.
 - Run `cargo check --message-format=short` instead of verbose `cargo build` when checking syntax.
-- Remind me to run `/compact` (or start a fresh session) after finishing major multi-file discovery or architectural planning before starting implementation edits."""
+- Remind me to run `/compact` (or start a fresh session) after finishing major multi-file discovery or architectural planning before starting implementation edits.
+{HYGIENE_END_MARKER}"""
 
-CRAFT_ANYTHING_SECTION = """## Craft Anything Routing (Study → Build → Check)
+CRAFT_ANYTHING_SECTION = f"""{CRAFT_START_MARKER}
+## Craft Anything Routing (Study → Build → Check)
 
 - Reserve cloud quota for initial **Study** architecture synthesis and multi-file planning.
 - Keep iterative **Build** and **Check** loops (compile fixes, unit tests, lint, and screenshot-diff verification) on the calibrated local Ollama or Apple MLX model via `~/.local/bin/agy-local`.
-- Run `/compact` between Check iterations and prefer Clean room mode over `craft-anything-cli mcp --all-tools` to preserve prompt cache."""
+- Run `/compact` between Check iterations and prefer Clean room mode over `craft-anything-cli mcp --all-tools` to preserve prompt cache.
+{CRAFT_END_MARKER}"""
+
+
+def _upsert_marked_block(existing_text: str, start_marker: str, end_marker: str, block: str, legacy_heading: str) -> str:
+    if start_marker in existing_text and end_marker in existing_text:
+        pattern = re.compile(re.escape(start_marker) + r".*?" + re.escape(end_marker), re.DOTALL)
+        return pattern.sub(block, existing_text, count=1)
+    if legacy_heading in existing_text:
+        return existing_text
+    if not existing_text.strip():
+        return block + "\n"
+    sep = "\n" if existing_text.endswith("\n") else "\n\n"
+    if existing_text.endswith("\n") and not existing_text.endswith("\n\n"):
+        sep = "\n"
+    return existing_text + sep + block + "\n"
 
 RUST_FIXER_AGENT = """---
 name: rust-fixer
@@ -142,6 +167,11 @@ def _ensure_lines(path: str, header: str, patterns: List[str], dry_run: bool, re
 
     if not dry_run:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        if existed:
+            try:
+                snapshot_file(path)
+            except Exception:
+                pass
         with open(path, "a" if existed else "w", encoding="utf-8") as f:
             if existed:
                 if existing_text and not existing_text.endswith("\n"):
@@ -178,11 +208,13 @@ def _ensure_markdown_sections(
         new_text = existing_text
         if "## Local-First Routing" not in new_text or (routing_profile is not None):
             new_text = upsert_routing_section(new_text, profile_id)
-        if "## Context Hygiene" not in new_text:
-            sep = "\n" if new_text.endswith("\n") else "\n\n"
-            if not new_text.endswith("\n\n"):
-                sep = "\n"
-            new_text = new_text + sep + GEMINI_HYGIENE_SECTION + "\n"
+        new_text = _upsert_marked_block(
+            new_text,
+            HYGIENE_START_MARKER,
+            HYGIENE_END_MARKER,
+            GEMINI_HYGIENE_SECTION,
+            "## Context Hygiene",
+        )
 
     if existed and new_text == existing_text:
         report["unchanged"].append(path)
@@ -190,6 +222,11 @@ def _ensure_markdown_sections(
 
     if not dry_run:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        if existed:
+            try:
+                snapshot_file(path)
+            except Exception:
+                pass
         with open(path, "w", encoding="utf-8") as f:
             f.write(new_text)
 
@@ -301,12 +338,22 @@ def init_project(
             if os.path.exists(md_path):
                 with open(md_path, "r", encoding="utf-8") as mf:
                     existing_md = mf.read()
-            if "## Craft Anything Routing" not in existing_md:
+            new_md = _upsert_marked_block(
+                existing_md,
+                CRAFT_START_MARKER,
+                CRAFT_END_MARKER,
+                CRAFT_ANYTHING_SECTION,
+                "## Craft Anything Routing",
+            )
+            if new_md != existing_md:
                 if not dry_run:
-                    with open(md_path, "a", encoding="utf-8") as mf:
-                        if existing_md and not existing_md.endswith("\n"):
-                            mf.write("\n")
-                        mf.write("\n" + CRAFT_ANYTHING_SECTION + "\n")
+                    if os.path.exists(md_path):
+                        try:
+                            snapshot_file(md_path)
+                        except Exception:
+                            pass
+                    with open(md_path, "w", encoding="utf-8") as mf:
+                        mf.write(new_md)
                 if md_path not in report["created"] and md_path not in report["updated"]:
                     report["updated"].append(md_path)
                 elif md_path in report["unchanged"]:

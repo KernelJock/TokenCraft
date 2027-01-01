@@ -5,7 +5,11 @@ import os
 import platform
 import shutil
 import subprocess
+import tempfile
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+
+from tokencraft.backup import snapshot_file
 
 from tokencraft.doctor import (
     check_agy_local,
@@ -429,6 +433,10 @@ def inspect_setup_targets() -> Dict[str, Any]:
 def _backup_file(path: str):
     if os.path.exists(path):
         shutil.copy2(path, f"{path}.bak")
+        try:
+            snapshot_file(path)
+        except Exception:
+            pass
 
 
 def _load_json_dict(path: str) -> Dict[str, Any]:
@@ -541,7 +549,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 plugin_json = {
                     "name": "tokencraft",
                     "displayName": "TokenCraft",
-                    "version": "0.6.1",
+                    "version": "0.6.2",
                     "description": "Local-first AI token telemetry cockpit, gauge dashboard, and hardware calibration doctor.",
                     "author": "TokenCraft",
                     "skills": ["skills/tokencraft"],
@@ -1087,7 +1095,7 @@ def init_git_repo(repo_path: str) -> Dict[str, Any]:
 
 
 def create_git_checkpoint(repo_path: str, message: Optional[str] = None) -> Dict[str, Any]:
-    """Creates a local git checkpoint commit (no push) if the working tree has changes."""
+    """Creates a detached checkpoint under refs/tokencraft/checkpoints/<ts> without touching HEAD, git log, stash, or hooks."""
     root = os.path.abspath(os.path.expanduser(repo_path))
     if not os.path.isdir(root):
         return {"ok": False, "status": "error", "error": f"Directory not found: {root}"}
@@ -1103,28 +1111,124 @@ def create_git_checkpoint(repo_path: str, message: Optional[str] = None) -> Dict
         if st.returncode != 0:
             return {"ok": False, "status": "error", "error": (st.stderr or "Not a git repository").strip()}
         if not st.stdout.strip():
-            return {"ok": True, "status": "clean", "commit": None, "message": None}
+            return {"ok": True, "status": "clean", "commit": None, "ref": None, "message": None}
 
         commit_msg = message or "chore: tokencraft checkpoint"
-        subprocess.run(["git", "-C", root, "add", "-A"], check=True, capture_output=True, timeout=15)
-        cm = subprocess.run(
-            ["git", "-C", root, "commit", "-m", commit_msg],
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
-        if cm.returncode != 0:
-            return {"ok": False, "status": "error", "error": (cm.stderr or cm.stdout).strip()}
-        rev = subprocess.run(
-            ["git", "-C", root, "rev-parse", "--short", "HEAD"],
+        env = os.environ.copy()
+        # Provide fallback author/committer identity only when git user.name/email are unset
+        for cfg_key, env_key, fallback in (
+            ("user.name", "GIT_AUTHOR_NAME", "TokenCraft"),
+            ("user.name", "GIT_COMMITTER_NAME", "TokenCraft"),
+            ("user.email", "GIT_AUTHOR_EMAIL", "tokencraft@local"),
+            ("user.email", "GIT_COMMITTER_EMAIL", "tokencraft@local"),
+        ):
+            if not env.get(env_key):
+                chk = subprocess.run(["git", "-C", root, "config", "--get", cfg_key], capture_output=True, text=True)
+                if chk.returncode != 0 or not chk.stdout.strip():
+                    env[env_key] = fallback
+
+        with tempfile.TemporaryDirectory(prefix="tokencraft_idx_") as tmpdir:
+            tmp_index = os.path.join(tmpdir, "index")
+            git_index = os.path.join(root, ".git", "index")
+            if os.path.exists(git_index):
+                shutil.copy2(git_index, tmp_index)
+            env["GIT_INDEX_FILE"] = tmp_index
+
+            subprocess.run(["git", "-C", root, "add", "-A"], check=True, capture_output=True, timeout=15, env=env)
+            tree_proc = subprocess.run(
+                ["git", "-C", root, "write-tree"],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=10,
+                env=env,
+            )
+            tree_sha = tree_proc.stdout.strip()
+
+        head_proc = subprocess.run(
+            ["git", "-C", root, "rev-parse", "--verify", "HEAD"],
             capture_output=True,
             text=True,
             timeout=5,
         )
-        sha = rev.stdout.strip() if rev.returncode == 0 else None
-        return {"ok": True, "status": "created", "commit": sha, "message": commit_msg}
+        commit_cmd = ["git", "-C", root, "commit-tree", tree_sha]
+        if head_proc.returncode == 0 and head_proc.stdout.strip():
+            commit_cmd.extend(["-p", head_proc.stdout.strip()])
+        commit_cmd.extend(["-m", commit_msg])
+
+        cm_proc = subprocess.run(commit_cmd, check=True, capture_output=True, text=True, timeout=10, env=env)
+        commit_sha = cm_proc.stdout.strip()
+
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+        ref_name = f"refs/tokencraft/checkpoints/{stamp}"
+        subprocess.run(
+            ["git", "-C", root, "update-ref", ref_name, commit_sha],
+            check=True,
+            capture_output=True,
+            timeout=5,
+        )
+        return {
+            "ok": True,
+            "status": "created",
+            "commit": commit_sha[:7],
+            "ref": ref_name,
+            "message": commit_msg,
+        }
     except Exception as exc:
         return {"ok": False, "status": "error", "error": str(exc)}
+
+
+def list_git_checkpoints(repo_path: str) -> List[Dict[str, str]]:
+    """Lists hidden detached TokenCraft checkpoints newest-first."""
+    root = os.path.abspath(os.path.expanduser(repo_path))
+    if not os.path.exists(os.path.join(root, ".git")):
+        return []
+    proc = subprocess.run(
+        [
+            "git",
+            "-C",
+            root,
+            "for-each-ref",
+            "--sort=-refname",
+            "--format=%(refname) %(objectname:short) %(subject)",
+            "refs/tokencraft/checkpoints/",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if proc.returncode != 0:
+        return []
+    items: List[Dict[str, str]] = []
+    for line in proc.stdout.splitlines():
+        parts = line.strip().split(" ", 2)
+        if len(parts) >= 2:
+            items.append({
+                "ref": parts[0],
+                "commit": parts[1],
+                "message": parts[2] if len(parts) > 2 else "",
+            })
+    return items
+
+
+def restore_git_checkpoint(repo_path: str, ref: Optional[str] = None) -> Dict[str, Any]:
+    """Restores working tree files from the latest (or named) detached checkpoint without moving HEAD."""
+    root = os.path.abspath(os.path.expanduser(repo_path))
+    if not os.path.exists(os.path.join(root, ".git")):
+        return {"ok": False, "error": "Not a Git repo."}
+    checkpoints = list_git_checkpoints(root)
+    if not checkpoints:
+        return {"ok": False, "error": "No TokenCraft checkpoints found in this repo."}
+    target_ref = ref or checkpoints[0]["ref"]
+    proc = subprocess.run(
+        ["git", "-C", root, "checkout", target_ref, "--", "."],
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    if proc.returncode != 0:
+        return {"ok": False, "error": (proc.stderr or proc.stdout).strip()}
+    return {"ok": True, "ref": target_ref, "restored": True}
 
 
 def update_tools(dry_run: bool = False) -> Dict[str, Any]:
