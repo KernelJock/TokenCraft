@@ -273,7 +273,6 @@ struct HUDPopoverView: View {
                         service.rebuildAllStaleGraphs()
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(.orange)
                     .controlSize(.mini)
                     .disabled(service.isUpdatingStaleGraphs)
                 }
