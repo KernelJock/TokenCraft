@@ -18,8 +18,8 @@ struct MetricsTabView: View {
 
                 if let savedUsd = service.audit?.estimatedSavingsUsd, savedUsd > 0 {
                     Text(String(format: "~$%.2f saved", savedUsd))
-                        .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                        .padding(.horizontal, 6)
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .background(Color.green.opacity(0.15))
                         .foregroundStyle(.green)
@@ -83,14 +83,14 @@ struct MetricsTabView: View {
                             .foregroundStyle(.blue)
                             .font(.caption)
                         Text("\(helpTitle): \(explanation)")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button {
                             service.expandedGaugeHelpTitle = nil
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.system(size: 8.5))
+                                .font(.system(size: 10))
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
@@ -105,14 +105,14 @@ struct MetricsTabView: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
                             Text("Token Usage Trend")
-                                .font(.system(size: 10.5, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                             Spacer()
                             HStack(spacing: 8) {
                                 Label("Cloud", systemImage: "circle.fill")
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 10.5))
                                     .foregroundStyle(.purple)
                                 Label("Local GPU", systemImage: "circle.fill")
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 10.5))
                                     .foregroundStyle(.blue)
                             }
                         }
@@ -136,7 +136,7 @@ struct MetricsTabView: View {
                                 AxisValueLabel {
                                     if let intVal = value.as(Int.self) {
                                         Text(formatCompact(intVal))
-                                            .font(.system(size: 8.5, design: .monospaced))
+                                            .font(.system(size: 10, design: .monospaced))
                                     }
                                 }
                             }
@@ -146,7 +146,7 @@ struct MetricsTabView: View {
                                 AxisValueLabel {
                                     if let strVal = value.as(String.self) {
                                         Text(strVal)
-                                            .font(.system(size: 8.5, design: .monospaced))
+                                            .font(.system(size: 10, design: .monospaced))
                                     }
                                 }
                             }
@@ -164,7 +164,7 @@ struct MetricsTabView: View {
                     let totalTok = max(topItems.reduce(0) { $0 + $1.tokens }, 1)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Compute Breakdown")
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
 
                         GeometryReader { geo in
                             HStack(spacing: 1.5) {
@@ -186,12 +186,12 @@ struct MetricsTabView: View {
                                         .fill(colorForKind(item.kind, index: idx))
                                         .frame(width: 6, height: 6)
                                     Text(shortModelName(item.name))
-                                        .font(.system(size: 9.5))
+                                        .font(.system(size: 11))
                                         .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                     Spacer()
                                     Text(formatCompact(item.tokens))
-                                        .font(.system(size: 9, design: .monospaced))
+                                        .font(.system(size: 10.5, design: .monospaced))
                                         .foregroundStyle(.primary)
                                 }
                             }
@@ -212,9 +212,9 @@ struct MetricsTabView: View {
                                         .fill(colorForKind(client.kind))
                                         .frame(width: 6, height: 6)
                                     Text(client.name)
-                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .font(.system(size: 11, weight: .semibold))
                                     Text(formatCompact(client.tokens))
-                                        .font(.system(size: 9.5, design: .monospaced))
+                                        .font(.system(size: 11, design: .monospaced))
                                         .foregroundStyle(.secondary)
                                 }
                                 .padding(.horizontal, 7)
@@ -252,7 +252,7 @@ struct MetricsTabView: View {
                             .foregroundStyle(.red)
                             .font(.caption)
                         Text(bloat.reason)
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(.primary)
                         Spacer()
                         Button("Copy /compact") {
@@ -266,33 +266,51 @@ struct MetricsTabView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
 
+                // OpenRouter Sticky Routing Tip on Low Cache Hit
+                let hasOpenRouter = (service.doctor?.hybrid?.startupContextTax?.openrouter?.configured == true)
+                    || (audit.modelBreakdown?.contains(where: { $0.name.lowercased().contains("openrouter") }) == true)
+                if hasOpenRouter && audit.cacheHitRate < 75.0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .foregroundStyle(.orange)
+                            .font(.caption)
+                        Text("Low cache hit on OpenRouter — verify session_id / prompt_cache_key sticky routing to avoid 1.25x cache-write & ~8x miss costs.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .padding(7)
+                    .background(Color.orange.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+
                 // 3 & 5. Top Workspaces & Actionable Missed Offloads
                 if let repos = audit.repoBreakdown, !repos.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text("Top Workspaces")
-                                .font(.system(size: 10.5, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                             Spacer()
                             Text("Cloud · Missed Local")
-                                .font(.system(size: 9))
+                                .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)
                         }
                         ForEach(repos.prefix(3)) { repo in
                             HStack(spacing: 6) {
                                 Image(systemName: repo.hasRules ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                                     .foregroundStyle(repo.hasRules ? .green : .orange)
-                                    .font(.system(size: 10))
+                                    .font(.system(size: 11.5))
                                 Text(repo.name)
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 11.5, weight: .medium))
                                     .lineLimit(1)
                                 Spacer()
                                 Text(formatCompact(repo.cloudTokens))
-                                    .font(.system(size: 9.5, design: .monospaced))
+                                    .font(.system(size: 11, design: .monospaced))
                                     .foregroundStyle(.secondary)
                                 if repo.missedLocal > 0 {
                                     Text("\(repo.missedLocal) missed")
-                                        .font(.system(size: 9, weight: .semibold))
-                                        .padding(.horizontal, 4)
+                                        .font(.system(size: 10, weight: .semibold))
+                                        .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
                                         .background(Color.orange.opacity(0.15))
                                         .foregroundStyle(.orange)
@@ -322,7 +340,7 @@ struct MetricsTabView: View {
                             .foregroundStyle(.orange)
                             .font(.caption)
                         Text("\(missed.totalMissed) turns could have run locally (\(missed.singleFileEdits) single-file, \(missed.repairLoops) repair loops)")
-                            .font(.system(size: 10))
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("Copy agy-local") {
@@ -344,7 +362,7 @@ struct MetricsTabView: View {
                             .foregroundStyle(.orange)
                             .font(.caption)
                         Text("Local Escalation Waste: \(waste.count) file\(waste.count == 1 ? "" : "s") edited locally \(waste.count == 1 ? "was" : "were") overwritten by cloud within 5 turns — consider Conservative routing.")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 11))
                             .foregroundStyle(.primary)
                         Spacer()
                     }
@@ -379,20 +397,20 @@ struct MetricsTabView: View {
                             .foregroundStyle(.orange)
                             .font(.caption)
                         Text("Every chat starts with ~\(formatCompact(tax.totalEstimatedTokens)) extra tokens")
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         Spacer()
                     }
                     if let summary = tax.plainSummary, !summary.isEmpty {
                         Text(summary)
-                            .font(.system(size: 8.5))
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     HStack(spacing: 4) {
                         Text("MCP Profile:")
-                            .font(.system(size: 8.5, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
                         ForEach(["minimal", "dev", "debug", "browser"], id: \.self) { prof in
                             Button(prof.capitalized) {
@@ -407,23 +425,23 @@ struct MetricsTabView: View {
                         ForEach(activeServers.prefix(4)) { srv in
                             HStack(spacing: 5) {
                                 Text(srv.name)
-                                    .font(.system(size: 9, design: .monospaced))
+                                    .font(.system(size: 11, design: .monospaced))
                                     .lineLimit(1)
                                 if srv.heavy == true {
                                     Text("HEAVY")
-                                        .font(.system(size: 7.5, weight: .bold))
-                                        .padding(.horizontal, 4)
+                                        .font(.system(size: 10, weight: .bold))
+                                        .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
                                         .background(Color.red.opacity(0.18))
                                         .foregroundStyle(.red)
                                         .clipShape(Capsule())
                                 }
                                 Text(srv.editorLabel)
-                                    .font(.system(size: 8.5))
+                                    .font(.system(size: 10.5))
                                     .foregroundStyle(.secondary)
                                 Spacer()
                                 Text("~\(srv.estimatedTokens) tok")
-                                    .font(.system(size: 8.5, design: .monospaced))
+                                    .font(.system(size: 10.5, design: .monospaced))
                                     .foregroundStyle(.secondary)
                                 Button("Turn Off") {
                                     service.toggleMcpServer(editor: srv.editor, server: srv.name, disable: true)
@@ -435,7 +453,7 @@ struct MetricsTabView: View {
                     }
                     ForEach(breakers.prefix(2)) { item in
                         Text("Cache tip: \(item.title)")
-                            .font(.system(size: 8.5))
+                            .font(.system(size: 11))
                             .foregroundStyle(.orange)
                             .lineLimit(1)
                     }
@@ -456,11 +474,11 @@ struct MetricsTabView: View {
                         Image(systemName: "cpu")
                             .foregroundStyle(.blue)
                         Text("\(doc.hardware.chip) · \(String(format: "%.0f", doc.hardware.ramGb)) GB RAM")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 12.5, weight: .semibold))
                         Spacer()
                         if let mem = doc.hybrid?.memoryThrashing {
                             Text(mem.thrashing ? "SWAP THRASH" : "GPU HEALTHY")
-                                .font(.system(size: 8.5, weight: .bold))
+                                .font(.system(size: 10, weight: .bold))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background((mem.thrashing ? Color.red : Color.green).opacity(0.15))
@@ -498,13 +516,19 @@ struct MetricsTabView: View {
                         .buttonStyle(.plain)
                         .foregroundStyle(.blue)
                     }
-                    .font(.system(size: 9.5))
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                 }
                 .padding(8)
                 .background(Color.primary.opacity(0.04))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             }
+
+            // Scope note for remote cloud-sandboxed agents
+            Text("Local metrics only — remote cloud-sandboxed agents (Codex Cloud, Claude Code Cloud) are outside local scope.")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary.opacity(0.85))
+                .fixedSize(horizontal: false, vertical: true)
 
             // Footer actions
             HStack {
@@ -528,7 +552,7 @@ struct MetricsTabView: View {
 
                 if let updated = service.lastUpdated {
                     Text(updated, style: .time)
-                        .font(.system(size: 10))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
             }

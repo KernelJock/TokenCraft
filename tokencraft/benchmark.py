@@ -43,6 +43,7 @@ def _benchmark_openai_compat(name: str, base_url: str, models: list) -> Dict[str
             "model": f"{name}: {target_model}",
             "num_ctx": 0,
             "tok_per_sec": tok_per_sec,
+            "cold_reload_sec": None,
             "gpu_offload_pct": None,
             "vram_gb": None,
             "status": f"{name} Active",
@@ -92,7 +93,9 @@ def run_benchmark(model: Optional[str] = None, num_ctx: Optional[int] = None) ->
 
     eval_count = int(res.get("eval_count", 0) or 0)
     eval_ns = int(res.get("eval_duration", 0) or 0)
+    load_ns = int(res.get("load_duration", 0) or 0)
     tok_per_sec = round(eval_count / (eval_ns / 1e9), 1) if eval_ns > 0 else 0.0
+    cold_reload_sec = round(load_ns / 1e9, 2) if load_ns > 0 else 0.0
 
     # Check /api/ps for VRAM vs total size
     gpu_pct = None
@@ -117,6 +120,7 @@ def run_benchmark(model: Optional[str] = None, num_ctx: Optional[int] = None) ->
         "model": target_model,
         "num_ctx": int(target_ctx),
         "tok_per_sec": tok_per_sec,
+        "cold_reload_sec": cold_reload_sec,
         "gpu_offload_pct": gpu_pct,
         "vram_gb": vram_gb,
         "status": status,
@@ -251,11 +255,30 @@ def _is_lmstudio_reachable() -> bool:
         return False
 
 
-def preempt_competing_runtimes(target: str = "mlx", dry_run: bool = False) -> Dict[str, Any]:
+def preempt_competing_runtimes(
+    target: str = "mlx",
+    dry_run: bool = False,
+    ram_gb: Optional[float] = None,
+) -> Dict[str, Any]:
     """Unloads competing local AI apps (Ollama, LM Studio, mlx_lm.server, oMLX) so one gets full GPU memory."""
+    from tokencraft.doctor import check_hardware
+    from tokencraft.routing_profiles import recommended_ollama_keep_alive
+
     tgt = target.lower().strip()
     if tgt not in ("mlx", "ollama", "all"):
         return {"ok": False, "error": f"Unknown target: {target} (expected mlx, ollama, or all)"}
+
+    if ram_gb is not None:
+        resolved_ram = float(ram_gb)
+    else:
+        try:
+            resolved_ram = round(
+                (os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")) / (1024 ** 3),
+                1,
+            )
+        except Exception:
+            resolved_ram = float(check_hardware().get("ram_gb") or 24.0)
+    keep_alive_rec = recommended_ollama_keep_alive(resolved_ram)
 
     unloaded_ollama: List[str] = []
     unloaded_lmstudio = False
@@ -353,6 +376,7 @@ def preempt_competing_runtimes(target: str = "mlx", dry_run: bool = False) -> Di
         "unloaded_lmstudio": unloaded_lmstudio,
         "stopped_mlx": stopped_mlx,
         "stopped_omlx": stopped_omlx,
+        "recommended_keep_alive": keep_alive_rec,
         "errors": errors,
         "message": message,
     }
@@ -382,6 +406,15 @@ def recommended_mlx_model(ram_gb: float) -> Dict[str, Any]:
     }
 
 
+def recommended_disk_cache_gb(ram_gb: float) -> float:
+    """Recommends an NVMe disk cache cap (GB) for oMLX / local prefix caching."""
+    if ram_gb >= 60:
+        return 16.0
+    if ram_gb >= 32:
+        return 8.0
+    return 4.0
+
+
 def build_mlx_serve_command(
     ram_gb: float = 24.0,
     model: Optional[str] = None,
@@ -390,9 +423,10 @@ def build_mlx_serve_command(
     port: int = 8080,
     profile: str = "mlx_lm",
     prompt_cache_gb: Optional[float] = None,
+    disk_cache_gb: Optional[float] = None,
     check_port: bool = True,
 ) -> Dict[str, Any]:
-    """Builds a calibrated mlx_lm.server or oMLX command with KV size, prompt cache, and port guard."""
+    """Builds a calibrated mlx_lm.server or oMLX command with KV size, prompt cache, NVMe cap, and port guard."""
     rec = recommended_mlx_model(ram_gb)
     cfg = load_config()
     selected_profile = "omlx" if str(profile).lower().strip() == "omlx" else "mlx_lm"
@@ -408,10 +442,15 @@ def build_mlx_serve_command(
         selected_cache_gb = float(prompt_cache_gb)
     prompt_cache_bytes = int(selected_cache_gb * (1024 ** 3))
 
+    raw_disk_gb = disk_cache_gb if disk_cache_gb is not None else cfg.get("mlx_disk_cache_gb")
+    selected_disk_cache_gb = max(0.5, float(raw_disk_gb if raw_disk_gb is not None else recommended_disk_cache_gb(ram_gb)))
+    disk_cache_bytes = int(selected_disk_cache_gb * (1024 ** 3))
+
     port_info = pick_free_port(port) if check_port else {"port": int(port), "collision": False, "note": None}
     selected_port = port_info["port"]
 
     if selected_profile == "omlx":
+        disk_cap_arg = str(int(selected_disk_cache_gb) if selected_disk_cache_gb.is_integer() else round(selected_disk_cache_gb, 1))
         argv = [
             "omlx",
             "serve",
@@ -419,8 +458,13 @@ def build_mlx_serve_command(
             str(selected_port),
             "--max-kv-size",
             str(selected_ctx),
+            "--disk-cache-max-gb",
+            disk_cap_arg,
         ]
-        cache_note = "oMLX handles dynamic prompt caching and multi-model routing automatically."
+        cache_note = (
+            f"oMLX handles dynamic prompt caching and multi-model routing automatically; "
+            f"NVMe disk cache capped at {selected_disk_cache_gb:g} GB."
+        )
     else:
         argv = [
             "mlx_lm.server",
@@ -452,6 +496,8 @@ def build_mlx_serve_command(
         "kv_bits": selected_kv_bits,
         "prompt_cache_gb": selected_cache_gb,
         "prompt_cache_bytes": prompt_cache_bytes,
+        "disk_cache_gb": selected_disk_cache_gb,
+        "disk_cache_bytes": disk_cache_bytes,
         "cache_note": cache_note,
         "argv": argv,
         "command": cmd_str,
@@ -521,6 +567,7 @@ def write_mlx_launchd_plist(
     num_ctx: int,
     kv_bits: int = 8,
     port: int = 8080,
+    disk_cache_gb: Optional[float] = None,
     plist_path: Optional[str] = None,
     log_dir: Optional[str] = None,
 ) -> Dict[str, Any]:
@@ -539,7 +586,7 @@ def write_mlx_launchd_plist(
     os.makedirs(resolved_log_dir, exist_ok=True)
 
     selected_kv_bits = 4 if int(kv_bits) == 4 else 8
-    plist_data = {
+    plist_data: Dict[str, Any] = {
         "Label": "com.tokencraft.mlx",
         "ProgramArguments": [
             mlx_bin,
@@ -557,6 +604,12 @@ def write_mlx_launchd_plist(
         "StandardOutPath": os.path.join(resolved_log_dir, "mlx_lm.out.log"),
         "StandardErrorPath": os.path.join(resolved_log_dir, "mlx_lm.err.log"),
     }
+    disk_cache_bytes: Optional[int] = None
+    if disk_cache_gb is not None:
+        disk_cache_bytes = int(max(0.5, float(disk_cache_gb)) * (1024 ** 3))
+        plist_data["EnvironmentVariables"] = {
+            "TOKENCRAFT_DISK_CACHE_MAX_BYTES": str(disk_cache_bytes),
+        }
     with open(dst, "wb") as f:
         plistlib.dump(plist_data, f)
 
@@ -567,4 +620,5 @@ def write_mlx_launchd_plist(
         "port": int(port),
         "max_kv_size": int(num_ctx),
         "kv_bits": selected_kv_bits,
+        "disk_cache_bytes": disk_cache_bytes,
     }

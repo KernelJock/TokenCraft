@@ -307,28 +307,49 @@ def check_search_tools():
 
 
 def check_craft_anything(workspace_dir: Optional[str] = None, home_dir: Optional[str] = None) -> dict:
-    """Checks Craft Anything CLI (`craft-anything-cli`), ~/.craft-anything, and active craft.json."""
+    """Checks ArtCraft / Craft Anything app, bundled CLI, ~/.craft-anything, and active craft.json."""
     home = home_dir or os.path.expanduser("~")
-    candidates = [
+    app_candidates = [
+        "/Applications/Craft Anything.app",
+        os.path.join(home, "Applications", "Craft Anything.app"),
+        "/Applications/ArtCraft.app",
+        os.path.join(home, "Applications", "ArtCraft.app"),
+    ]
+    app_path = next((p for p in app_candidates if os.path.isdir(p)), None)
+    app_installed = app_path is not None
+
+    bundled_candidates = [
+        "/Applications/Craft Anything.app/Contents/MacOS/craft-anything-cli",
+        os.path.join(home, "Applications", "Craft Anything.app", "Contents", "MacOS", "craft-anything-cli"),
+        "/Applications/ArtCraft.app/Contents/MacOS/craft-anything-cli",
+        os.path.join(home, "Applications", "ArtCraft.app", "Contents", "MacOS", "craft-anything-cli"),
+    ]
+    bundled_cli_path = next((p for p in bundled_candidates if os.path.exists(p) and os.access(p, os.X_OK)), None)
+
+    cli_candidates = [
         shutil.which("craft-anything-cli"),
-        os.path.expanduser("~/.local/bin/craft-anything-cli"),
+        os.path.join(home, ".local", "bin", "craft-anything-cli"),
         "/opt/homebrew/bin/craft-anything-cli",
         "/usr/local/bin/craft-anything-cli",
     ]
-    found_path = None
-    for cand in candidates:
-        if cand and os.path.exists(cand) and os.access(cand, os.X_OK):
-            found_path = cand
-            break
+    linked_path = next((p for p in cli_candidates if p and os.path.exists(p) and os.access(p, os.X_OK)), None)
+    cli_linked = linked_path is not None
+    found_path = linked_path or bundled_cli_path
 
     config_dir = os.path.join(home, ".craft-anything")
+    config_dir_exists = os.path.isdir(config_dir)
     ws = workspace_dir or os.getcwd()
     ws_has_craft_json = bool(ws and os.path.exists(os.path.join(ws, "craft.json")))
 
     return {
+        "detected": bool(app_installed or found_path is not None or config_dir_exists),
+        "app_installed": app_installed,
+        "app_path": app_path,
+        "bundled_cli_path": bundled_cli_path,
+        "cli_linked": cli_linked,
         "installed": found_path is not None,
         "path": found_path,
-        "config_dir_exists": os.path.isdir(config_dir),
+        "config_dir_exists": config_dir_exists,
         "workspace_has_craft_json": ws_has_craft_json,
         "note": (
             "Craft Anything runs `claude -p --strict-mcp-config`, isolating MCP servers to "
@@ -609,6 +630,231 @@ def check_swarm_concurrency(
     }
 
 
+def _detect_openrouter_config(home: str, env: Optional[dict] = None) -> dict:
+    """Detects OpenRouter routing, Tool search deferral, fan-out server tools, and hosted tools."""
+    environ = env if env is not None else os.environ
+    configured = False
+    tool_search_enabled = False
+    fanout_detected = set()
+    hosted_detected = set()
+    clients = set()
+
+    for key in ("OPENAI_BASE_URL", "ANTHROPIC_BASE_URL"):
+        val = str(environ.get(key) or "").lower()
+        if "openrouter.ai" in val:
+            configured = True
+            clients.add("env")
+    if str(environ.get("OPENROUTER_API_KEY") or "").strip():
+        configured = True
+    env_ts = str(environ.get("OPENROUTER_TOOL_SEARCH") or "").strip().lower()
+    if env_ts in ("1", "true", "on", "yes", "auto"):
+        tool_search_enabled = True
+
+    editor_files = [
+        ("opencode", os.path.join(home, ".config", "opencode", "opencode.json")),
+        ("claude_code", os.path.join(home, ".claude", "settings.json")),
+        ("cursor", os.path.join(home, ".cursor", "mcp.json")),
+        ("antigravity", os.path.join(home, ".gemini", "config", "mcp_config.json")),
+    ]
+    for client_id, path in editor_files:
+        if not os.path.exists(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8", errors="ignore") as f:
+                raw_text = f.read()
+            lowered = raw_text.lower()
+            if "openrouter" not in lowered:
+                continue
+            configured = True
+            clients.add(client_id)
+            data = json.loads(raw_text) if raw_text.strip().startswith("{") else {}
+            serialized = json.dumps(data).lower() if isinstance(data, dict) else lowered
+            if '"tool_search"' in serialized or '"toolsearch": true' in serialized or '"tool_search": true' in serialized:
+                tool_search_enabled = True
+            for tool in ("advisor", "fusion", "subagent"):
+                if f'"{tool}"' in serialized or f"openrouter/{tool}" in serialized:
+                    fanout_detected.add(tool)
+            for htool in ("shell", "web_fetch", "web_search"):
+                if f'"{htool}"' in serialized:
+                    hosted_detected.add(htool)
+        except Exception:
+            continue
+
+    return {
+        "configured": configured,
+        "tool_search_enabled": tool_search_enabled,
+        "fanout_tools_detected": sorted(fanout_detected),
+        "hosted_tools_detected": sorted(hosted_detected),
+        "clients": sorted(clients),
+    }
+
+
+def parse_pmset_battery(pmset_output: str, low_power_mode: Optional[bool] = None) -> dict:
+    """Parses `pmset -g batt` output into power source, battery %, and Low Power Mode state."""
+    text = pmset_output or ""
+    on_battery = "Battery Power" in text
+    pct = None
+    m = re.search(r"(\d{1,3})%", text)
+    if m:
+        try:
+            pct = max(0, min(100, int(m.group(1))))
+        except ValueError:
+            pct = None
+    lpm = bool(low_power_mode) if low_power_mode is not None else False
+    return {
+        "on_battery": on_battery,
+        "power_source": "battery" if on_battery else "ac",
+        "battery_pct": pct,
+        "low_power_mode": lpm,
+    }
+
+
+def check_battery_guard(config_path: Optional[str] = None) -> dict:
+    """Checks macOS battery <30% or Low Power Mode to protect laptop battery during local Metal runs."""
+    from tokencraft.routing_profiles import (
+        get_active_routing_profile,
+        get_battery_step_down,
+        step_down_routing_profile,
+    )
+
+    active_profile = get_active_routing_profile(config_path=config_path)
+    auto_step_down = get_battery_step_down(config_path=config_path)
+    if platform.system() != "Darwin":
+        return {
+            "supported": False,
+            "on_battery": False,
+            "power_source": "unknown",
+            "battery_pct": None,
+            "low_power_mode": False,
+            "guard_triggered": False,
+            "auto_step_down": auto_step_down,
+            "effective_routing_profile": active_profile,
+            "warning": None,
+        }
+
+    batt_out = ""
+    lpm = False
+    try:
+        batt_out = subprocess.check_output(["pmset", "-g", "batt"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+    except Exception:
+        pass
+    try:
+        pm_out = subprocess.check_output(["pmset", "-g"], text=True, stderr=subprocess.DEVNULL, timeout=2)
+        if re.search(r"lowpowermode\s+1\b", pm_out, re.I):
+            lpm = True
+    except Exception:
+        pass
+
+    parsed = parse_pmset_battery(batt_out, low_power_mode=lpm)
+    low_batt = parsed["on_battery"] and (parsed["battery_pct"] is not None and parsed["battery_pct"] < 30)
+    guard_triggered = bool(low_batt or parsed["low_power_mode"])
+    effective = step_down_routing_profile(active_profile) if (guard_triggered and auto_step_down) else active_profile
+
+    warning = None
+    if guard_triggered:
+        reasons = []
+        if low_batt:
+            reasons.append(f"battery at {parsed['battery_pct']}%")
+        if parsed["low_power_mode"]:
+            reasons.append("Low Power Mode ON")
+        warning = (
+            f"Heavy local Metal inference may drain battery ({', '.join(reasons)}). "
+            + (
+                f"Routing stepped down to {effective} until plugged in."
+                if auto_step_down
+                else "Enable Battery Guard to step down local routing by one tier until plugged in."
+            )
+        )
+
+    return {
+        "supported": True,
+        **parsed,
+        "guard_triggered": guard_triggered,
+        "auto_step_down": auto_step_down,
+        "effective_routing_profile": effective,
+        "warning": warning,
+    }
+
+
+def check_editor_config_drift(
+    home_dir: Optional[str] = None,
+    ollama_env: Optional[dict] = None,
+    ram_gb: Optional[float] = None,
+) -> dict:
+    """Produces a machine-readable drift report for routing rules, hooks, MCP, and Ollama tuning."""
+    from tokencraft.routing_profiles import (
+        ROUTING_START_MARKER,
+        recommended_ollama_concurrency,
+        recommended_ollama_keep_alive,
+    )
+
+    home = home_dir or os.path.expanduser("~")
+    mem_gb = float(ram_gb if ram_gb is not None else 24.0)
+    env_map = ollama_env or {}
+    conc = recommended_ollama_concurrency(mem_gb)
+    keep_rec = recommended_ollama_keep_alive(mem_gb)["keep_alive"]
+    items = []
+
+    for label, rel in (
+        ("gemini_rules", os.path.join(".gemini", "GEMINI.md")),
+        ("claude_rules", os.path.join(".claude", "CLAUDE.md")),
+    ):
+        fpath = os.path.join(home, rel)
+        if not os.path.exists(fpath):
+            items.append({"target": label, "status": "missing", "detail": f"~/{rel} not found"})
+        else:
+            try:
+                txt = open(fpath, "r", encoding="utf-8", errors="ignore").read()
+                if ROUTING_START_MARKER in txt:
+                    items.append({"target": label, "status": "ok", "detail": "Marker block present"})
+                else:
+                    items.append({"target": label, "status": "drifted", "detail": "Missing tokencraft routing markers"})
+            except OSError:
+                items.append({"target": label, "status": "unknown", "detail": "Unreadable"})
+
+    rtk_hook = os.path.join(home, ".gemini", "config", "plugins", "rtk", "hooks.json")
+    items.append({
+        "target": "rtk_antigravity_hook",
+        "status": "ok" if os.path.exists(rtk_hook) else "missing",
+        "detail": "Hook installed" if os.path.exists(rtk_hook) else "Missing rtk hooks.json",
+    })
+
+    agy_mcp = _read_json(os.path.join(home, ".gemini", "config", "mcp_config.json")) or {}
+    has_gf = "graphify" in (agy_mcp.get("mcpServers") or {})
+    items.append({
+        "target": "graphify_antigravity_mcp",
+        "status": "ok" if has_gf else "missing",
+        "detail": "Registered" if has_gf else "graphify MCP not registered",
+    })
+
+    actual_par = env_map.get("OLLAMA_NUM_PARALLEL")
+    if actual_par is None or str(actual_par) != str(conc["num_parallel"]):
+        items.append({
+            "target": "ollama_num_parallel",
+            "status": "drifted",
+            "detail": f"Set={actual_par or 'unset'}, recommended={conc['num_parallel']}",
+        })
+    else:
+        items.append({"target": "ollama_num_parallel", "status": "ok", "detail": f"Matches ({actual_par})"})
+
+    actual_ka = env_map.get("OLLAMA_KEEP_ALIVE")
+    if actual_ka is None or str(actual_ka) != str(keep_rec):
+        items.append({
+            "target": "ollama_keep_alive",
+            "status": "drifted",
+            "detail": f"Set={actual_ka or 'unset'}, recommended={keep_rec}",
+        })
+    else:
+        items.append({"target": "ollama_keep_alive", "status": "ok", "detail": f"Matches ({actual_ka})"})
+
+    drift_count = sum(1 for item in items if item["status"] != "ok")
+    return {
+        "drifted": drift_count > 0,
+        "drift_count": drift_count,
+        "items": items,
+    }
+
+
 def check_startup_context_tax(
     repo_dir: Optional[str] = None,
     home_dir: Optional[str] = None,
@@ -617,6 +863,8 @@ def check_startup_context_tax(
     """Estimates fixed startup overhead (client-aware deferred vs eager MCP schemas + rule files) and lints cache-breakers."""
     home = home_dir or os.path.expanduser("~")
     claude_deferred = _is_claude_tool_search_deferred(home, env=env)
+    openrouter = _detect_openrouter_config(home, env=env)
+    or_deferred = bool(openrouter["configured"] and openrouter["tool_search_enabled"])
     mcp_configs = [
         ("antigravity", "Antigravity", os.path.join(home, ".gemini", "config", "mcp_config.json"), "mcpServers"),
         ("claude_code", "Claude Code", os.path.join(home, ".claude.json"), "mcpServers"),
@@ -637,17 +885,25 @@ def check_startup_context_tax(
                     for name, cfg in servers.items():
                         disabled = isinstance(cfg, dict) and cfg.get("disabled") is True
                         always_load = isinstance(cfg, dict) and cfg.get("alwaysLoad") is True
-                        is_deferred = (editor_id == "claude_code") and claude_deferred and not always_load
+                        is_claude_def = (editor_id == "claude_code") and claude_deferred and not always_load
+                        is_or_def = or_deferred and not always_load and (
+                            "env" in openrouter["clients"] or editor_id in openrouter["clients"]
+                        )
                         serialized = json.dumps(cfg) if isinstance(cfg, dict) else ""
                         is_craft_deep = (
                             ("craft-anything" in str(name).lower() or "craft-anything-cli" in serialized)
                             and "--all-tools" in serialized
                         )
-                        if is_deferred and not is_craft_deep:
+                        if is_claude_def and not is_craft_deep:
                             est_tok = 80
                             is_heavy = False
                             why = "Deferred via Claude Code Tool Search (loaded on demand)"
                             loading_mode = "deferred"
+                        elif is_or_def and not is_craft_deep:
+                            est_tok = 80
+                            is_heavy = False
+                            why = "Deferred via OpenRouter Tool search (loaded on demand)"
+                            loading_mode = "deferred_openrouter"
                         else:
                             est_tok, is_heavy, why = _estimate_mcp_server_tokens(str(name), cfg)
                             loading_mode = "eager_always_load" if always_load else "eager"
@@ -753,6 +1009,8 @@ def check_startup_context_tax(
         "advice": advice,
         "plain_summary": plain_summary,
         "claude_tool_search_deferred": claude_deferred,
+        "openrouter_tool_search_deferred": or_deferred,
+        "openrouter": openrouter,
         "cache_miss_multiplier": 8,
         "cache_breakers": cache_breakers,
         "servers": server_entries,
@@ -803,12 +1061,23 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     ]
     ollama_env = {k: _get_env_var(k) for k in env_keys}
     hw_for_conc = check_hardware()
-    from tokencraft.routing_profiles import recommended_ollama_concurrency
-    conc_rec = recommended_ollama_concurrency(float(hw_for_conc.get("ram_gb") or 24.0))
+    from tokencraft.kv_cache import discover_kv_cache_dirs
+    from tokencraft.routing_profiles import (
+        get_cloud_overflow_config,
+        recommended_ollama_concurrency,
+        recommended_ollama_keep_alive,
+    )
+    ram_gb_val = float(hw_for_conc.get("ram_gb") or 24.0)
+    conc_rec = recommended_ollama_concurrency(ram_gb_val)
+    keep_alive_rec = recommended_ollama_keep_alive(ram_gb_val)
     if ollama_env.get("OLLAMA_FLASH_ATTENTION") != "1":
         warnings.append("OLLAMA_FLASH_ATTENTION is not set to 1.")
     if ollama_env.get("OLLAMA_KV_CACHE_TYPE") != "q8_0":
         warnings.append("OLLAMA_KV_CACHE_TYPE is not set to q8_0.")
+    if not ollama_env.get("OLLAMA_KEEP_ALIVE"):
+        warnings.append(
+            f"OLLAMA_KEEP_ALIVE is unset; recommend {keep_alive_rec['keep_alive']} for {hw_for_conc.get('ram_gb')} GB RAM."
+        )
     par_val = ollama_env.get("OLLAMA_NUM_PARALLEL")
     if par_val:
         try:
@@ -861,6 +1130,10 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "antigravity_hook": os.path.exists(agy_rtk_hook),
         "opencode_plugin": os.path.exists(oc_rtk_plugin),
         "claude_hook": claude_rtk_hook,
+        "hosted_tools_note": (
+            "Local RTK Bash hooks cannot trim stdout from server-side hosted tools "
+            "(e.g., OpenRouter Shell, Web fetch, Web search); use context-mode or rtk-proxy for those workflows."
+        ),
     }
     if rtk["installed"] and not rtk["antigravity_hook"]:
         warnings.append("rtk Antigravity plugin hook missing (~/.gemini/config/plugins/rtk/hooks.json).")
@@ -978,6 +1251,24 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     proxies = check_competing_proxies()
     warnings.extend(proxies.get("warnings") or [])
 
+    startup_tax = check_startup_context_tax()
+    kv_cache = discover_kv_cache_dirs()
+    battery_guard = check_battery_guard()
+    editor_drift = check_editor_config_drift(ollama_env=ollama_env, ram_gb=ram_gb_val)
+    overflow_cfg = get_cloud_overflow_config()
+    or_info = startup_tax.get("openrouter") or {}
+    if overflow_cfg.get("cloud_overflow_enabled") and or_info.get("configured"):
+        warnings.append(
+            overflow_cfg.get("warning")
+            or "OpenRouter overflow enabled — pin to a single low-cost model and avoid fan-out tools (Advisor, Fusion, Subagent)."
+        )
+    if or_info.get("fanout_tools_detected") and overflow_cfg.get("cloud_overflow_enabled"):
+        warnings.append(
+            f"OpenRouter fan-out tools detected ({', '.join(or_info['fanout_tools_detected'])}) while cloud overflow is ON — risk of hidden multi-model spend."
+        )
+    if battery_guard.get("warning"):
+        warnings.append(battery_guard["warning"])
+
     if issues:
         status = "NEEDS_SETUP"
     elif warnings:
@@ -985,10 +1276,24 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     else:
         status = "READY"
 
+    from tokencraft.otel_receiver import REMOTE_SCOPE_NOTE, get_otel_status
     from tokencraft.routing_profiles import get_auto_preempt
+    from tokencraft.watchdog import get_watchdog_status
+
+    otel_status = get_otel_status()
+    watchdog_status = get_watchdog_status()
+    if otel_status.get("enabled") and not otel_status.get("listening"):
+        warnings.append(
+            f"Reliable local telemetry (OTel) is enabled but not listening on {otel_status['host']}:{otel_status['port']}."
+        )
+    if watchdog_status.get("active_alerts"):
+        warnings.append(
+            f"Watchdog: {len(watchdog_status['active_alerts'])} active stall/loop alert(s)."
+        )
 
     return {
         "ollama_env": ollama_env,
+        "recommended_keep_alive": keep_alive_rec,
         "rtk": rtk,
         "graphify": graphify,
         "opencode": opencode,
@@ -1000,8 +1305,14 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "craft_anything": check_craft_anything(),
         "competing_proxies": proxies,
         "telemetry_parsers": check_telemetry_parsers(),
-        "swarm_concurrency": check_swarm_concurrency(ram_gb=float(hw_for_conc.get("ram_gb") or 24.0), ollama_env=ollama_env),
-        "startup_context_tax": check_startup_context_tax(),
+        "swarm_concurrency": check_swarm_concurrency(ram_gb=ram_gb_val, ollama_env=ollama_env),
+        "startup_context_tax": startup_tax,
+        "kv_cache": kv_cache,
+        "battery_guard": battery_guard,
+        "editor_drift": editor_drift,
+        "otel_receiver": otel_status,
+        "watchdog": watchdog_status,
+        "remote_scope_note": REMOTE_SCOPE_NOTE,
         "local_backends": check_local_backends(),
         "auto_preempt": get_auto_preempt(),
         "summary": {
@@ -1055,6 +1366,7 @@ def run_doctor(json_output: bool = False):
 
     if json_output:
         print(json.dumps({
+            "schema_version": "0.8.1",
             "hardware": hw,
             "ollama": ollama,
             "agy_local": agy,
@@ -1141,6 +1453,8 @@ def run_doctor(json_output: bool = False):
     rtk = hybrid["rtk"]
     if rtk["installed"]:
         print(f"  ✅ rtk: {rtk['version']} ({rtk['path']})")
+        if rtk.get("hosted_tools_note"):
+            print(f"     ℹ️  {rtk['hosted_tools_note']}")
     else:
         print("  ❌ rtk: Not found in PATH")
     print(f"     • Antigravity hook: {'✅' if rtk['antigravity_hook'] else '⚠️ missing'}")
@@ -1196,6 +1510,25 @@ def run_doctor(json_output: bool = False):
     if tax:
         t_icon = {"lean": "✅", "moderate": "ℹ️ ", "heavy": "⚠️ "}.get(tax.get("status"), "ℹ️ ")
         print(f"  {t_icon} Startup context tax: ~{tax.get('total_estimated_tokens', 0):,} tok/turn ({tax.get('mcp_server_count', 0)} MCP servers, {tax.get('rules_estimated_tokens', 0):,} rule tok) [{tax.get('status')}]")
+    kv = hybrid.get("kv_cache") or {}
+    if kv.get("has_cache"):
+        print(f"  🧹 On-disk KV caches:   {kv.get('total_mb', 0):.2f} MB ({kv.get('file_count', 0)} files) — `tokencraft clean-cache --dry-run`")
+    bg = hybrid.get("battery_guard") or {}
+    if bg.get("guard_triggered"):
+        print(f"  🔋 Battery guard:       {bg.get('warning')}")
+    ed = hybrid.get("editor_drift") or {}
+    if ed.get("drifted"):
+        print(f"  📐 Config drift:        {ed.get('drift_count', 0)} item(s) drifted (see `tokencraft doctor --json`)")
+    otel = hybrid.get("otel_receiver") or {}
+    if otel:
+        o_state = "listening" if otel.get("listening") else ("enabled (stopped)" if otel.get("enabled") else "off")
+        print(f"  📡 Local OTel:          {o_state} ({otel.get('host', '127.0.0.1')}:{otel.get('port', 4318)})")
+    wd = hybrid.get("watchdog") or {}
+    if wd:
+        w_state = "snoozed" if wd.get("snoozed") else ("enabled" if wd.get("enabled") else "off")
+        print(f"  🛡️  Loop Watchdog:       {w_state} ({wd.get('uncached_threshold', 150000):,} uncached / {wd.get('window_minutes', 5)}m)")
+    if hybrid.get("remote_scope_note"):
+        print(f"  ℹ️  Scope:               {hybrid['remote_scope_note']}")
 
     print("\n" + "=" * 60)
     icon = {"READY": "✨", "DEGRADED": "⚠️", "NEEDS_SETUP": "❌"}.get(summary["status"], "ℹ️")

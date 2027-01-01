@@ -30,25 +30,25 @@ struct GaugeRingView: View {
 
                 VStack(spacing: 1) {
                     Text(String(format: "%.1f%%", percent))
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .font(.system(size: 15, weight: .bold, design: .monospaced))
                         .foregroundStyle(.primary)
                     Text(badgeText.uppercased())
-                        .font(.system(size: 7.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(color)
                 }
             }
-            .frame(width: 68, height: 68)
+            .frame(width: 74, height: 74)
 
             HStack(spacing: 3) {
                 Text(title)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
                 if let helpText {
                     Button {
                         onToggleHelp?()
                     } label: {
                         Image(systemName: "info.circle")
-                            .font(.system(size: 9))
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -57,7 +57,7 @@ struct GaugeRingView: View {
             }
 
             Text(subtitle)
-                .font(.system(size: 9.5))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -81,11 +81,11 @@ struct CompactStatPill: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.system(size: 9.5))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Text(value)
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(.system(size: 13, weight: .bold, design: .monospaced))
                 .foregroundStyle(accent)
                 .lineLimit(1)
         }

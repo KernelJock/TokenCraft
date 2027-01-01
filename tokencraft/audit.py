@@ -241,6 +241,7 @@ def get_rtk_telemetry(since_utc: Optional[datetime] = None) -> Dict[str, Any]:
 
 
 CACHE_MISS_MULTIPLIER = 8.0
+CACHE_WRITE_MULTIPLIER = 1.25
 
 
 def evaluate_compact_breakeven(
@@ -248,19 +249,21 @@ def evaluate_compact_breakeven(
     cache_hit_rate: float,
     turns: int,
     horizon_turns: int = 12,
+    cache_write_multiplier: float = CACHE_WRITE_MULTIPLIER,
 ) -> Dict[str, Any]:
-    """Computes whether /compact pays off given the ~8x uncached-vs-cached input cost penalty."""
+    """Computes whether /compact pays off given ~8x uncached-vs-cached reads and 1.25x cache-write cost."""
     if latest_ctx <= 0:
         return {
             "recommend": False,
             "cache_miss_multiplier": int(CACHE_MISS_MULTIPLIER),
+            "cache_write_multiplier": cache_write_multiplier,
             "rewrite_cost": 0,
             "projected_net_savings": 0,
             "break_even_turns": None,
             "reason": "",
         }
-    # Compaction keeps ~30% summary and invalidates prefix cache once (charged at ~8x uncached multiplier)
-    rewrite_cost = int(latest_ctx * 0.30 * CACHE_MISS_MULTIPLIER)
+    # Compaction keeps ~30% summary and invalidates prefix cache once (8x uncached * 1.25x cache-write)
+    rewrite_cost = int(latest_ctx * 0.30 * CACHE_MISS_MULTIPLIER * cache_write_multiplier)
     miss_ratio = max(0.0, (100.0 - cache_hit_rate) / 100.0)
     per_turn_savings = (latest_ctx * 0.70) * (1.0 + miss_ratio * (CACHE_MISS_MULTIPLIER - 1.0))
     projected_savings = int(per_turn_savings * horizon_turns)
@@ -271,6 +274,7 @@ def evaluate_compact_breakeven(
         return {
             "recommend": True,
             "cache_miss_multiplier": int(CACHE_MISS_MULTIPLIER),
+            "cache_write_multiplier": cache_write_multiplier,
             "rewrite_cost": rewrite_cost,
             "projected_net_savings": net_savings,
             "break_even_turns": break_even_turns,
@@ -280,17 +284,19 @@ def evaluate_compact_breakeven(
         return {
             "recommend": True,
             "cache_miss_multiplier": int(CACHE_MISS_MULTIPLIER),
+            "cache_write_multiplier": cache_write_multiplier,
             "rewrite_cost": rewrite_cost,
             "projected_net_savings": net_savings,
             "break_even_turns": break_even_turns,
             "reason": (
                 f"/compact breaks even in ~{break_even_turns} turns (saves ~{net_savings // 1000}K eq. tokens "
-                f"over {horizon_turns} turns; cache misses cost ~8x)"
+                f"over {horizon_turns} turns; factors {cache_write_multiplier}x cache-write & ~8x miss penalty)"
             ),
         }
     return {
         "recommend": False,
         "cache_miss_multiplier": int(CACHE_MISS_MULTIPLIER),
+        "cache_write_multiplier": cache_write_multiplier,
         "rewrite_cost": rewrite_cost,
         "projected_net_savings": net_savings,
         "break_even_turns": break_even_turns,
@@ -553,10 +559,44 @@ def _finalize_audit(
     rtk_saved = int(rtk.get("total_saved", 0) or 0)
     antigravity_billed = agg["billed_tokens"]
 
-    # Merge multi-client collectors (Claude Code & Codex CLI) on timeframe windows
+    # Merge OTel receiver telemetry (preferred over JSONL scrapers when active in last 10m)
+    from tokencraft.db import TelemetryDB
+    from tokencraft.otel_receiver import REMOTE_SCOPE_NOTE
+
+    otel_active_10m: list = []
+    otel_deduped_clients: list = []
+    orchestrator_tokens = 0
+    subagent_tokens = 0
     extra_clients: List[Dict[str, Any]] = []
     if agg.get("window") != "session":
-        for collector in (collect_claude_code, collect_codex_cli):
+        try:
+            tdb = TelemetryDB()
+            otel_active_10m = tdb.active_otel_clients(within_minutes=10)
+            otel_tel = tdb.get_otel_telemetry(since_utc=since_utc)
+            orchestrator_tokens = int(otel_tel.get("orchestrator_tokens", 0) or 0)
+            subagent_tokens = int(otel_tel.get("subagent_tokens", 0) or 0)
+            if otel_tel.get("turns", 0) > 0:
+                agg["input_tokens"] += otel_tel["input_tokens"]
+                agg["cache_read_tokens"] += otel_tel["cache_read_tokens"]
+                agg["output_tokens"] += otel_tel["output_tokens"]
+                agg["billed_tokens"] += otel_tel["billed_tokens"]
+                agg["total_cloud_tokens"] += (
+                    otel_tel["input_tokens"] + otel_tel["cache_read_tokens"] + otel_tel["output_tokens"]
+                )
+                agg["total_turns"] += otel_tel["turns"]
+                for m_k, m_v in otel_tel["models"].items():
+                    agg["cloud_models"][m_k] = agg["cloud_models"].get(m_k, 0) + m_v
+                for c_name, c_stats in otel_tel["clients"].items():
+                    label = {"claude_code": "Claude Code", "codex": "Codex CLI", "opencode": "OpenCode"}.get(c_name, c_name)
+                    extra_clients.append({"name": label, "tokens": c_stats["billed_tokens"], "kind": "cloud"})
+                    if c_name in otel_active_10m or c_stats["turns"] > 0:
+                        otel_deduped_clients.append(c_name)
+        except Exception:
+            pass
+
+        for client_id, collector in (("claude_code", collect_claude_code), ("codex", collect_codex_cli)):
+            if client_id in otel_active_10m or client_id in otel_deduped_clients:
+                continue
             c_res = collector(since_utc=since_utc)
             if c_res["turns"] > 0:
                 extra_clients.append({"name": c_res["client"], "tokens": c_res["billed_tokens"], "kind": "cloud"})
@@ -574,6 +614,11 @@ def _finalize_audit(
                 for r_name, r_val in c_res["repos"].items():
                     existing = repos_map.setdefault(r_name, {"name": r_name, "path": r_val["path"], "cloud_tokens": 0, "missed_local": 0})
                     existing["cloud_tokens"] += r_val["cloud_tokens"]
+
+    agg["orchestrator_tokens"] = orchestrator_tokens
+    agg["subagent_tokens"] = subagent_tokens
+    agg["otel_deduped_clients"] = sorted(set(otel_deduped_clients))
+    agg["remote_scope_note"] = REMOTE_SCOPE_NOTE
 
     clients: List[Dict[str, Any]] = []
     if antigravity_billed > 0:

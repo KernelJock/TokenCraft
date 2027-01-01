@@ -475,15 +475,45 @@ def inspect_setup_targets() -> Dict[str, Any]:
             "manual_hint": None if shutil.which("ollama") else "brew install ollama && ollama pull nomic-embed-text",
         },
         {
-            "id": "craft_anything",
-            "title": "Craft Anything CLI",
-            "description": "Headless Study → Build → Check workbench; uses --strict-mcp-config (isolates MCP unless bridged)",
-            "configured": bool(check_craft_anything()["installed"]),
-            "recommended": bool(check_craft_anything()["installed"] or check_craft_anything()["config_dir_exists"]),
-            "can_auto_deploy": False,
-            "manual_hint": None if check_craft_anything()["installed"] else "npm install -g craft-anything-cli",
+            "id": "otel_receiver",
+            "title": "Live Usage Tracking (OpenTelemetry)",
+            "description": "Captures Claude Code, Codex & subagent usage on your Mac — stays accurate after editor updates.",
+            "configured": bool((hybrid.get("otel_receiver") or {}).get("enabled")),
+            "recommended": True,
+            "can_auto_deploy": True,
+            "manual_hint": None,
         },
     ]
+
+    ca = check_craft_anything()
+    if ca.get("detected"):
+        bundled = ca.get("bundled_cli_path")
+        cli_linked = bool(ca.get("cli_linked"))
+        if bundled and not cli_linked:
+            ca_desc = "Links bundled craft-anything-cli from ArtCraft / Craft Anything into ~/.local/bin"
+            ca_auto = True
+            ca_hint = None
+        else:
+            ca_desc = "Headless Study → Build → Check workbench; uses --strict-mcp-config (isolates MCP unless bridged)"
+            ca_auto = False
+            ca_hint = (
+                None
+                if cli_linked
+                else (
+                    "cargo install --git https://github.com/storytold/craft-anything craft-anything-cli"
+                    if shutil.which("cargo")
+                    else "open https://github.com/storytold/craft-anything/releases/latest"
+                )
+            )
+        targets.append({
+            "id": "craft_anything",
+            "title": "Craft Anything CLI",
+            "description": ca_desc,
+            "configured": cli_linked,
+            "recommended": True,
+            "can_auto_deploy": ca_auto,
+            "manual_hint": ca_hint,
+        })
 
     catalog = load_tools_catalog()
     docs_base = str(catalog.get("docs_base_url") or "https://kerneljock.github.io/TokenCraft/docs/")
@@ -546,13 +576,15 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
 
     for target in targets:
         if target == "ollama_env":
-            from tokencraft.routing_profiles import recommended_ollama_concurrency
-            conc = recommended_ollama_concurrency(float(hw.get("ram_gb") or 24.0))
+            from tokencraft.routing_profiles import recommended_ollama_concurrency, recommended_ollama_keep_alive
+            ram_gb = float(hw.get("ram_gb") or 24.0)
+            conc = recommended_ollama_concurrency(ram_gb)
+            keep_alive = recommended_ollama_keep_alive(ram_gb)["keep_alive"]
             env_vars = {
                 "OLLAMA_FLASH_ATTENTION": "1",
                 "OLLAMA_KV_CACHE_TYPE": "q8_0",
                 "OLLAMA_MAX_LOADED_MODELS": "1",
-                "OLLAMA_KEEP_ALIVE": "15m",
+                "OLLAMA_KEEP_ALIVE": keep_alive,
                 "OLLAMA_CONTEXT_LENGTH": str(profile["ctx"]),
                 # Override Ollama 0.40.17+ MLX auto-slot scaling; max_queue bounds scheduling backlog
                 "OLLAMA_NUM_PARALLEL": str(conc["num_parallel"]),
@@ -578,7 +610,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 "target": "ollama_env",
                 "detail": (
                     f"Configured launchctl & ~/.zshrc ({profile['ctx']} ctx, q8_0 KV, FlashAttention, "
-                    f"OLLAMA_NUM_PARALLEL={conc['num_parallel']}, OLLAMA_MAX_QUEUE={conc['max_queue']})"
+                    f"OLLAMA_KEEP_ALIVE={keep_alive}, OLLAMA_NUM_PARALLEL={conc['num_parallel']}, OLLAMA_MAX_QUEUE={conc['max_queue']})"
                 ),
             })
 
@@ -635,7 +667,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 plugin_json = {
                     "name": "tokencraft",
                     "displayName": "TokenCraft",
-                    "version": "0.7.0",
+                    "version": "0.8.1",
                     "description": "Local-first AI token telemetry cockpit, gauge dashboard, and hardware calibration doctor.",
                     "author": "TokenCraft",
                     "skills": ["skills/tokencraft"],
@@ -969,6 +1001,48 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                     "target": "local_embeddings",
                     "detail": f"Local embedding offload: {', '.join(details)}",
                 })
+
+        elif target == "craft_anything":
+            ca = check_craft_anything()
+            bundled = ca.get("bundled_cli_path")
+            dst_link = os.path.expanduser("~/.local/bin/craft-anything-cli")
+            if not ca.get("detected"):
+                skipped.append({"target": "craft_anything", "reason": "ArtCraft / Craft Anything not installed"})
+            elif ca.get("cli_linked"):
+                applied.append({"target": "craft_anything", "detail": f"Already linked ({ca.get('path')})"})
+            elif bundled:
+                if not dry_run:
+                    os.makedirs(os.path.dirname(dst_link), exist_ok=True)
+                    if os.path.lexists(dst_link):
+                        os.unlink(dst_link)
+                    os.symlink(bundled, dst_link)
+                applied.append({
+                    "target": "craft_anything",
+                    "detail": (
+                        f"Would symlink {bundled} -> {dst_link}"
+                        if dry_run
+                        else f"Symlinked {bundled} -> {dst_link}"
+                    ),
+                })
+            else:
+                hint = (
+                    "cargo install --git https://github.com/storytold/craft-anything craft-anything-cli"
+                    if shutil.which("cargo")
+                    else "open https://github.com/storytold/craft-anything/releases/latest"
+                )
+                skipped.append({"target": "craft_anything", "reason": "No bundled craft-anything-cli found inside app"})
+                manual_commands.append(hint)
+
+        elif target == "otel_receiver":
+            from tokencraft.otel_receiver import enable_otel
+            res = enable_otel(dry_run=dry_run)
+            verb = "Would enable" if dry_run else "Enabled"
+            detail = f"{verb} local OpenTelemetry listener on {res['endpoint']}"
+            if res.get("fallback_used"):
+                detail += " (fallback port)"
+            if res.get("updated_files"):
+                detail += f" ({len(res['updated_files'])} client config(s))"
+            applied.append({"target": "otel_receiver", "detail": detail})
 
     return {
         "dry_run": dry_run,

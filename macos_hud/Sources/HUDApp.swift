@@ -41,7 +41,7 @@ struct HUDApp: App {
                     }
                     return parts.joined(separator: " · ")
                 }())
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
             }
         }
         .menuBarExtraStyle(.window)
@@ -63,7 +63,7 @@ struct HUDPopoverView: View {
                     Text("TokenCraft")
                         .font(.headline)
                     Text("Local-First AI Telemetry & Setup")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -76,7 +76,7 @@ struct HUDPopoverView: View {
                             service.isDownloadingUpdate ? "Downloading…" : "v\(updateVer)",
                             systemImage: "arrow.down.circle.fill"
                         )
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(.green)
@@ -89,7 +89,7 @@ struct HUDPopoverView: View {
                     service.openSponsorPage()
                 } label: {
                     Label("Sponsor", systemImage: "heart.fill")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 11, weight: .semibold))
                 }
                 .buttonStyle(.bordered)
                 .tint(.pink)
@@ -112,7 +112,7 @@ struct HUDPopoverView: View {
                     Image(systemName: "wrench.and.screwdriver.fill")
                         .foregroundStyle(.orange)
                     Text("Python 3 is required. Install Apple Command Line Tools to enable TokenCraft.")
-                        .font(.system(size: 10))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Install") {
@@ -131,13 +131,13 @@ struct HUDPopoverView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Label("Welcome to TokenCraft", systemImage: "sparkles")
-                            .font(.system(size: 11.5, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.blue)
                         Spacer()
                         Text("100% Local · Zero Cloud Telemetry")
-                            .font(.system(size: 8.5, weight: .semibold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
+                            .font(.system(size: 10, weight: .semibold))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
                             .background(Color.green.opacity(0.15))
                             .foregroundStyle(.green)
                             .clipShape(Capsule())
@@ -145,21 +145,21 @@ struct HUDPopoverView: View {
                             service.dismissOnboarding()
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.system(size: 9.5))
+                                .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
                     }
 
                     Text("Read-only scan complete — TokenCraft has not modified any files yet. Every change creates an automatic backup (`tokencraft restore --latest`).")
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
 
                     if let doc = service.doctor {
                         let missing = service.setupInspect?.unconfiguredCount ?? 0
                         let taxStatus = doc.hybrid?.startupContextTax?.status ?? "lean"
                         Text("Detected: \(doc.hardware.chip) (\(Int(round(doc.hardware.ramGb))) GB) · Ollama \(doc.ollama.running ? "Running" : "Stopped") · \(missing) missing · Startup Tax: \(taxStatus)")
-                            .font(.system(size: 9, design: .monospaced))
+                            .font(.system(size: 10.5, design: .monospaced))
                             .foregroundStyle(.primary.opacity(0.85))
                             .lineLimit(2)
                     }
@@ -184,6 +184,49 @@ struct HUDPopoverView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             }
 
+            // Watchdog Stall / Runaway Loop Alert Pill
+            if let alert = service.watchdogAlerts.first {
+                let isHigh = (alert.severity == "high")
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Image(systemName: isHigh ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(isHigh ? .red : .orange)
+                            .font(.caption)
+                        Text(alert.message)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                        Spacer()
+                    }
+                    HStack(spacing: 6) {
+                        Button("Snooze 15m") {
+                            service.snoozeWatchdog(minutes: 15)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+
+                        Button("Dismiss") {
+                            service.dismissWatchdogAlert(alert.id)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+
+                        if let wsPath = alert.workspacePath, !wsPath.isEmpty {
+                            Button("Create Checkpoint") {
+                                service.selectedRepoPath = wsPath
+                                service.createCheckpoint(for: wsPath)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.mini)
+                        }
+                        Spacer()
+                    }
+                }
+                .padding(7)
+                .background((isHigh ? Color.red : Color.orange).opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
             // Swarm Concurrency Queue Alert (visible when local agents exceed slot cap)
             if service.queuedAgentsCount > 0 {
                 HStack(spacing: 6) {
@@ -191,7 +234,7 @@ struct HUDPopoverView: View {
                         .foregroundStyle(.orange)
                         .font(.caption)
                     Text("\(service.queuedAgentsCount) agent\(service.queuedAgentsCount == 1 ? "" : "s") queued on Metal")
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 11.5, weight: .medium))
                         .lineLimit(1)
                     Spacer()
                     Button("Use oMLX") {
@@ -218,7 +261,7 @@ struct HUDPopoverView: View {
                         .foregroundStyle(.orange)
                         .font(.caption)
                     Text("\(service.staleGraphCount) repo\(service.staleGraphCount == 1 ? " has a" : "s have") stale Graphify map\(service.staleGraphCount == 1 ? "" : "s")")
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 11.5, weight: .medium))
                         .lineLimit(1)
                     Spacer()
                     Button("Rules") {
@@ -276,14 +319,14 @@ struct HUDPopoverView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 10))
+                .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
 
                 Spacer()
 
                 if let status = service.updateStatusText {
                     Text(status)
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
 
@@ -291,7 +334,7 @@ struct HUDPopoverView: View {
                     service.checkForUpdates(silent: false)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 10))
+                .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
 
                 Button("Docs") {
@@ -300,7 +343,7 @@ struct HUDPopoverView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 10))
+                .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
 
                 if !service.showOnboarding {
@@ -308,13 +351,13 @@ struct HUDPopoverView: View {
                         service.showOnboarding = true
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 10))
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.blue)
                 }
             }
         }
         .padding(14)
-        .frame(width: 410)
+        .frame(width: 450)
     }
 
     @ViewBuilder

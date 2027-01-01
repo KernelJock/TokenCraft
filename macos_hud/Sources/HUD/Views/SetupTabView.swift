@@ -14,10 +14,10 @@ struct SetupTabView: View {
                         Text(unconfigured == 0
                              ? "All integrations configured"
                              : "\(unconfigured) item\(unconfigured == 1 ? "" : "s") not configured")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 13, weight: .semibold))
                         if let doc = service.doctor {
                             Text("\(doc.hardware.chip) · Ollama \(doc.ollama.running ? "Running" : "Stopped")")
-                                .font(.system(size: 10))
+                                .font(.system(size: 11.5))
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -97,27 +97,27 @@ struct SetupTabView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
                             Text(result.dryRun ? "Dry-Run Preview:" : "Deployment Result:")
-                                .font(.system(size: 10.5, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(result.dryRun ? .orange : .green)
                             Spacer()
                             Button {
                                 service.applySetupReport = nil
                             } label: {
                                 Image(systemName: "xmark")
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }
                             .buttonStyle(.plain)
                         }
                         ForEach(result.applied) { item in
                             Text("✓ \(item.target): \(item.detail)")
-                                .font(.system(size: 9.5))
+                                .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(2)
                         }
                         ForEach(result.skipped) { item in
                             Text("• \(item.target): \(item.reason)")
-                                .font(.system(size: 9.5))
+                                .font(.system(size: 11))
                                 .foregroundStyle(.orange)
                         }
                     }
@@ -129,7 +129,7 @@ struct SetupTabView: View {
 
                 if let copied = service.copiedCommand {
                     Text("Copied command: \(copied)")
-                        .font(.system(size: 10, design: .monospaced))
+                        .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(.green)
                         .lineLimit(1)
                 }
@@ -137,12 +137,12 @@ struct SetupTabView: View {
                 // Telemetry DB Maintenance
                 HStack(spacing: 8) {
                     Text("Telemetry DB")
-                        .font(.system(size: 10, weight: .semibold))
+                        .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
                     if let status = service.dbMaintStatus {
                         Text(status)
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 11))
                             .foregroundStyle(.green)
                     }
                     Button("Update Stack") {
@@ -211,11 +211,11 @@ private struct SetupTargetRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 5) {
                         Text(target.title)
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.system(size: 12.5, weight: .semibold))
                             .lineLimit(1)
                         Text(target.configured ? "OK" : "MISSING")
-                            .font(.system(size: 8, weight: .bold))
-                            .padding(.horizontal, 4)
+                            .font(.system(size: 10, weight: .bold))
+                            .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background((target.configured ? Color.green : Color.orange).opacity(0.15))
                             .foregroundStyle(target.configured ? .green : .orange)
@@ -223,7 +223,7 @@ private struct SetupTargetRow: View {
                         if target.help != nil {
                             Button(action: onToggleHelp) {
                                 Image(systemName: isHelpExpanded ? "info.circle.fill" : "info.circle")
-                                    .font(.system(size: 10))
+                                    .font(.system(size: 11.5))
                                     .foregroundStyle(isHelpExpanded ? .blue : .secondary)
                             }
                             .buttonStyle(.plain)
@@ -231,7 +231,7 @@ private struct SetupTargetRow: View {
                         }
                     }
                     Text(target.description)
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -258,19 +258,19 @@ private struct SetupTargetRow: View {
             if isHelpExpanded, let help = target.help {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(help.whatItDoes)
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 11))
                     Text("Why it saves: \(help.whyItSaves)")
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                     Text("Wired via: \(help.howWired)")
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                     if let url = URL(string: help.docsUrl) {
                         Button("Read Full Docs →") {
                             NSWorkspace.shared.open(url)
                         }
                         .buttonStyle(.link)
-                        .font(.system(size: 9.5, weight: .medium))
+                        .font(.system(size: 11, weight: .medium))
                     }
                 }
                 .padding(7)

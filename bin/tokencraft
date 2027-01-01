@@ -89,11 +89,17 @@ def main():
     sub_mlx.add_argument("--kv-bits", type=int, choices=[4, 8], default=8)
     sub_mlx.add_argument("--port", type=int, default=8080)
     sub_mlx.add_argument("--profile", choices=["mlx_lm", "omlx"], default="mlx_lm")
+    sub_mlx.add_argument("--disk-cache-gb", type=float, default=None, help="Cap NVMe disk cache size (GB) for oMLX / local services")
     sub_mlx.add_argument("--service", choices=["start", "stop", "status"], default=None)
     sub_mlx.add_argument("--install-plist", action="store_true")
     sub_mlx.add_argument("--preempt", action="store_true")
     sub_mlx.add_argument("--dry-run", action="store_true")
     sub_mlx.add_argument("--json", action="store_true")
+
+    # clean-cache
+    sub_cc = subparsers.add_parser("clean-cache", help="Clear on-disk local KV/prompt caches (preserves .gguf weights)")
+    sub_cc.add_argument("--dry-run", action="store_true", help="Preview cache files to remove without deleting")
+    sub_cc.add_argument("--json", action="store_true")
 
     # toggle-mcp
     sub_tmcp = subparsers.add_parser("toggle-mcp", help="Enable or disable a registered MCP server entry without deleting it")
@@ -114,7 +120,32 @@ def main():
     # set-cloud-overflow
     sub_co = subparsers.add_parser("set-cloud-overflow", help="Opt-in cheap cloud overflow when local slots queue (default off)")
     sub_co.add_argument("state", choices=["on", "off"])
+    sub_co.add_argument("--provider", type=str, default=None, help="Optional overflow provider (e.g., openrouter)")
+    sub_co.add_argument("--model", type=str, default=None, help="Pin a single low-cost overflow model")
     sub_co.add_argument("--json", action="store_true")
+
+    # set-battery-guard
+    sub_bg = subparsers.add_parser("set-battery-guard", help="Step down local routing by one tier on battery <30%% or Low Power Mode")
+    sub_bg.add_argument("state", choices=["on", "off"])
+    sub_bg.add_argument("--json", action="store_true")
+
+    # otel
+    sub_otel = subparsers.add_parser("otel", help="Manage localhost-only (127.0.0.1) OTLP/HTTP JSON telemetry receiver")
+    sub_otel.add_argument("action", choices=["enable", "disable", "status", "serve"])
+    sub_otel.add_argument("--dry-run", action="store_true")
+    sub_otel.add_argument("--force", action="store_true", help="Override existing custom OTel endpoints")
+    sub_otel.add_argument("--port", type=int, default=4318)
+    sub_otel.add_argument("--json", action="store_true")
+
+    # watchdog
+    sub_wd = subparsers.add_parser("watchdog", help="Runaway loop, zero-Git-progress stall, and compaction-fatigue watchdog")
+    sub_wd.add_argument("action", choices=["status", "test", "snooze", "dismiss", "config"])
+    sub_wd.add_argument("--minutes", type=int, default=15)
+    sub_wd.add_argument("--alert-id", type=str, default=None)
+    sub_wd.add_argument("--uncached-threshold", type=int, default=None)
+    sub_wd.add_argument("--window-minutes", type=int, default=None)
+    sub_wd.add_argument("--enabled", choices=["on", "off"], default=None)
+    sub_wd.add_argument("--json", action="store_true")
 
     # export / apply shareable tokencraft.json
     sub_exp = subparsers.add_parser("export", help="Export a shareable zero-secret tokencraft.json workspace profile")
@@ -285,6 +316,7 @@ def main():
                 kv_bits=args.kv_bits,
                 port=args.port,
                 profile=args.profile,
+                disk_cache_gb=args.disk_cache_gb,
             )
             preempt_res = None
             if (args.preempt or get_auto_preempt()) and not args.dry_run:
@@ -295,6 +327,7 @@ def main():
                     num_ctx=plan["max_kv_size"],
                     kv_bits=plan["kv_bits"],
                     port=plan["port"],
+                    disk_cache_gb=plan.get("disk_cache_gb"),
                 )
                 plan["plist"] = plist_res
             if preempt_res is not None:
@@ -333,10 +366,70 @@ def main():
         else:
             verb = "Would apply" if args.dry_run else "Applied"
             print(f"{verb} MCP profile '{res['profile']}' ({len(res.get('enabled', []))} enabled, {len(res.get('disabled', []))} disabled)")
+    elif args.command == "clean-cache":
+        import json
+        from tokencraft.kv_cache import clean_kv_caches
+        res = clean_kv_caches(dry_run=args.dry_run)
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            print(res.get("message", "Done."))
     elif args.command == "set-cloud-overflow":
         import json
         from tokencraft.routing_profiles import set_cloud_overflow
-        print(json.dumps(set_cloud_overflow(args.state == "on"), indent=2))
+        print(json.dumps(set_cloud_overflow(args.state == "on", overflow_model=args.model, provider=args.provider), indent=2))
+    elif args.command == "set-battery-guard":
+        import json
+        from tokencraft.routing_profiles import set_battery_step_down
+        print(json.dumps(set_battery_step_down(args.state == "on"), indent=2))
+    elif args.command == "otel":
+        import json
+        from tokencraft.otel_receiver import disable_otel, enable_otel, get_otel_status, start_otel_server
+        if args.action == "enable":
+            res = enable_otel(dry_run=args.dry_run, force=args.force, port=args.port)
+            print(json.dumps(res, indent=2))
+        elif args.action == "disable":
+            res = disable_otel(dry_run=args.dry_run)
+            print(json.dumps(res, indent=2))
+        elif args.action == "serve":
+            start_otel_server(port=args.port, blocking=True)
+        else:
+            st = get_otel_status()
+            if args.json:
+                print(json.dumps(st, indent=2))
+            else:
+                state = "listening" if st["listening"] else ("enabled (stopped)" if st["enabled"] else "disabled")
+                print(f"Local OTel receiver: {state} on {st['host']}:{st['port']}")
+                print(f"  Active clients (24h): {', '.join(st['active_clients_24h']) or 'none'}")
+                print(f"  Events (24h): {st['otel_events_24h']} OTel / {st['fallback_events_24h']} fallback")
+    elif args.command == "watchdog":
+        import json
+        from tokencraft.watchdog import (
+            configure_watchdog,
+            dismiss_watchdog_alert,
+            get_watchdog_status,
+            simulate_watchdog_alert,
+            snooze_watchdog,
+        )
+        if args.action == "test":
+            res = simulate_watchdog_alert()
+            print(json.dumps(res, indent=2))
+        elif args.action == "snooze":
+            print(json.dumps(snooze_watchdog(minutes=args.minutes), indent=2))
+        elif args.action == "dismiss":
+            print(json.dumps(dismiss_watchdog_alert(alert_id=args.alert_id), indent=2))
+        elif args.action == "config":
+            en = None if args.enabled is None else (args.enabled == "on")
+            print(json.dumps(
+                configure_watchdog(
+                    enabled=en,
+                    uncached_threshold=args.uncached_threshold,
+                    window_minutes=args.window_minutes,
+                ),
+                indent=2,
+            ))
+        else:
+            print(json.dumps(get_watchdog_status(), indent=2))
     elif args.command == "export":
         import json
         from tokencraft.doctor import check_hardware

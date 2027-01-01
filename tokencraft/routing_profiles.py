@@ -108,6 +108,28 @@ def recommended_ollama_concurrency(ram_gb: float) -> Dict[str, int]:
     return {"num_parallel": 1, "max_queue": 4}
 
 
+def recommended_ollama_keep_alive(ram_gb: float) -> Dict[str, str]:
+    """Balances RAM reclamation against cold-reload latency by Apple Silicon memory tier."""
+    if ram_gb >= 60:
+        return {
+            "keep_alive": "30m",
+            "reason": "64 GB+ unified memory has ample headroom to keep models warm and avoid reload tax.",
+        }
+    if ram_gb >= 32:
+        return {
+            "keep_alive": "15m",
+            "reason": "36–48 GB unified memory balances warm reuse against occasional multitasking reclaim.",
+        }
+    return {
+        "keep_alive": "5m",
+        "reason": "16–24 GB unified memory should reclaim RAM quickly between coding bursts to avoid swap.",
+    }
+
+
+DEFAULT_SAFE_OVERFLOW_MODEL = "qwen/qwen3-coder"
+OPENROUTER_FANOUT_TOOLS = ("advisor", "fusion", "subagent")
+
+
 def get_cloud_overflow(config_path: Optional[str] = None) -> bool:
     """Opt-in cheap cloud overflow during local queue congestion (default strictly False)."""
     cfg = load_config(config_path=config_path)
@@ -115,11 +137,87 @@ def get_cloud_overflow(config_path: Optional[str] = None) -> bool:
     return bool(val) if isinstance(val, bool) else False
 
 
-def set_cloud_overflow(enabled: bool, config_path: Optional[str] = None) -> Dict[str, Any]:
+def get_cloud_overflow_config(config_path: Optional[str] = None) -> Dict[str, Any]:
+    """Returns full overflow config including optional single-model pinning for OpenRouter."""
+    cfg = load_config(config_path=config_path)
+    enabled = bool(cfg.get("cloud_overflow_enabled")) if isinstance(cfg.get("cloud_overflow_enabled"), bool) else False
+    provider = cfg.get("cloud_overflow_provider")
+    model = cfg.get("cloud_overflow_model")
+    pin_single = bool(cfg.get("cloud_overflow_pin_single_model", False))
+    warning = None
+    if enabled and (provider == "openrouter" or (isinstance(model, str) and "/" in model)):
+        warning = (
+            "OpenRouter overflow is pinned to a single low-cost model. "
+            "Do NOT enable server-side fan-out tools (Advisor, Fusion, Subagent) on overflow routes "
+            "to prevent hidden multi-model spend."
+        )
+    return {
+        "cloud_overflow_enabled": enabled,
+        "provider": provider,
+        "model": model,
+        "pin_single_model": pin_single,
+        "warning": warning,
+    }
+
+
+def set_cloud_overflow(
+    enabled: bool,
+    overflow_model: Optional[str] = None,
+    provider: Optional[str] = None,
+    config_path: Optional[str] = None,
+) -> Dict[str, Any]:
     cfg = load_config(config_path=config_path)
     cfg["cloud_overflow_enabled"] = bool(enabled)
+    prov = provider.lower().strip() if isinstance(provider, str) and provider.strip() else None
+    is_openrouter = (prov == "openrouter") or (isinstance(overflow_model, str) and "/" in overflow_model)
+    warning = None
+    if prov:
+        cfg["cloud_overflow_provider"] = prov
+    if bool(enabled) and is_openrouter:
+        pinned_model = (overflow_model or "").strip() or DEFAULT_SAFE_OVERFLOW_MODEL
+        cfg["cloud_overflow_provider"] = prov or "openrouter"
+        cfg["cloud_overflow_model"] = pinned_model
+        cfg["cloud_overflow_pin_single_model"] = True
+        warning = (
+            f"Pinned OpenRouter overflow to single low-cost model '{pinned_model}'. "
+            "Keep server-side fan-out tools (Advisor, Fusion, Subagent) OFF on overflow routes "
+            "to avoid hidden multi-model spend."
+        )
+    elif overflow_model:
+        cfg["cloud_overflow_model"] = overflow_model.strip()
     path = save_config(cfg, config_path=config_path)
-    return {"ok": True, "cloud_overflow_enabled": bool(enabled), "config_path": path}
+    return {
+        "ok": True,
+        "cloud_overflow_enabled": bool(enabled),
+        "provider": cfg.get("cloud_overflow_provider"),
+        "model": cfg.get("cloud_overflow_model"),
+        "pin_single_model": bool(cfg.get("cloud_overflow_pin_single_model", False)),
+        "warning": warning,
+        "config_path": path,
+    }
+
+
+def step_down_routing_profile(profile: str) -> str:
+    """Steps local routing aggressiveness down by one tier (e.g., for low battery / Low Power Mode)."""
+    pid = (profile or "balanced").lower().strip()
+    if pid not in _TIER_ORDER:
+        pid = "balanced"
+    idx = _TIER_ORDER.index(pid)
+    return _TIER_ORDER[max(0, idx - 1)]
+
+
+def get_battery_step_down(config_path: Optional[str] = None) -> bool:
+    """Whether to automatically step down local routing by one tier on battery <30% or Low Power Mode."""
+    cfg = load_config(config_path=config_path)
+    val = cfg.get("battery_step_down_enabled")
+    return bool(val) if isinstance(val, bool) else False
+
+
+def set_battery_step_down(enabled: bool, config_path: Optional[str] = None) -> Dict[str, Any]:
+    cfg = load_config(config_path=config_path)
+    cfg["battery_step_down_enabled"] = bool(enabled)
+    path = save_config(cfg, config_path=config_path)
+    return {"ok": True, "battery_step_down_enabled": bool(enabled), "config_path": path}
 
 
 def estimate_model_tok_per_sec(bandwidth_gbs: float, active_ram_gb: float) -> Optional[str]:

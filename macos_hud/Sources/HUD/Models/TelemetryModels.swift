@@ -87,6 +87,7 @@ struct BenchmarkResult: Codable {
     let model: String?
     let numCtx: Int?
     let tokPerSec: Double?
+    let coldReloadSec: Double?
     let gpuOffloadPct: Double?
     let vramGb: Double?
     let status: String?
@@ -96,6 +97,7 @@ struct BenchmarkResult: Codable {
         case ok, model, status, error
         case numCtx = "num_ctx"
         case tokPerSec = "tok_per_sec"
+        case coldReloadSec = "cold_reload_sec"
         case gpuOffloadPct = "gpu_offload_pct"
         case vramGb = "vram_gb"
     }
@@ -410,6 +412,7 @@ struct AgyLocalInfo: Codable {
 
 struct HybridInfo: Codable {
     let ollamaEnv: [String: String]?
+    let recommendedKeepAlive: KeepAliveRecommendation?
     let rtk: RtkCheck?
     let graphify: GraphifyCheck?
     let opencode: OpenCodeCheck?
@@ -418,20 +421,198 @@ struct HybridInfo: Codable {
     let memoryThrashing: MemoryThrashing?
     let startupContextTax: StartupContextTax?
     let swarmConcurrency: SwarmConcurrencyInfo?
+    let kvCache: KvCacheInfo?
+    let batteryGuard: BatteryGuardInfo?
+    let editorDrift: EditorDriftInfo?
+    let otelReceiver: OtelStatusInfo?
+    let watchdog: WatchdogStatusInfo?
+    let remoteScopeNote: String?
     let localBackends: [LocalBackend]?
     let autoPreempt: Bool?
     let summary: HybridSummary?
 
     enum CodingKeys: String, CodingKey {
         case ollamaEnv = "ollama_env"
+        case recommendedKeepAlive = "recommended_keep_alive"
         case rtk, graphify, opencode, zed
         case telemetryDb = "telemetry_db"
         case memoryThrashing = "memory_thrashing"
         case startupContextTax = "startup_context_tax"
         case swarmConcurrency = "swarm_concurrency"
+        case kvCache = "kv_cache"
+        case batteryGuard = "battery_guard"
+        case editorDrift = "editor_drift"
+        case otelReceiver = "otel_receiver"
+        case watchdog
+        case remoteScopeNote = "remote_scope_note"
         case localBackends = "local_backends"
         case autoPreempt = "auto_preempt"
         case summary
+    }
+}
+
+struct OtelStatusInfo: Codable {
+    let enabled: Bool
+    let listening: Bool
+    let host: String
+    let port: Int
+    let fallbackUsed: Bool?
+    let otelEvents24h: Int?
+    let fallbackEvents24h: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, listening, host, port
+        case fallbackUsed = "fallback_used"
+        case otelEvents24h = "otel_events_24h"
+        case fallbackEvents24h = "fallback_events_24h"
+    }
+}
+
+struct WatchdogAlertItem: Codable, Identifiable {
+    let id: String
+    let kind: String
+    let severity: String?
+    let sessionId: String?
+    let workspace: String?
+    let workspacePath: String?
+    let uncachedTokens5m: Int?
+    let message: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, severity, workspace, message
+        case sessionId = "session_id"
+        case workspacePath = "workspace_path"
+        case uncachedTokens5m = "uncached_tokens_5m"
+    }
+}
+
+struct WatchdogStatusInfo: Codable {
+    let enabled: Bool
+    let windowMinutes: Int?
+    let uncachedThreshold: Int?
+    let snoozed: Bool?
+    let activeAlerts: [WatchdogAlertItem]?
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, snoozed
+        case windowMinutes = "window_minutes"
+        case uncachedThreshold = "uncached_threshold"
+        case activeAlerts = "active_alerts"
+    }
+}
+
+struct KeepAliveRecommendation: Codable {
+    let keepAlive: String
+    let reason: String
+
+    enum CodingKeys: String, CodingKey {
+        case keepAlive = "keep_alive"
+        case reason
+    }
+}
+
+struct KvCacheEntry: Codable, Identifiable {
+    var id: String { path }
+    let runtime: String
+    let path: String
+    let bytes: Int
+    let mb: Double
+    let fileCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case runtime, path, bytes, mb
+        case fileCount = "file_count"
+    }
+}
+
+struct KvCacheInfo: Codable {
+    let entries: [KvCacheEntry]?
+    let totalBytes: Int
+    let totalMb: Double
+    let totalGb: Double
+    let fileCount: Int
+    let hasCache: Bool
+    let privacyNote: String?
+
+    enum CodingKeys: String, CodingKey {
+        case entries
+        case totalBytes = "total_bytes"
+        case totalMb = "total_mb"
+        case totalGb = "total_gb"
+        case fileCount = "file_count"
+        case hasCache = "has_cache"
+        case privacyNote = "privacy_note"
+    }
+}
+
+struct CleanCacheResult: Codable {
+    let ok: Bool
+    let dryRun: Bool
+    let freedBytes: Int
+    let freedMb: Double
+    let message: String
+
+    enum CodingKeys: String, CodingKey {
+        case ok, message
+        case dryRun = "dry_run"
+        case freedBytes = "freed_bytes"
+        case freedMb = "freed_mb"
+    }
+}
+
+struct BatteryGuardInfo: Codable {
+    let supported: Bool
+    let onBattery: Bool
+    let powerSource: String
+    let batteryPct: Int?
+    let lowPowerMode: Bool
+    let guardTriggered: Bool
+    let autoStepDown: Bool
+    let effectiveRoutingProfile: String
+    let warning: String?
+
+    enum CodingKeys: String, CodingKey {
+        case supported, warning
+        case onBattery = "on_battery"
+        case powerSource = "power_source"
+        case batteryPct = "battery_pct"
+        case lowPowerMode = "low_power_mode"
+        case guardTriggered = "guard_triggered"
+        case autoStepDown = "auto_step_down"
+        case effectiveRoutingProfile = "effective_routing_profile"
+    }
+}
+
+struct OpenRouterInfo: Codable {
+    let configured: Bool
+    let toolSearchEnabled: Bool
+    let fanoutToolsDetected: [String]?
+    let hostedToolsDetected: [String]?
+    let clients: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case configured, clients
+        case toolSearchEnabled = "tool_search_enabled"
+        case fanoutToolsDetected = "fanout_tools_detected"
+        case hostedToolsDetected = "hosted_tools_detected"
+    }
+}
+
+struct EditorDriftItem: Codable, Identifiable {
+    var id: String { target }
+    let target: String
+    let status: String
+    let detail: String
+}
+
+struct EditorDriftInfo: Codable {
+    let drifted: Bool
+    let driftCount: Int
+    let items: [EditorDriftItem]?
+
+    enum CodingKeys: String, CodingKey {
+        case drifted, items
+        case driftCount = "drift_count"
     }
 }
 
@@ -492,15 +673,18 @@ struct StartupContextTax: Codable {
     let status: String
     let advice: String
     let plainSummary: String?
+    let openrouterToolSearchDeferred: Bool?
+    let openrouter: OpenRouterInfo?
     let cacheBreakers: [CacheBreakerItem]?
     let servers: [McpServerTaxItem]?
 
     enum CodingKeys: String, CodingKey {
-        case status, advice, servers
+        case status, advice, servers, openrouter
         case mcpServerCount = "mcp_server_count"
         case rulesEstimatedTokens = "rules_estimated_tokens"
         case totalEstimatedTokens = "total_estimated_tokens"
         case plainSummary = "plain_summary"
+        case openrouterToolSearchDeferred = "openrouter_tool_search_deferred"
         case cacheBreakers = "cache_breakers"
     }
 }

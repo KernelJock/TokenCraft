@@ -9,15 +9,15 @@ struct RulesTabView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     Text("Routing Aggressiveness")
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                     if let rec = service.doctor?.routing?.recommended {
                         Button {
                             service.setRoutingProfile(rec)
                         } label: {
                             Text("Rec: \(rec.capitalized)")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
+                                .font(.system(size: 10, weight: .bold))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
                                 .background(Color.blue.opacity(0.15))
                                 .foregroundStyle(.blue)
                                 .clipShape(Capsule())
@@ -46,7 +46,7 @@ struct RulesTabView: View {
 
                 if let reason = service.doctor?.routing?.reason {
                     Text(reason)
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -59,10 +59,10 @@ struct RulesTabView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Local Git Repositories")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                     if let scan = service.repoScan {
                         Text("\(scan.totalRepos) repos found · \(scan.unconfiguredCount) \(scan.unconfiguredCount == 1 ? "needs" : "need") routing rules")
-                            .font(.system(size: 10))
+                            .font(.system(size: 11.5))
                             .foregroundStyle(scan.unconfiguredCount > 0 ? .orange : .green)
                     }
                 }
@@ -87,7 +87,7 @@ struct RulesTabView: View {
                     Image(systemName: "lock.shield")
                         .foregroundStyle(.orange)
                     Text("macOS blocked access to Documents. Click 'Scan Folder…' or allow in Privacy & Security.")
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
                 .padding(7)
@@ -100,7 +100,7 @@ struct RulesTabView: View {
                     Image(systemName: "folder.badge.questionmark")
                         .foregroundStyle(.orange)
                     Text(tcc[0])
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                 }
                 .padding(7)
@@ -120,26 +120,26 @@ struct RulesTabView: View {
                                 VStack(alignment: .leading, spacing: 1) {
                                     HStack(spacing: 4) {
                                         Text(repo.name)
-                                            .font(.system(size: 11, weight: .semibold))
+                                            .font(.system(size: 12.5, weight: .semibold))
                                         if repo.isRust {
                                             Text("Rust")
-                                                .font(.system(size: 8, weight: .bold))
-                                                .padding(.horizontal, 4)
+                                                .font(.system(size: 10, weight: .bold))
+                                                .padding(.horizontal, 5)
                                                 .background(Color.orange.opacity(0.15))
                                                 .foregroundStyle(.orange)
                                                 .clipShape(RoundedRectangle(cornerRadius: 3))
                                         }
                                         if repo.hasGraphify {
                                             Text(repo.graphNodes.map { "Graph (\($0))" } ?? "Graph")
-                                                .font(.system(size: 8, weight: .bold))
-                                                .padding(.horizontal, 4)
+                                                .font(.system(size: 10, weight: .bold))
+                                                .padding(.horizontal, 5)
                                                 .background(Color.blue.opacity(0.15))
                                                 .foregroundStyle(.blue)
                                                 .clipShape(RoundedRectangle(cornerRadius: 3))
                                             if repo.graphStale == true {
                                                 Text("Stale")
-                                                    .font(.system(size: 8, weight: .bold))
-                                                    .padding(.horizontal, 4)
+                                                    .font(.system(size: 10, weight: .bold))
+                                                    .padding(.horizontal, 5)
                                                     .background(Color.orange.opacity(0.18))
                                                     .foregroundStyle(.orange)
                                                     .clipShape(RoundedRectangle(cornerRadius: 3))
@@ -147,7 +147,7 @@ struct RulesTabView: View {
                                         }
                                     }
                                     Text(repo.configured ? "Routing rules & ignores active" : "Missing GEMINI.md / ignore rules")
-                                        .font(.system(size: 9.5))
+                                        .font(.system(size: 11.5))
                                         .foregroundStyle(.secondary)
                                 }
 
@@ -184,7 +184,7 @@ struct RulesTabView: View {
             HStack(spacing: 6) {
                 TextField("Or choose any project folder...", text: $service.selectedRepoPath)
                     .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 10.5, design: .monospaced))
+                    .font(.system(size: 11.5, design: .monospaced))
 
                 Button("Browse…") {
                     service.chooseFolder()
@@ -193,53 +193,59 @@ struct RulesTabView: View {
                 .controlSize(.small)
             }
 
-            HStack(spacing: 12) {
-                Button {
-                    service.skipGraphify.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: service.skipGraphify ? "checkmark.square.fill" : "square")
-                            .foregroundStyle(service.skipGraphify ? .blue : .secondary)
-                        Text("Skip Graphify")
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 14) {
+                    Button {
+                        service.skipGraphify.toggle()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: service.skipGraphify ? "checkmark.square.fill" : "square")
+                                .foregroundStyle(service.skipGraphify ? .blue : .secondary)
+                            Text("Skip Graphify")
+                        }
                     }
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 10))
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11.5))
 
-                Button {
-                    service.forceRustFixer.toggle()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: service.forceRustFixer ? "checkmark.square.fill" : "square")
-                            .foregroundStyle(service.forceRustFixer ? .blue : .secondary)
-                        Text("Force rust-fixer")
+                    Button {
+                        service.forceRustFixer.toggle()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: service.forceRustFixer ? "checkmark.square.fill" : "square")
+                                .foregroundStyle(service.forceRustFixer ? .blue : .secondary)
+                            Text("Force rust-fixer")
+                        }
                     }
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 10))
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11.5))
 
-                Spacer()
-                Button(service.isCreatingCheckpoint ? "Saving…" : "Checkpoint") {
-                    service.createCheckpoint(for: service.selectedRepoPath)
+                    Spacer()
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(service.selectedRepoPath.isEmpty || !service.selectedRepoIsGit || service.isCreatingCheckpoint)
-                .help("Commit uncommitted changes locally before a big AI prompt")
 
-                Button("Preview") {
-                    service.runInit(dryRun: true)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(service.selectedRepoPath.isEmpty || service.isRunningInit)
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button(service.isCreatingCheckpoint ? "Saving…" : "Checkpoint") {
+                        service.createCheckpoint(for: service.selectedRepoPath)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(service.selectedRepoPath.isEmpty || !service.selectedRepoIsGit || service.isCreatingCheckpoint)
+                    .help("Commit uncommitted changes locally before a big AI prompt")
 
-                Button(service.isRunningInit ? "Applying…" : "Apply") {
-                    service.runInit(dryRun: false)
+                    Button("Preview") {
+                        service.runInit(dryRun: true)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(service.selectedRepoPath.isEmpty || service.isRunningInit)
+
+                    Button(service.isRunningInit ? "Applying…" : "Apply") {
+                        service.runInit(dryRun: false)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(service.selectedRepoPath.isEmpty || service.isRunningInit)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .disabled(service.selectedRepoPath.isEmpty || service.isRunningInit)
             }
 
             if !service.selectedRepoPath.isEmpty && !service.selectedRepoIsGit {
@@ -247,7 +253,7 @@ struct RulesTabView: View {
                     Image(systemName: "folder.badge.questionmark")
                         .foregroundStyle(.orange)
                     Text("Not a Git repo yet — initialize locally to enable Checkpoints & Graphify hooks.")
-                        .font(.system(size: 9))
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                     Spacer()
                     Button("Initialize Git") {
@@ -263,17 +269,17 @@ struct RulesTabView: View {
 
             if let cp = service.checkpointStatus {
                 Text(cp)
-                    .font(.system(size: 9.5, weight: .medium))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.blue)
             }
 
             Text("Non-destructive: appends only missing rules & ignores — never overwrites existing files.")
-                .font(.system(size: 9.5))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
 
             if let err = service.initError {
                 Text(err)
-                    .font(.system(size: 10))
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.red)
             }
 
@@ -281,17 +287,17 @@ struct RulesTabView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(report.dryRun ? "Dry-Run Preview" : "Rules Applied")
-                            .font(.system(size: 10.5, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(report.dryRun ? .orange : .green)
                         Spacer()
                         Text("\(report.created.count) new · \(report.updated.count) updated · \(report.unchanged.count) ok")
-                            .font(.system(size: 9.5))
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                         Button {
                             service.initReport = nil
                         } label: {
                             Image(systemName: "xmark")
-                                .font(.system(size: 9))
+                                .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
@@ -322,15 +328,15 @@ private struct FileStatusLine: View {
     var body: some View {
         HStack(spacing: 6) {
             Text(badge)
-                .font(.system(size: 8, weight: .bold, design: .monospaced))
-                .padding(.horizontal, 4)
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .padding(.horizontal, 5)
                 .padding(.vertical, 1)
                 .background(color.opacity(0.15))
                 .foregroundStyle(color)
                 .clipShape(RoundedRectangle(cornerRadius: 3))
 
             Text((path as NSString).lastPathComponent)
-                .font(.system(size: 10, design: .monospaced))
+                .font(.system(size: 11.5, design: .monospaced))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }

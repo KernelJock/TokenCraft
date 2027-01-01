@@ -60,6 +60,14 @@ final class TokenCraftService: ObservableObject {
     @Published var isUpdatingStaleGraphs: Bool = false
     @Published var cloudOverflowEnabled: Bool = false
     @Published var activeMcpProfile: String = "dev"
+    @Published var showModelsAdvanced: Bool = false
+    @Published var batteryStepDown: Bool = false
+    @Published var kvCacheStatus: String?
+    @Published var isCleaningKvCache: Bool = false
+    @Published var otelEnabled: Bool = false
+    @Published var showOtelHelp: Bool = false
+    @Published var watchdogAlerts: [WatchdogAlertItem] = []
+    private var notifiedWatchdogIds: Set<String> = []
 
     static let sponsorURL = URL(string: "https://github.com/sponsors/KernelJock")!
     static let githubReleasesAPI = URL(string: "https://api.github.com/repos/KernelJock/TokenCraft/releases/latest")!
@@ -124,7 +132,8 @@ final class TokenCraftService: ObservableObject {
                 defaultCtx: 24576
             ),
             hybrid: HybridInfo(
-                ollamaEnv: ["OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0"],
+                ollamaEnv: ["OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_KEEP_ALIVE": "15m"],
+                recommendedKeepAlive: KeepAliveRecommendation(keepAlive: "15m", reason: "36–48 GB unified memory balances warm reuse against reclaim."),
                 rtk: RtkCheck(installed: true, version: "0.2.8", antigravityHook: true, opencodePlugin: true),
                 graphify: GraphifyCheck(installed: true, mcpInstalled: true, antigravityMcp: true, zedMcp: true),
                 opencode: OpenCodeCheck(installed: true, configExists: true, defaultModel: "gemma4-26b-24k", telemetryPlugin: true),
@@ -152,6 +161,12 @@ final class TokenCraftService: ObservableObject {
                     cloudOverflowEnabled: false,
                     batchingRecommendation: nil
                 ),
+                kvCache: nil,
+                batteryGuard: nil,
+                editorDrift: nil,
+                otelReceiver: nil,
+                watchdog: nil,
+                remoteScopeNote: nil,
                 localBackends: [
                     LocalBackend(name: "Ollama", url: "http://127.0.0.1:11434", running: true, models: ["gemma4-26b-24k:latest"]),
                     LocalBackend(name: "LM Studio", url: "http://127.0.0.1:1234", running: false, models: []),
@@ -450,6 +465,81 @@ final class TokenCraftService: ObservableObject {
         }
     }
 
+    func cleanKvCaches() {
+        guard !isCleaningKvCache else { return }
+        isCleaningKvCache = true
+        kvCacheStatus = "Clearing local KV caches…"
+        Task.detached { [weak self] in
+            let result = Self.runCliJSON(["clean-cache", "--json"], as: CleanCacheResult.self)
+            await MainActor.run {
+                guard let self else { return }
+                self.isCleaningKvCache = false
+                switch result {
+                case .success(let res):
+                    self.kvCacheStatus = res.message
+                case .failure(let err):
+                    self.kvCacheStatus = "Cache clear failed: \(err.localizedDescription)"
+                }
+                self.refreshDoctor()
+            }
+        }
+    }
+
+    func setBatteryStepDown(_ enabled: Bool) {
+        batteryStepDown = enabled
+        let state = enabled ? "on" : "off"
+        Task.detached { [weak self] in
+            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            let _ = Self.runProcess(executable: exe, arguments: ["set-battery-guard", state, "--json"])
+            await MainActor.run {
+                self?.refreshDoctor()
+            }
+        }
+    }
+
+    func setOtelEnabled(_ enabled: Bool) {
+        otelEnabled = enabled
+        let action = enabled ? "enable" : "disable"
+        Task.detached { [weak self] in
+            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            let _ = Self.runProcess(executable: exe, arguments: ["otel", action, "--json"])
+            await MainActor.run {
+                self?.refreshDoctor()
+            }
+        }
+    }
+
+    func snoozeWatchdog(minutes: Int = 15) {
+        watchdogAlerts = []
+        Task.detached { [weak self] in
+            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            let _ = Self.runProcess(executable: exe, arguments: ["watchdog", "snooze", "--minutes", "\(minutes)", "--json"])
+            await MainActor.run {
+                self?.refreshDoctor()
+            }
+        }
+    }
+
+    func dismissWatchdogAlert(_ id: String) {
+        watchdogAlerts.removeAll { $0.id == id }
+        Task.detached { [weak self] in
+            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            let _ = Self.runProcess(executable: exe, arguments: ["watchdog", "dismiss", "--alert-id", id, "--json"])
+            await MainActor.run {
+                self?.refreshDoctor()
+            }
+        }
+    }
+
+    private func sendMacNotification(title: String, body: String) {
+        let safeTitle = title.replacingOccurrences(of: "\"", with: "'")
+        let safeBody = body.replacingOccurrences(of: "\"", with: "'")
+        let script = "display notification \"\(safeBody)\" with title \"\(safeTitle)\""
+        Task.detached {
+            let _ = Self.runProcess(executable: "/usr/bin/osascript", arguments: ["-e", script])
+        }
+    }
+
     func rebuildAllStaleGraphs() {
         guard !isUpdatingStaleGraphs else { return }
         let stalePaths = repoScan?.repos
@@ -569,6 +659,18 @@ final class TokenCraftService: ObservableObject {
                     }
                     if let co = report.hybrid?.swarmConcurrency?.cloudOverflowEnabled {
                         self.cloudOverflowEnabled = co
+                    }
+                    if let bg = report.hybrid?.batteryGuard?.autoStepDown {
+                        self.batteryStepDown = bg
+                    }
+                    if let oe = report.hybrid?.otelReceiver?.enabled {
+                        self.otelEnabled = oe
+                    }
+                    let alerts = report.hybrid?.watchdog?.activeAlerts ?? []
+                    self.watchdogAlerts = alerts
+                    for alert in alerts where !self.notifiedWatchdogIds.contains(alert.id) {
+                        self.notifiedWatchdogIds.insert(alert.id)
+                        self.sendMacNotification(title: "TokenCraft Watchdog", body: alert.message)
                     }
                 case .failure(let err):
                     self.cliError = err.localizedDescription
@@ -992,7 +1094,7 @@ final class TokenCraftService: ObservableObject {
         isCheckingUpdates = true
         if !silent { updateStatusText = "Checking..." }
 
-        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.7.0"
+        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.1"
 
         Task.detached { [weak self] in
             var req = URLRequest(url: Self.githubReleasesAPI)
