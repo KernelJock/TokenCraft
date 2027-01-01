@@ -115,8 +115,39 @@ def _int_attr(attrs: Dict[str, Any], *keys: str) -> int:
     return 0
 
 
+_FORBIDDEN_OTEL_ATTR_PREFIXES = (
+    "gen_ai.prompt",
+    "gen_ai.completion",
+    "llm.input_messages",
+    "llm.output_messages",
+    "input.value",
+    "output.value",
+)
+
+
+def _strip_forbidden_attrs(attrs: Dict[str, Any]) -> Dict[str, Any]:
+    """Drops prompt/completion/message content attributes at ingest time."""
+    if not attrs:
+        return {}
+    return {
+        k: v
+        for k, v in attrs.items()
+        if not any(
+            str(k).lower().strip() == p or str(k).lower().strip().startswith(p + ".")
+            for p in _FORBIDDEN_OTEL_ATTR_PREFIXES
+        )
+    }
+
+
 def _infer_client_source(resource_attrs: Dict[str, Any], attrs: Dict[str, Any], event_name: str = "") -> str:
-    svc = str(resource_attrs.get("service.name") or attrs.get("gen_ai.system") or attrs.get("gen_ai.provider.name") or "").lower()
+    svc = str(
+        resource_attrs.get("service.name")
+        or attrs.get("gen_ai.system")
+        or attrs.get("gen_ai.provider.name")
+        or attrs.get("llm.provider")
+        or attrs.get("llm.system")
+        or ""
+    ).lower()
     ev = str(event_name or "").lower()
     if "claude" in svc or ev.startswith("claude_code"):
         return "claude_code"
@@ -145,27 +176,65 @@ def normalize_otlp_traces(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Normalizes OTLP/HTTP JSON /v1/traces payloads (never persisting prompt/completion text)."""
     events: List[Dict[str, Any]] = []
     for rs in payload.get("resourceSpans") or []:
-        r_attrs = _attrs_to_dict(((rs or {}).get("resource") or {}).get("attributes"))
+        r_attrs = _strip_forbidden_attrs(_attrs_to_dict(((rs or {}).get("resource") or {}).get("attributes")))
         for ss in (rs or {}).get("scopeSpans") or []:
             for span in (ss or {}).get("spans") or []:
-                attrs = _attrs_to_dict(span.get("attributes"))
-                in_tok = _int_attr(attrs, "gen_ai.usage.input_tokens", "input_tokens")
-                cache_create = _int_attr(attrs, "gen_ai.usage.cache_creation.input_tokens", "cache_creation_tokens")
-                cache_read = _int_attr(attrs, "gen_ai.usage.cache_read.input_tokens", "cache_read_tokens")
-                out_tok = _int_attr(attrs, "gen_ai.usage.output_tokens", "output_tokens")
+                attrs = _strip_forbidden_attrs(_attrs_to_dict(span.get("attributes")))
+                in_tok = _int_attr(
+                    attrs,
+                    "gen_ai.usage.input_tokens",
+                    "llm.token_count.prompt",
+                    "llm.usage.prompt_tokens",
+                    "input_tokens",
+                )
+                cache_create = _int_attr(
+                    attrs,
+                    "gen_ai.usage.cache_creation.input_tokens",
+                    "llm.token_count.prompt_details.cache_write",
+                    "cache_creation_tokens",
+                )
+                cache_read = _int_attr(
+                    attrs,
+                    "gen_ai.usage.cache_read.input_tokens",
+                    "llm.token_count.prompt_details.cache_read",
+                    "cache_read_tokens",
+                )
+                out_tok = _int_attr(
+                    attrs,
+                    "gen_ai.usage.output_tokens",
+                    "llm.token_count.completion",
+                    "llm.usage.completion_tokens",
+                    "output_tokens",
+                )
                 prompt_tok = in_tok + cache_create
                 if prompt_tok == 0 and out_tok == 0 and cache_read == 0:
                     continue
                 parent_span_id = str(span.get("parentSpanId") or "").strip() or None
-                is_sub = bool(parent_span_id) or str(attrs.get("gen_ai.agent.role") or attrs.get("agent.role") or "").lower() == "subagent" or bool(attrs.get("subagent"))
+                span_kind = str(attrs.get("openinference.span.kind") or "").upper().strip()
+                role_attr = str(attrs.get("gen_ai.agent.role") or attrs.get("agent.role") or "").lower()
+                is_sub = (
+                    bool(parent_span_id)
+                    or role_attr == "subagent"
+                    or bool(attrs.get("subagent"))
+                    or (span_kind in ("TOOL", "LLM") and bool(parent_span_id))
+                )
                 start_ns = int(span.get("startTimeUnixNano") or 0) if str(span.get("startTimeUnixNano") or "").isdigit() else 0
                 end_ns = int(span.get("endTimeUnixNano") or 0) if str(span.get("endTimeUnixNano") or "").isdigit() else 0
                 duration_ms = round((end_ns - start_ns) / 1e6, 1) if end_ns > start_ns > 0 else None
                 meta: Dict[str, Any] = {}
-                if attrs.get("gen_ai.tool.name"):
-                    meta["tool_name"] = str(attrs["gen_ai.tool.name"])
-                if attrs.get("gen_ai.provider.name") or attrs.get("gen_ai.system"):
-                    meta["provider"] = str(attrs.get("gen_ai.provider.name") or attrs.get("gen_ai.system"))
+                tool_name = attrs.get("gen_ai.tool.name") or attrs.get("tool.name")
+                if tool_name:
+                    meta["tool_name"] = str(tool_name)
+                if span_kind:
+                    meta["span_kind"] = span_kind
+                provider = (
+                    attrs.get("gen_ai.provider.name")
+                    or attrs.get("gen_ai.system")
+                    or attrs.get("llm.provider")
+                    or attrs.get("llm.system")
+                )
+                if provider:
+                    meta["provider"] = str(provider)
                 if duration_ms is not None:
                     meta["duration_ms"] = duration_ms
                 if attrs.get("cwd") or attrs.get("workspace_dir"):
@@ -173,7 +242,13 @@ def normalize_otlp_traces(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                 events.append({
                     "source": _infer_client_source(r_attrs, attrs, str(span.get("name") or "")),
                     "event_type": "token_usage",
-                    "model_name": str(attrs.get("gen_ai.request.model") or attrs.get("gen_ai.response.model") or attrs.get("model") or "unknown"),
+                    "model_name": str(
+                        attrs.get("gen_ai.request.model")
+                        or attrs.get("gen_ai.response.model")
+                        or attrs.get("llm.model_name")
+                        or attrs.get("model")
+                        or "unknown"
+                    ),
                     "session_id": str(attrs.get("session.id") or attrs.get("gen_ai.conversation.id") or span.get("traceId") or "") or None,
                     "trace_id": str(span.get("traceId") or "") or None,
                     "parent_span_id": parent_span_id,
@@ -191,7 +266,7 @@ def normalize_otlp_metrics(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Normalizes OTLP/HTTP JSON /v1/metrics (claude_code.token.usage & gen_ai.client.token.usage)."""
     events: List[Dict[str, Any]] = []
     for rm in payload.get("resourceMetrics") or []:
-        r_attrs = _attrs_to_dict(((rm or {}).get("resource") or {}).get("attributes"))
+        r_attrs = _strip_forbidden_attrs(_attrs_to_dict(((rm or {}).get("resource") or {}).get("attributes")))
         for sm in (rm or {}).get("scopeMetrics") or []:
             for metric in (sm or {}).get("metrics") or []:
                 m_name = str(metric.get("name") or "").lower()
@@ -199,7 +274,7 @@ def normalize_otlp_metrics(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                     continue
                 data_points = ((metric.get("sum") or {}).get("dataPoints")) or ((metric.get("gauge") or {}).get("dataPoints")) or []
                 for dp in data_points:
-                    attrs = _attrs_to_dict(dp.get("attributes"))
+                    attrs = _strip_forbidden_attrs(_attrs_to_dict(dp.get("attributes")))
                     val = int(float(dp.get("asInt") if dp.get("asInt") is not None else (dp.get("asDouble") or 0)))
                     if val <= 0:
                         continue
@@ -217,7 +292,7 @@ def normalize_otlp_metrics(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                     events.append({
                         "source": _infer_client_source(r_attrs, attrs, m_name),
                         "event_type": "token_usage",
-                        "model_name": str(attrs.get("model") or attrs.get("gen_ai.request.model") or "unknown"),
+                        "model_name": str(attrs.get("gen_ai.request.model") or attrs.get("llm.model_name") or attrs.get("model") or "unknown"),
                         "session_id": str(attrs.get("session.id") or "") or None,
                         "trace_id": str(attrs.get("trace_id") or "") or None,
                         "parent_span_id": str(attrs.get("parent_span_id") or "") or None,
@@ -235,15 +310,37 @@ def normalize_otlp_logs(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Normalizes OTLP/HTTP JSON /v1/logs (claude_code.api_request, never storing log body/prompts)."""
     events: List[Dict[str, Any]] = []
     for rl in payload.get("resourceLogs") or []:
-        r_attrs = _attrs_to_dict(((rl or {}).get("resource") or {}).get("attributes"))
+        r_attrs = _strip_forbidden_attrs(_attrs_to_dict(((rl or {}).get("resource") or {}).get("attributes")))
         for sl in (rl or {}).get("scopeLogs") or []:
             for rec in (sl or {}).get("logRecords") or []:
-                attrs = _attrs_to_dict(rec.get("attributes"))
+                attrs = _strip_forbidden_attrs(_attrs_to_dict(rec.get("attributes")))
                 ev_name = str(attrs.get("event.name") or "")
-                in_tok = _int_attr(attrs, "input_tokens", "gen_ai.usage.input_tokens")
-                cache_create = _int_attr(attrs, "cache_creation_tokens", "gen_ai.usage.cache_creation.input_tokens")
-                cache_read = _int_attr(attrs, "cache_read_tokens", "gen_ai.usage.cache_read.input_tokens")
-                out_tok = _int_attr(attrs, "output_tokens", "gen_ai.usage.output_tokens")
+                in_tok = _int_attr(
+                    attrs,
+                    "gen_ai.usage.input_tokens",
+                    "llm.token_count.prompt",
+                    "llm.usage.prompt_tokens",
+                    "input_tokens",
+                )
+                cache_create = _int_attr(
+                    attrs,
+                    "gen_ai.usage.cache_creation.input_tokens",
+                    "llm.token_count.prompt_details.cache_write",
+                    "cache_creation_tokens",
+                )
+                cache_read = _int_attr(
+                    attrs,
+                    "gen_ai.usage.cache_read.input_tokens",
+                    "llm.token_count.prompt_details.cache_read",
+                    "cache_read_tokens",
+                )
+                out_tok = _int_attr(
+                    attrs,
+                    "gen_ai.usage.output_tokens",
+                    "llm.token_count.completion",
+                    "llm.usage.completion_tokens",
+                    "output_tokens",
+                )
                 if (in_tok + cache_create + cache_read + out_tok) == 0:
                     continue
                 parent_span = str(attrs.get("parent_span_id") or "") or None
@@ -251,14 +348,19 @@ def normalize_otlp_logs(payload: Dict[str, Any]) -> List[Dict[str, Any]]:
                 meta: Dict[str, Any] = {"event_name": ev_name} if ev_name else {}
                 if attrs.get("duration_ms") is not None:
                     meta["duration_ms"] = attrs["duration_ms"]
-                if attrs.get("tool_name") or attrs.get("gen_ai.tool.name"):
-                    meta["tool_name"] = str(attrs.get("tool_name") or attrs.get("gen_ai.tool.name"))
+                if attrs.get("tool_name") or attrs.get("gen_ai.tool.name") or attrs.get("tool.name"):
+                    meta["tool_name"] = str(attrs.get("tool_name") or attrs.get("gen_ai.tool.name") or attrs.get("tool.name"))
                 if attrs.get("cwd"):
                     meta["cwd"] = str(attrs["cwd"])
                 events.append({
                     "source": _infer_client_source(r_attrs, attrs, ev_name),
                     "event_type": "token_usage",
-                    "model_name": str(attrs.get("model") or attrs.get("gen_ai.request.model") or "unknown"),
+                    "model_name": str(
+                        attrs.get("gen_ai.request.model")
+                        or attrs.get("llm.model_name")
+                        or attrs.get("model")
+                        or "unknown"
+                    ),
                     "session_id": str(attrs.get("session.id") or rec.get("traceId") or "") or None,
                     "trace_id": str(rec.get("traceId") or "") or None,
                     "parent_span_id": parent_span,
@@ -688,4 +790,43 @@ def get_otel_status(
         "otel_events_24h": counts["otel"],
         "fallback_events_24h": counts["fallback"],
         "remote_scope_note": REMOTE_SCOPE_NOTE,
+    }
+
+
+def get_otel_env_snippet(
+    port: Optional[int] = None,
+    state_path: Optional[str] = None,
+    config_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Returns ready-to-paste OTLP/HTTP JSON shell exports using the active receiver port."""
+    if port is not None:
+        active_port = int(port)
+    else:
+        cfg = load_config(config_path=config_path)
+        st_path = state_path or OTEL_STATE_PATH
+        state: Dict[str, Any] = {}
+        if os.path.exists(st_path):
+            try:
+                state = json.loads(open(st_path, "r", encoding="utf-8").read() or "{}")
+            except Exception:
+                state = {}
+        active_port = int(state.get("port") or cfg.get("otel_port") or DEFAULT_OTEL_PORT)
+
+    endpoint = f"http://{OTEL_HOST}:{active_port}"
+    env_vars = {
+        "OTEL_EXPORTER_OTLP_ENDPOINT": endpoint,
+        "OTEL_EXPORTER_OTLP_PROTOCOL": "http/json",
+        "OTEL_LOG_USER_PROMPTS": "0",
+    }
+    snippet = "\n".join([
+        f'export OTEL_EXPORTER_OTLP_ENDPOINT="{endpoint}"',
+        'export OTEL_EXPORTER_OTLP_PROTOCOL="http/json"',
+        'export OTEL_LOG_USER_PROMPTS="0"',
+    ])
+    return {
+        "host": OTEL_HOST,
+        "port": active_port,
+        "endpoint": endpoint,
+        "env": env_vars,
+        "snippet": snippet,
     }

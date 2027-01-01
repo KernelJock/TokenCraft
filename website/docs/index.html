@@ -185,6 +185,7 @@
             <div class="eyebrow">Reliable Telemetry</div>
             <h3>Live Usage Tracking (OpenTelemetry · <code>127.0.0.1</code>)</h3>
             <p>Zero-dependency stdlib OTLP/HTTP JSON receiver bound strictly to <code>127.0.0.1:4318</code> (auto-falls back to <code>14318</code> if busy). Accepts <code>/v1/traces</code>, <code>/v1/metrics</code>, and <code>/v1/logs</code> with <code>OTEL_LOG_USER_PROMPTS=0</code>—prompt and completion text are never emitted or stored. Captures orchestrator vs. subagent spend and deduplicates against JSONL scrapers when active. Enable via <strong>Setup → Live Usage Tracking (OpenTelemetry)</strong> or <code>tokenwhack otel enable --dry-run</code> (preserves existing custom OTel endpoints; toggleable anytime in <strong>Models → Advanced</strong>). Remote cloud-sandboxed agents (Codex Cloud, Claude Code Cloud) are outside local scope.</p>
+            <p><strong>Bring Your Own Agent (BYOA):</strong> OpenInference, OpenLLMetry, and standard OTel <code>gen_ai.*</code> spans (LangGraph, CrewAI, Pydantic AI, Omega, OpenAI Agents SDK, Google ADK) are normalized automatically—with prompts stripped locally. Run <code>tokenwhack otel env</code> (or click <strong>Copy OTLP Env</strong> in <strong>Models → Advanced</strong>) to export <code>OTEL_EXPORTER_OTLP_ENDPOINT</code>, <code>OTEL_EXPORTER_OTLP_PROTOCOL="http/json"</code>, and <code>OTEL_LOG_USER_PROMPTS="0"</code>.</p>
           </article>
 
           <article class="card" id="watchdog">

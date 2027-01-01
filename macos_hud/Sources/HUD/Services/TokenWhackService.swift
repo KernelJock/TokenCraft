@@ -65,6 +65,7 @@ final class TokenWhackService: ObservableObject {
     @Published var kvCacheStatus: String?
     @Published var isCleaningKvCache: Bool = false
     @Published var otelEnabled: Bool = false
+    @Published var copiedOtlpEnv: Bool = false
     @Published var showOtelHelp: Bool = false
     @Published var watchdogAlerts: [WatchdogAlertItem] = []
     private var notifiedWatchdogIds: Set<String> = []
@@ -506,6 +507,24 @@ final class TokenWhackService: ObservableObject {
             await MainActor.run {
                 self?.refreshDoctor()
             }
+        }
+    }
+
+    var otlpEnvSnippet: String {
+        let port = doctor?.hybrid?.otelReceiver?.port ?? 4318
+        return """
+        export OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:\(port)"
+        export OTEL_EXPORTER_OTLP_PROTOCOL="http/json"
+        export OTEL_LOG_USER_PROMPTS="0"
+        """
+    }
+
+    func copyOtlpEnv() {
+        copyToClipboard(otlpEnvSnippet)
+        copiedOtlpEnv = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            self?.copiedOtlpEnv = false
         }
     }
 

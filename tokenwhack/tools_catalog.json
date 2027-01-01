@@ -146,8 +146,8 @@
       "slug": "local-otel",
       "title": "Live Usage Tracking (OpenTelemetry)",
       "what_it_does": "Lightweight local OpenTelemetry receiver (127.0.0.1 only) built with Python stdlib — never sends data off your Mac.",
-      "why_it_saves": "Keeps Claude Code, Codex & subagent usage gauges accurate even after editor updates, without storing prompts or code.",
-      "how_wired": "Binds 127.0.0.1:4318 (falls back to 14318), sets OTEL_LOG_USER_PROMPTS=0 so prompt text is never stored, and snapshots configs before wiring."
+      "why_it_saves": "Keeps Claude Code, Codex, subagents, & Bring Your Own Agent (BYOA) frameworks (LangGraph, CrewAI, Pydantic AI, Omega, OpenAI Agents SDK, Google ADK) accurate without storing prompts or code.",
+      "how_wired": "Binds 127.0.0.1:4318 (falls back to 14318), normalizes OpenInference, OpenLLMetry, and standard gen_ai.* spans with prompts stripped locally, and snapshots configs before wiring. Bring Your Own Agent (BYOA): run `tokenwhack otel env` or click Copy OTLP Env for `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, and `OTEL_LOG_USER_PROMPTS=0`."
     },
     "watchdog": {
       "slug": "watchdog",

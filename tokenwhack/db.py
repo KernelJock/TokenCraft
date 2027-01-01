@@ -23,6 +23,8 @@ _FORBIDDEN_META_KEYS = frozenset({
     "content",
     "input_text",
     "output_text",
+    "input.value",
+    "output.value",
 })
 
 
@@ -33,7 +35,15 @@ def _sanitize_metadata(metadata: Optional[Dict[str, Any]]) -> Optional[Dict[str,
     clean: Dict[str, Any] = {}
     for k, v in metadata.items():
         lk = str(k).lower().strip()
-        if lk in _FORBIDDEN_META_KEYS or lk.startswith("gen_ai.prompt") or lk.startswith("gen_ai.completion"):
+        if (
+            lk in _FORBIDDEN_META_KEYS
+            or lk.startswith("gen_ai.prompt")
+            or lk.startswith("gen_ai.completion")
+            or lk.startswith("llm.input_messages.")
+            or lk.startswith("llm.output_messages.")
+            or lk == "llm.input_messages"
+            or lk == "llm.output_messages"
+        ):
             continue
         clean[k] = v
     return clean

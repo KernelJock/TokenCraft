@@ -364,18 +364,30 @@ struct ModelsTabView: View {
                             Spacer()
                         }
 
-                        HStack(spacing: 6) {
-                            Toggle(isOn: Binding(
-                                get: { service.otelEnabled },
-                                set: { service.setOtelEnabled($0) }
-                            )) {
-                                Text("Live Usage Tracking (OpenTelemetry · 127.0.0.1 only)")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Toggle(isOn: Binding(
+                                    get: { service.otelEnabled },
+                                    set: { service.setOtelEnabled($0) }
+                                )) {
+                                    Text("Live Usage Tracking (OpenTelemetry · 127.0.0.1 only)")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.secondary)
+                                }
+                                .toggleStyle(.checkbox)
+                                .controlSize(.small)
+                                Spacer()
+                                Button(service.copiedOtlpEnv ? "Copied" : "Copy OTLP Env") {
+                                    service.copyOtlpEnv()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+                                .help("Works with LangGraph, CrewAI, Pydantic AI, Omega, & any OTel agent.")
                             }
-                            .toggleStyle(.checkbox)
-                            .controlSize(.small)
-                            Spacer()
+                            Text("Works with LangGraph, CrewAI, Pydantic AI, Omega, & any OTel agent.")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.tertiary)
+                                .padding(.leading, 18)
                         }
 
                         if let ka = service.doctor?.hybrid?.recommendedKeepAlive {

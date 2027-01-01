@@ -131,10 +131,10 @@ def main():
 
     # otel
     sub_otel = subparsers.add_parser("otel", help="Manage localhost-only (127.0.0.1) OTLP/HTTP JSON telemetry receiver")
-    sub_otel.add_argument("action", choices=["enable", "disable", "status", "serve"])
+    sub_otel.add_argument("action", choices=["enable", "disable", "status", "serve", "env"])
     sub_otel.add_argument("--dry-run", action="store_true")
     sub_otel.add_argument("--force", action="store_true", help="Override existing custom OTel endpoints")
-    sub_otel.add_argument("--port", type=int, default=4318)
+    sub_otel.add_argument("--port", type=int, default=None)
     sub_otel.add_argument("--json", action="store_true")
 
     # watchdog
@@ -384,15 +384,28 @@ def main():
         print(json.dumps(set_battery_step_down(args.state == "on"), indent=2))
     elif args.command == "otel":
         import json
-        from tokenwhack.otel_receiver import disable_otel, enable_otel, get_otel_status, start_otel_server
+        from tokenwhack.otel_receiver import (
+            DEFAULT_OTEL_PORT,
+            disable_otel,
+            enable_otel,
+            get_otel_env_snippet,
+            get_otel_status,
+            start_otel_server,
+        )
         if args.action == "enable":
-            res = enable_otel(dry_run=args.dry_run, force=args.force, port=args.port)
+            res = enable_otel(dry_run=args.dry_run, force=args.force, port=args.port or DEFAULT_OTEL_PORT)
             print(json.dumps(res, indent=2))
         elif args.action == "disable":
             res = disable_otel(dry_run=args.dry_run)
             print(json.dumps(res, indent=2))
         elif args.action == "serve":
-            start_otel_server(port=args.port, blocking=True)
+            start_otel_server(port=DEFAULT_OTEL_PORT if args.port is None else args.port, blocking=True)
+        elif args.action == "env":
+            env_info = get_otel_env_snippet(port=args.port)
+            if args.json:
+                print(json.dumps(env_info, indent=2))
+            else:
+                print(env_info["snippet"])
         else:
             st = get_otel_status()
             if args.json:
@@ -402,6 +415,11 @@ def main():
                 print(f"Local OTel receiver: {state} on {st['host']}:{st['port']}")
                 print(f"  Active clients (24h): {', '.join(st['active_clients_24h']) or 'none'}")
                 print(f"  Events (24h): {st['otel_events_24h']} OTel / {st['fallback_events_24h']} fallback")
+                if st["listening"]:
+                    env_info = get_otel_env_snippet(port=st["port"])
+                    print("  BYOA / Agent Env:")
+                    for line in env_info["snippet"].splitlines():
+                        print(f"    {line}")
     elif args.command == "watchdog":
         import json
         from tokenwhack.watchdog import (

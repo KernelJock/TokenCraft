@@ -254,3 +254,131 @@ def test_otel_setup_checklist_target_and_dry_run():
     assert res["dry_run"] is True
     assert res["applied"][0]["target"] == "otel_receiver"
     assert "Would enable" in res["applied"][0]["detail"]
+
+
+def test_openinference_and_openllmetry_traces_and_privacy_hard_stop(tmp_path):
+    traces_payload = {
+        "resourceSpans": [{
+            "resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "crewai"}}]},
+            "scopeSpans": [{
+                "spans": [
+                    {
+                        "traceId": "oi-trace-1",
+                        "parentSpanId": "",
+                        "name": "CrewAgent",
+                        "attributes": [
+                            {"key": "openinference.span.kind", "value": {"stringValue": "AGENT"}},
+                            {"key": "session.id", "value": {"stringValue": "crew-sess-1"}},
+                            {"key": "llm.model_name", "value": {"stringValue": "gpt-4.1"}},
+                            {"key": "llm.provider", "value": {"stringValue": "openai"}},
+                            {"key": "llm.token_count.prompt", "value": {"intValue": 1200}},
+                            {"key": "llm.token_count.prompt_details.cache_write", "value": {"intValue": 100}},
+                            {"key": "llm.token_count.prompt_details.cache_read", "value": {"intValue": 800}},
+                            {"key": "llm.token_count.completion", "value": {"intValue": 300}},
+                            {"key": "input.value", "value": {"stringValue": "SECRET_INPUT_VALUE"}},
+                            {"key": "output.value", "value": {"stringValue": "SECRET_OUTPUT_VALUE"}},
+                            {"key": "llm.input_messages.0.message.content", "value": {"stringValue": "SECRET_MSG_CONTENT"}},
+                            {"key": "llm.output_messages.0.message.content", "value": {"stringValue": "SECRET_OUT_MSG"}},
+                        ],
+                    },
+                    {
+                        "traceId": "oi-trace-1",
+                        "parentSpanId": "span-root-1",
+                        "name": "SearchTool",
+                        "attributes": [
+                            {"key": "openinference.span.kind", "value": {"stringValue": "TOOL"}},
+                            {"key": "tool.name", "value": {"stringValue": "web_search"}},
+                            {"key": "llm.model_name", "value": {"stringValue": "gpt-4.1-mini"}},
+                            {"key": "llm.system", "value": {"stringValue": "openai"}},
+                            {"key": "llm.usage.prompt_tokens", "value": {"intValue": 400}},
+                            {"key": "llm.usage.completion_tokens", "value": {"intValue": 50}},
+                        ],
+                    },
+                ]
+            }],
+        }]
+    }
+    events = normalize_otlp_traces(traces_payload)
+    assert len(events) == 2
+
+    root_ev = events[0]
+    assert root_ev["source"] == "crewai"
+    assert root_ev["model_name"] == "gpt-4.1"
+    assert root_ev["session_id"] == "crew-sess-1"
+    assert root_ev["agent_role"] == "orchestrator"
+    assert root_ev["prompt_tokens"] == 1300  # 1200 + 100 cache_write
+    assert root_ev["cache_read_tokens"] == 800
+    assert root_ev["completion_tokens"] == 300
+    assert root_ev["metadata"]["provider"] == "openai"
+    assert root_ev["metadata"]["span_kind"] == "AGENT"
+    for forbidden in ("input.value", "output.value", "llm.input_messages.0.message.content", "llm.output_messages.0.message.content"):
+        assert forbidden not in root_ev["metadata"]
+
+    sub_ev = events[1]
+    assert sub_ev["source"] == "crewai"
+    assert sub_ev["agent_role"] == "subagent"
+    assert sub_ev["prompt_tokens"] == 400
+    assert sub_ev["completion_tokens"] == 50
+    assert sub_ev["metadata"]["tool_name"] == "web_search"
+    assert sub_ev["metadata"]["span_kind"] == "TOOL"
+    assert sub_ev["metadata"]["provider"] == "openai"
+
+    # Verify DB persistence never stores OpenInference prompt/message fields
+    db = TelemetryDB(db_path=str(tmp_path / "telemetry.db"))
+    db.log_event(
+        source=root_ev["source"],
+        event_type="token_usage",
+        model_name=root_ev["model_name"],
+        session_id=root_ev["session_id"],
+        prompt_tokens=root_ev["prompt_tokens"],
+        completion_tokens=root_ev["completion_tokens"],
+        cache_read_tokens=root_ev["cache_read_tokens"],
+        metadata={
+            **root_ev["metadata"],
+            "input.value": "SECRET_INPUT_VALUE",
+            "output.value": "SECRET_OUTPUT_VALUE",
+            "llm.input_messages.0.message.content": "SECRET_MSG_CONTENT",
+        },
+        ingest_source="otel",
+        trace_id=root_ev["trace_id"],
+        parent_span_id=root_ev["parent_span_id"],
+        agent_role=root_ev["agent_role"],
+    )
+    row = dict(db.get_latest_metrics(1)[0])
+    meta_raw = row["metadata"] or ""
+    assert "SECRET_" not in meta_raw
+    assert "input.value" not in meta_raw
+    assert "output.value" not in meta_raw
+    assert "llm.input_messages" not in meta_raw
+    assert db.active_otel_clients(within_minutes=10) == ["crewai"]
+
+
+def test_otel_env_snippet_default_and_fallback_ports(tmp_path):
+    from tokenwhack.otel_receiver import get_otel_env_snippet
+    import subprocess
+    import sys
+
+    st_path = tmp_path / "otel_state.json"
+    cfg_path = tmp_path / "config.json"
+
+    # Default port 4318 when no state/config exists
+    default_env = get_otel_env_snippet(state_path=str(st_path), config_path=str(cfg_path))
+    assert default_env["port"] == 4318
+    assert 'export OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:4318"' in default_env["snippet"]
+    assert 'export OTEL_EXPORTER_OTLP_PROTOCOL="http/json"' in default_env["snippet"]
+    assert 'export OTEL_LOG_USER_PROMPTS="0"' in default_env["snippet"]
+
+    # Fallback port 14318 from state_path
+    st_path.write_text(json.dumps({"host": "127.0.0.1", "port": 14318, "fallback_used": True}), encoding="utf-8")
+    fallback_env = get_otel_env_snippet(state_path=str(st_path), config_path=str(cfg_path))
+    assert fallback_env["port"] == 14318
+    assert 'export OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:14318"' in fallback_env["snippet"]
+
+    # CLI `tokenwhack otel env --port 14318`
+    cli_out = subprocess.check_output(
+        [sys.executable, "bin/tokenwhack", "otel", "env", "--port", "14318"],
+        text=True,
+    )
+    assert 'export OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:14318"' in cli_out
+    assert 'export OTEL_EXPORTER_OTLP_PROTOCOL="http/json"' in cli_out
+    assert 'export OTEL_LOG_USER_PROMPTS="0"' in cli_out
