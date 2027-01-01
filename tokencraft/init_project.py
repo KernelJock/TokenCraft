@@ -51,6 +51,12 @@ GEMINI_HYGIENE_SECTION = """## Context Hygiene
 - Run `cargo check --message-format=short` instead of verbose `cargo build` when checking syntax.
 - Remind me to run `/compact` (or start a fresh session) after finishing major multi-file discovery or architectural planning before starting implementation edits."""
 
+CRAFT_ANYTHING_SECTION = """## Craft Anything Routing (Study → Build → Check)
+
+- Reserve cloud quota for initial **Study** architecture synthesis and multi-file planning.
+- Keep iterative **Build** and **Check** loops (compile fixes, unit tests, lint, and screenshot-diff verification) on the calibrated local Ollama or Apple MLX model via `~/.local/bin/agy-local`.
+- Run `/compact` between Check iterations and prefer Clean room mode over `craft-anything-cli mcp --all-tools` to preserve prompt cache."""
+
 RUST_FIXER_AGENT = """---
 name: rust-fixer
 description: Bounded Rust compiler, borrow-checker, clippy, and unit-test repair specialist. Delegate single-crate or single-module compile errors, warning cleanup, and cargo test failures here instead of running multi-turn fix loops in the main session.
@@ -266,6 +272,7 @@ def init_project(
         )
 
     # 3. GEMINI.md, AGENTS.md & CLAUDE.md (append-only routing & context hygiene sections)
+    is_craft_anything = os.path.exists(os.path.join(root, "craft.json"))
     _ensure_gemini_md(
         os.path.join(root, "GEMINI.md"),
         repo_name,
@@ -287,6 +294,24 @@ def init_project(
         report,
         routing_profile=routing_profile,
     )
+    if is_craft_anything:
+        for md_name in ("AGENTS.md", "CLAUDE.md"):
+            md_path = os.path.join(root, md_name)
+            existing_md = ""
+            if os.path.exists(md_path):
+                with open(md_path, "r", encoding="utf-8") as mf:
+                    existing_md = mf.read()
+            if "## Craft Anything Routing" not in existing_md:
+                if not dry_run:
+                    with open(md_path, "a", encoding="utf-8") as mf:
+                        if existing_md and not existing_md.endswith("\n"):
+                            mf.write("\n")
+                        mf.write("\n" + CRAFT_ANYTHING_SECTION + "\n")
+                if md_path not in report["created"] and md_path not in report["updated"]:
+                    report["updated"].append(md_path)
+                elif md_path in report["unchanged"]:
+                    report["unchanged"].remove(md_path)
+                    report["updated"].append(md_path)
 
     # 3b. Cursor (.cursor/rules/tokencraft.mdc) & Windsurf (.windsurfrules) if installed
     if os.path.isdir("/Applications/Cursor.app") or os.path.isdir(os.path.expanduser("~/.cursor")):

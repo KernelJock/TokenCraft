@@ -35,7 +35,11 @@ struct MetricsTabView: View {
                         subtitle: "\(formatCompact(audit.cacheReadTokens)) reused",
                         percent: audit.cacheHitRate,
                         color: .green,
-                        badgeText: "Cached"
+                        badgeText: "Cached",
+                        helpText: "Target >85% Cache Hit. Drops below 60% usually mean a heavy MCP server or dynamic rule timestamp is breaking prompt caching.",
+                        onToggleHelp: {
+                            service.expandedGaugeHelpTitle = (service.expandedGaugeHelpTitle == "Cache Hit") ? nil : "Cache Hit"
+                        }
                     )
 
                     GaugeRingView(
@@ -43,7 +47,11 @@ struct MetricsTabView: View {
                         subtitle: "\(audit.local.runs) runs · \(formatCompact(audit.local.totalTokens))",
                         percent: audit.offloadRatio,
                         color: .blue,
-                        badgeText: "Local"
+                        badgeText: "Local",
+                        helpText: "Share of tokens handled on your Mac's Metal GPU at $0 API cost. Raise it via the Models tab and Rules routing tier.",
+                        onToggleHelp: {
+                            service.expandedGaugeHelpTitle = (service.expandedGaugeHelpTitle == "Local Offload") ? nil : "Local Offload"
+                        }
                     )
 
                     GaugeRingView(
@@ -51,8 +59,45 @@ struct MetricsTabView: View {
                         subtitle: "\(formatCompact(audit.combinedSavedTokens)) saved",
                         percent: audit.combinedSavingsRatio,
                         color: .purple,
-                        badgeText: "Saved"
+                        badgeText: "Saved",
+                        helpText: "Combined tokens saved by trimming noisy terminal output (RTK) and running scoped coding edits locally.",
+                        onToggleHelp: {
+                            service.expandedGaugeHelpTitle = (service.expandedGaugeHelpTitle == "Local + RTK") ? nil : "Local + RTK"
+                        }
                     )
+                }
+
+                if let helpTitle = service.expandedGaugeHelpTitle {
+                    let explanation: String = {
+                        switch helpTitle {
+                        case "Cache Hit":
+                            return "Target >85% Cache Hit. Drops below 60% usually mean a heavy MCP server or dynamic rule timestamp is breaking prompt caching."
+                        case "Local Offload":
+                            return "Share of tokens handled on your Mac's Metal GPU at $0 API cost. Raise it via the Models tab and Rules routing tier."
+                        default:
+                            return "Combined tokens saved by trimming noisy terminal output (RTK) and running scoped coding edits locally."
+                        }
+                    }()
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "info.circle.fill")
+                            .foregroundStyle(.blue)
+                            .font(.caption)
+                        Text("\(helpTitle): \(explanation)")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button {
+                            service.expandedGaugeHelpTitle = nil
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 8.5))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(7)
+                    .background(Color.blue.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
 
                 // Vorssaint-style Token Usage Trend Chart (Swift Charts)

@@ -128,12 +128,16 @@ struct RepoUsageItem: Codable, Identifiable {
     let cloudTokens: Int
     let missedLocal: Int
     let hasRules: Bool
+    let isCraftAnything: Bool?
+    let workspaceLabel: String?
 
     enum CodingKeys: String, CodingKey {
         case name, path
         case cloudTokens = "cloud_tokens"
         case missedLocal = "missed_local"
         case hasRules = "has_rules"
+        case isCraftAnything = "is_craft_anything"
+        case workspaceLabel = "workspace_label"
     }
 }
 
@@ -608,6 +612,20 @@ struct SetupInspectReport: Codable {
     }
 }
 
+struct SetupTargetHelp: Codable {
+    let whatItDoes: String
+    let whyItSaves: String
+    let howWired: String
+    let docsUrl: String
+
+    enum CodingKeys: String, CodingKey {
+        case whatItDoes = "what_it_does"
+        case whyItSaves = "why_it_saves"
+        case howWired = "how_wired"
+        case docsUrl = "docs_url"
+    }
+}
+
 struct SetupTarget: Codable, Identifiable {
     let id: String
     let title: String
@@ -616,9 +634,10 @@ struct SetupTarget: Codable, Identifiable {
     let recommended: Bool
     let canAutoDeploy: Bool
     let manualHint: String?
+    let help: SetupTargetHelp?
 
     enum CodingKeys: String, CodingKey {
-        case id, title, description, configured, recommended
+        case id, title, description, configured, recommended, help
         case canAutoDeploy = "can_auto_deploy"
         case manualHint = "manual_hint"
     }
@@ -677,6 +696,7 @@ struct LocalRepoStatus: Codable, Identifiable {
     let graphStale: Bool?
     let isRust: Bool
     let hasRustFixer: Bool
+    let isCraftAnything: Bool?
 
     enum CodingKeys: String, CodingKey {
         case name, path, configured
@@ -687,5 +707,6 @@ struct LocalRepoStatus: Codable, Identifiable {
         case graphStale = "graph_stale"
         case isRust = "is_rust"
         case hasRustFixer = "has_rust_fixer"
+        case isCraftAnything = "is_craft_anything"
     }
 }

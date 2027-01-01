@@ -260,6 +260,37 @@ def check_search_tools():
     }
 
 
+def check_craft_anything(workspace_dir: Optional[str] = None, home_dir: Optional[str] = None) -> dict:
+    """Checks Craft Anything CLI (`craft-anything-cli`), ~/.craft-anything, and active craft.json."""
+    home = home_dir or os.path.expanduser("~")
+    candidates = [
+        shutil.which("craft-anything-cli"),
+        os.path.expanduser("~/.local/bin/craft-anything-cli"),
+        "/opt/homebrew/bin/craft-anything-cli",
+        "/usr/local/bin/craft-anything-cli",
+    ]
+    found_path = None
+    for cand in candidates:
+        if cand and os.path.exists(cand) and os.access(cand, os.X_OK):
+            found_path = cand
+            break
+
+    config_dir = os.path.join(home, ".craft-anything")
+    ws = workspace_dir or os.getcwd()
+    ws_has_craft_json = bool(ws and os.path.exists(os.path.join(ws, "craft.json")))
+
+    return {
+        "installed": found_path is not None,
+        "path": found_path,
+        "config_dir_exists": os.path.isdir(config_dir),
+        "workspace_has_craft_json": ws_has_craft_json,
+        "note": (
+            "Craft Anything runs `claude -p --strict-mcp-config`, isolating MCP servers to "
+            "`craft-anything-cli mcp` unless Graphify or context-mode are explicitly bridged."
+        ),
+    }
+
+
 def check_mlx_lm():
     """Checks whether Apple MLX (`mlx-lm`) is installed for native Apple Silicon inference."""
     candidates = [
@@ -290,6 +321,7 @@ _HEAVY_MCP_WEIGHTS = {
     "tokencraft": (450, "Lightweight local telemetry tool"),
     "graphify": (500, "Lightweight local code-map tool"),
     "context-mode": (550, "Lightweight local tool-output trimmer"),
+    "craft-anything": (1400, "Craft Anything MCP server"),
 }
 
 _VOLATILE_CACHE_PATTERNS = [
@@ -303,6 +335,13 @@ _VOLATILE_CACHE_PATTERNS = [
 def _estimate_mcp_server_tokens(name: str, cfg: object) -> tuple:
     """Returns (estimated_tokens, heavy_bool, plain_english_reason) for an MCP server entry."""
     lowered = str(name).lower()
+    serialized = json.dumps(cfg) if isinstance(cfg, dict) else ""
+    if ("craft-anything" in lowered or "craft-anything-cli" in serialized) and "--all-tools" in serialized:
+        return (
+            4800,
+            True,
+            "Craft Anything Deep mode (--all-tools) loads every tool schema on every turn",
+        )
     base = 750
     why = "Standard add-on tool"
     for key, (weight, reason) in _HEAVY_MCP_WEIGHTS.items():
@@ -311,7 +350,7 @@ def _estimate_mcp_server_tokens(name: str, cfg: object) -> tuple:
             why = reason
             break
     if isinstance(cfg, dict):
-        inline_bytes = len(json.dumps(cfg))
+        inline_bytes = len(serialized)
         if inline_bytes > 400:
             base += min(600, (inline_bytes - 400) // 2)
     return base, base >= 2000, why
@@ -355,6 +394,17 @@ def check_startup_context_tax(repo_dir: Optional[str] = None, home_dir: Optional
                             prev = unique_active_weights.get(str(name), 0)
                             if est_tok > prev:
                                 unique_active_weights[str(name)] = est_tok
+                            if (
+                                isinstance(cfg, dict)
+                                and "craft-anything" in json.dumps(cfg).lower()
+                                and "--all-tools" in json.dumps(cfg)
+                                and not any(cb.get("kind") == "craft_deep_mode" for cb in cache_breakers)
+                            ):
+                                cache_breakers.append({
+                                    "kind": "craft_deep_mode",
+                                    "title": "Craft Anything Deep mode (--all-tools) adds ~4,800 tokens/turn",
+                                    "detail": "Switch to Clean room mode or run /compact between Check iterations to avoid context saturation.",
+                                })
             except Exception:
                 pass
 
@@ -646,6 +696,7 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "memory_thrashing": mem,
         "search_tools": check_search_tools(),
         "mlx_lm": check_mlx_lm(),
+        "craft_anything": check_craft_anything(),
         "startup_context_tax": check_startup_context_tax(),
         "local_backends": check_local_backends(),
         "auto_preempt": get_auto_preempt(),

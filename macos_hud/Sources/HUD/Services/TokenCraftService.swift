@@ -55,6 +55,8 @@ final class TokenCraftService: ObservableObject {
     @Published var autoPreempt: Bool = true
     @Published var preemptStatus: String?
     @Published var mlxServeCommand: String?
+    @Published var expandedSetupHelpId: String?
+    @Published var expandedGaugeHelpTitle: String?
 
     static let sponsorURL = URL(string: "https://github.com/sponsors/KernelJock")!
     static let githubReleasesAPI = URL(string: "https://api.github.com/repos/KernelJock/TokenCraft/releases/latest")!
@@ -205,7 +207,13 @@ final class TokenCraftService: ObservableObject {
                     configured: true,
                     recommended: true,
                     canAutoDeploy: true,
-                    manualHint: nil
+                    manualHint: nil,
+                    help: SetupTargetHelp(
+                        whatItDoes: "CLI proxy that filters noisy terminal output before the LLM reads it.",
+                        whyItSaves: "Cuts shell output tokens by 60%–90% while preserving errors and diffs.",
+                        howWired: "Installs rtk and hooks shell auto-rewrite rules into supported agents.",
+                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#rtk"
+                    )
                 ),
                 SetupTarget(
                     id: "graphify",
@@ -214,7 +222,13 @@ final class TokenCraftService: ObservableObject {
                     configured: true,
                     recommended: true,
                     canAutoDeploy: true,
-                    manualHint: nil
+                    manualHint: nil,
+                    help: SetupTargetHelp(
+                        whatItDoes: "Local AST parser that turns your repo into a queryable knowledge graph.",
+                        whyItSaves: "Replaces reading dozens of whole files with targeted structure queries.",
+                        howWired: "Wires graphify-mcp across editors and adds post-commit Git hooks.",
+                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#graphify"
+                    )
                 ),
                 SetupTarget(
                     id: "ollama_env",
@@ -223,7 +237,13 @@ final class TokenCraftService: ObservableObject {
                     configured: true,
                     recommended: true,
                     canAutoDeploy: true,
-                    manualHint: nil
+                    manualHint: nil,
+                    help: SetupTargetHelp(
+                        whatItDoes: "Configures Ollama Metal GPU tuning with FlashAttention and 8-bit KV cache.",
+                        whyItSaves: "Halves KV-cache RAM and keeps models resident on GPU without swap.",
+                        howWired: "Sets launchctl env vars and appends a marked block to ~/.zshrc.",
+                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#ollama-mlx"
+                    )
                 ),
                 SetupTarget(
                     id: "model_alias",
@@ -232,7 +252,13 @@ final class TokenCraftService: ObservableObject {
                     configured: true,
                     recommended: true,
                     canAutoDeploy: true,
-                    manualHint: nil
+                    manualHint: nil,
+                    help: SetupTargetHelp(
+                        whatItDoes: "Creates a local Ollama model alias pre-sized for your Mac's memory.",
+                        whyItSaves: "Offloads routine edits locally at $0.00 API cost.",
+                        howWired: "Runs ollama create with a calibrated num_ctx Modelfile.",
+                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#ollama-mlx"
+                    )
                 ),
                 SetupTarget(
                     id: "ide_rules",
@@ -241,7 +267,13 @@ final class TokenCraftService: ObservableObject {
                     configured: false,
                     recommended: true,
                     canAutoDeploy: true,
-                    manualHint: nil
+                    manualHint: nil,
+                    help: SetupTargetHelp(
+                        whatItDoes: "Teaches AI editors when to keep scoped edits local vs. cloud.",
+                        whyItSaves: "Saves paid cloud quota for architecture and complex refactors.",
+                        howWired: "Appends marker-wrapped blocks to GEMINI.md, CLAUDE.md, and AGENTS.md.",
+                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#routing-rules"
+                    )
                 ),
                 SetupTarget(
                     id: "local_embeddings",
@@ -250,7 +282,13 @@ final class TokenCraftService: ObservableObject {
                     configured: true,
                     recommended: true,
                     canAutoDeploy: true,
-                    manualHint: nil
+                    manualHint: nil,
+                    help: SetupTargetHelp(
+                        whatItDoes: "Tiny local model pinned in Ollama for codebase indexing and RAG.",
+                        whyItSaves: "Keeps indexing 100% local without evicting your main coding LLM.",
+                        howWired: "Sets OLLAMA_MAX_LOADED_MODELS=2 and wires Continue.dev / OpenCode.",
+                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#local-embeddings"
+                    )
                 ),
             ]
         )
@@ -272,7 +310,8 @@ final class TokenCraftService: ObservableObject {
                     graphNodes: 412,
                     graphStale: false,
                     isRust: true,
-                    hasRustFixer: true
+                    hasRustFixer: true,
+                    isCraftAnything: false
                 ),
                 LocalRepoStatus(
                     name: "web-dashboard",
@@ -284,7 +323,8 @@ final class TokenCraftService: ObservableObject {
                     graphNodes: 286,
                     graphStale: false,
                     isRust: false,
-                    hasRustFixer: false
+                    hasRustFixer: false,
+                    isCraftAnything: false
                 ),
                 LocalRepoStatus(
                     name: "cli-toolkit",
@@ -296,7 +336,8 @@ final class TokenCraftService: ObservableObject {
                     graphNodes: nil,
                     graphStale: false,
                     isRust: false,
-                    hasRustFixer: false
+                    hasRustFixer: false,
+                    isCraftAnything: false
                 ),
             ]
         )
@@ -344,8 +385,8 @@ final class TokenCraftService: ObservableObject {
             ],
             bloatAlert: nil,
             repoBreakdown: [
-                RepoUsageItem(name: "acme-api", path: "~/Developer/acme-api", cloudTokens: 1_120_000, missedLocal: 4, hasRules: true),
-                RepoUsageItem(name: "web-dashboard", path: "~/Developer/web-dashboard", cloudTokens: 860_000, missedLocal: 2, hasRules: true),
+                RepoUsageItem(name: "acme-api", path: "~/Developer/acme-api", cloudTokens: 1_120_000, missedLocal: 4, hasRules: true, isCraftAnything: false, workspaceLabel: nil),
+                RepoUsageItem(name: "web-dashboard", path: "~/Developer/web-dashboard", cloudTokens: 860_000, missedLocal: 2, hasRules: true, isCraftAnything: false, workspaceLabel: nil),
             ],
             clients: [
                 ClientUsageItem(name: "Antigravity", tokens: 1_180_000, kind: "cloud"),
@@ -868,7 +909,7 @@ final class TokenCraftService: ObservableObject {
         isCheckingUpdates = true
         if !silent { updateStatusText = "Checking..." }
 
-        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.5.2"
+        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.0"
 
         Task.detached { [weak self] in
             var req = URLRequest(url: Self.githubReleasesAPI)

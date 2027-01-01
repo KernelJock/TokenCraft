@@ -51,7 +51,11 @@ struct SetupTabView: View {
                             SetupTargetRow(
                                 target: target,
                                 isSelected: service.selectedSetupTargets.contains(target.id),
+                                isHelpExpanded: service.expandedSetupHelpId == target.id,
                                 onToggle: { service.toggleSetupTarget(target.id) },
+                                onToggleHelp: {
+                                    service.expandedSetupHelpId = (service.expandedSetupHelpId == target.id) ? nil : target.id
+                                },
                                 onCopyHint: { hint in
                                     service.notifyCopied(hint)
                                 },
@@ -177,65 +181,102 @@ struct SetupTabView: View {
 private struct SetupTargetRow: View {
     let target: SetupTarget
     let isSelected: Bool
+    let isHelpExpanded: Bool
     let onToggle: () -> Void
+    let onToggleHelp: () -> Void
     let onCopyHint: (String) -> Void
     let onRunHint: (String) -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            if target.configured {
-                // Already configured: show green check instead of confusing empty checkbox
-                Button(action: onToggle) {
-                    Image(systemName: isSelected ? "checkmark.square.fill" : "checkmark.circle.fill")
-                        .foregroundStyle(isSelected ? .blue : .green)
-                        .font(.system(size: 14))
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                if target.configured {
+                    Button(action: onToggle) {
+                        Image(systemName: isSelected ? "checkmark.square.fill" : "checkmark.circle.fill")
+                            .foregroundStyle(isSelected ? .blue : .green)
+                            .font(.system(size: 14))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Configured (click to select for re-apply)")
+                } else {
+                    Button(action: onToggle) {
+                        Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                            .foregroundStyle(isSelected ? .blue : .orange)
+                            .font(.system(size: 14))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!target.canAutoDeploy)
                 }
-                .buttonStyle(.plain)
-                .help("Configured (click to select for re-apply)")
-            } else {
-                Button(action: onToggle) {
-                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                        .foregroundStyle(isSelected ? .blue : .orange)
-                        .font(.system(size: 14))
+
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 5) {
+                        Text(target.title)
+                            .font(.system(size: 11, weight: .semibold))
+                            .lineLimit(1)
+                        Text(target.configured ? "OK" : "MISSING")
+                            .font(.system(size: 8, weight: .bold))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background((target.configured ? Color.green : Color.orange).opacity(0.15))
+                            .foregroundStyle(target.configured ? .green : .orange)
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                        if target.help != nil {
+                            Button(action: onToggleHelp) {
+                                Image(systemName: isHelpExpanded ? "info.circle.fill" : "info.circle")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(isHelpExpanded ? .blue : .secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Why TokenCraft configures this")
+                        }
+                    }
+                    Text(target.description)
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                .buttonStyle(.plain)
-                .disabled(!target.canAutoDeploy)
+
+                Spacer()
+
+                if let hint = target.manualHint {
+                    HStack(spacing: 4) {
+                        Button("Install") {
+                            onRunHint(hint)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.mini)
+
+                        Button("Copy") {
+                            onCopyHint(hint)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                    }
+                }
             }
 
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text(target.title)
-                        .font(.system(size: 11, weight: .semibold))
-                    Text(target.configured ? "OK" : "MISSING")
-                        .font(.system(size: 8, weight: .bold))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background((target.configured ? Color.green : Color.orange).opacity(0.15))
-                        .foregroundStyle(target.configured ? .green : .orange)
-                        .clipShape(RoundedRectangle(cornerRadius: 3))
-                }
-                Text(target.description)
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            Spacer()
-
-            if let hint = target.manualHint {
-                HStack(spacing: 4) {
-                    Button("Install") {
-                        onRunHint(hint)
+            if isHelpExpanded, let help = target.help {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(help.whatItDoes)
+                        .font(.system(size: 9.5))
+                    Text("Why it saves: \(help.whyItSaves)")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                    Text("Wired via: \(help.howWired)")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                    if let url = URL(string: help.docsUrl) {
+                        Button("Read Full Docs →") {
+                            NSWorkspace.shared.open(url)
+                        }
+                        .buttonStyle(.link)
+                        .font(.system(size: 9.5, weight: .medium))
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.mini)
-
-                    Button("Copy") {
-                        onCopyHint(hint)
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
                 }
+                .padding(7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.blue.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
             }
         }
         .padding(.horizontal, 8)

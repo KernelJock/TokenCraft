@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TokenCraft Stack Guide &amp; Docs</title>
+  <meta name="description" content="Plain-English guide to every tool TokenCraft sets up on Apple Silicon: RTK, Graphify, context-mode, llmfit, ast-grep, Ollama, Apple MLX, Local Embeddings, and Craft Anything." />
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="../">
+        <span class="brand-badge">⚡</span>
+        <span>TokenCraft</span>
+      </a>
+      <nav class="nav-links">
+        <a class="hide-mobile" href="../">Home</a>
+        <a class="hide-mobile" href="#stack">Stack Guide</a>
+        <a class="hide-mobile" href="#craft-anything">Craft Anything</a>
+        <a class="hide-mobile" href="#faq">FAQ</a>
+        <a href="https://github.com/KernelJock/TokenCraft">GitHub</a>
+        <a href="https://github.com/sponsors/KernelJock" style="color:#f9a8d4;">Sponsor</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" style="padding:56px 0 32px;">
+      <div class="container">
+        <div class="pill">Offline-Friendly Reference · Powered by tools_catalog.json</div>
+        <h1 style="font-size:clamp(1.9rem,4vw,2.9rem);">TokenCraft <span class="gradient-text">Stack Guide &amp; Docs</span></h1>
+        <p style="max-width:700px;">
+          Wondering why TokenCraft installs or checks tools like <strong>RTK</strong>, <strong>Graphify</strong>, <strong>llmfit</strong>, or <strong>Craft Anything</strong>?
+          Here is what each one does in plain English, why it saves tokens or RAM, and exactly what TokenCraft edits on your Mac.
+        </p>
+      </div>
+    </section>
+
+    <section class="section" id="stack" style="padding-top:16px;">
+      <div class="container">
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead>
+              <tr>
+                <th>Tool</th>
+                <th>Plain-English Role</th>
+                <th>Token / Speed Benefit</th>
+                <th>What TokenCraft Configures</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><a href="#rtk"><strong>RTK</strong></a></td>
+                <td>CLI proxy that filters noisy terminal output (<code>git</code>, <code>cargo</code>, <code>pytest</code>, <code>docker</code>) before the LLM reads it.</td>
+                <td>Typically cuts shell output tokens by 60%–90% while preserving errors and diffs (72.8% measured locally).</td>
+                <td>Installs <code>rtk</code> and hooks shell auto-rewrite rules into supported coding agents.</td>
+              </tr>
+              <tr>
+                <td><a href="#graphify"><strong>Graphify</strong></a></td>
+                <td>Local deterministic AST parser that turns your repo, configs, and docs into a queryable knowledge graph.</td>
+                <td>Lets agents query callers, dependencies, and structure instead of reading dozens of whole files.</td>
+                <td>Wires Graphify MCP across editors and adds Git <code>post-commit</code> hooks to keep graphs fresh.</td>
+              </tr>
+              <tr>
+                <td><a href="#context-mode"><strong>context-mode</strong></a></td>
+                <td>Local SQLite payload sandbox for large MCP and tool outputs.</td>
+                <td>Keeps multi-kilobyte raw tool dumps out of your active conversation window so prompt cache stays intact.</td>
+                <td>Configures the optional <code>context-mode</code> MCP wrapper for supported clients on demand.</td>
+              </tr>
+              <tr>
+                <td><a href="#llmfit"><strong>llmfit</strong></a></td>
+                <td>Hardware-aware model sizing utility for local inference.</td>
+                <td>Matches quantized model weights and KV cache to your Apple Silicon Unified Memory ceiling to prevent swap.</td>
+                <td>Feeds live RAM/GPU recommendations into the Models tab and sets safe <code>16K/24K/32K</code> presets.</td>
+              </tr>
+              <tr>
+                <td><a href="#search-tools"><strong>ast-grep / rg / fd</strong></a></td>
+                <td>Structural code search (<code>ast-grep</code>), fast text search (<code>rg</code>), and file discovery (<code>fd</code>).</td>
+                <td>Replaces broad directory reads with surgical syntax-tree and regex matches using minimal tokens.</td>
+                <td>Verifies Homebrew binaries and exposes them in generated <code>AGENTS.md</code> / <code>CLAUDE.md</code> rules.</td>
+              </tr>
+              <tr>
+                <td><a href="#ollama-mlx"><strong>Ollama &amp; Apple MLX</strong></a></td>
+                <td>Local inference engines running open-weight coding models directly on Apple Silicon Metal GPUs.</td>
+                <td>Offloads routine edits ($0.00 API cost); MLX typically runs 15%–35% faster on M-series chips.</td>
+                <td>Calibrates Metal/KV-cache flags, guards port <code>:8080</code>, and auto-frees GPU RAM between runtimes.</td>
+              </tr>
+              <tr>
+                <td><a href="#local-embeddings"><strong>Local Embeddings</strong></a></td>
+                <td>Tiny (~275 MB) <code>nomic-embed-text</code> model pinned in Ollama for codebase indexing and RAG.</td>
+                <td>Eliminates cloud embedding bills without evicting your main coding model from GPU RAM.</td>
+                <td>Sets <code>OLLAMA_MAX_LOADED_MODELS=2</code> and wires Continue.dev &amp; OpenCode.</td>
+              </tr>
+              <tr>
+                <td><a href="#craft-anything"><strong>Craft Anything</strong></a></td>
+                <td>Headless app-recreation workbench (<strong>Study → Build → Check</strong>) driving Claude Code, Codex, or OpenCode.</td>
+                <td>Keeps iterative <em>Check</em> build/test loops on local GPU and flags Deep mode MCP schema bloat.</td>
+                <td>Detects <code>craft.json</code> workspaces in <code>scan-repos</code> and audits <code>craft-anything-cli mcp</code> startup tax.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="docs-cards">
+          <article class="card" id="rtk">
+            <div class="eyebrow">CLI Compression</div>
+            <h3>RTK (Rust Token Killer)</h3>
+            <p>Filters repetitive terminal logs (<code>git</code>, <code>cargo</code>, <code>pytest</code>, <code>swift build</code>) while keeping errors intact. Across 542 real commands measured locally via <code>rtk gain</code>, RTK cut input from <strong>217.0K</strong> to <strong>59.9K</strong> tokens (<strong>−72.8%</strong>).</p>
+          </article>
+
+          <article class="card" id="graphify">
+            <div class="eyebrow">Codebase Maps</div>
+            <h3>Graphify Code Graph MCP</h3>
+            <p>Builds a deterministic structural map of symbols, callers, and imports. TokenCraft wires <code>graphify-mcp</code> across supported editors and attaches non-blocking <code>post-commit</code> / <code>post-checkout</code> Git hooks to keep the map current automatically.</p>
+          </article>
+
+          <article class="card" id="context-mode">
+            <div class="eyebrow">Tool Output Diet</div>
+            <h3>context-mode MCP</h3>
+            <p>Sandboxes large JSON, HTML, and MCP tool payloads inside a local SQLite database so only concise excerpts enter your conversation window—protecting your prompt cache hit rate.</p>
+          </article>
+
+          <article class="card" id="llmfit">
+            <div class="eyebrow">Hardware Sizing</div>
+            <h3>llmfit Coding Model Advisor</h3>
+            <p>Queries live coding-model fit recommendations for your Mac's Unified Memory (with a bundled offline catalog fallback). Keeps 24 GB Macs on safe MoE picks like <code>gemma4:26b-a4b-it-qat</code> and <code>qwen3-coder:30b</code> instead of dense models that push RAM into swap.</p>
+          </article>
+
+          <article class="card" id="search-tools">
+            <div class="eyebrow">Surgical Search</div>
+            <h3>ast-grep, ripgrep &amp; fd</h3>
+            <p>Encourages AI coding agents to locate exact functions and files in one fast command instead of opening entire files or directories into context.</p>
+          </article>
+
+          <article class="card" id="ollama-mlx">
+            <div class="eyebrow">Local GPU Engines</div>
+            <h3>Ollama &amp; Apple MLX</h3>
+            <p>Configures FlashAttention, <code>q8_0</code> KV cache, and calibrated <code>16K / 24K / 32K</code> context presets. For MLX, TokenCraft auto-caps <code>--prompt-cache-bytes</code> to ~28% of free Metal RAM after weights and notes that <code>--kv-bits</code> disables request batching on upstream <code>mlx_lm.server</code> (use <code>--profile omlx</code> for multi-request caching).</p>
+          </article>
+
+          <article class="card" id="local-embeddings">
+            <div class="eyebrow">Zero-Cost Indexing</div>
+            <h3>Local Embeddings (nomic-embed-text)</h3>
+            <p>Pins a tiny ~275 MB embedding model alongside your main coding LLM (<code>OLLAMA_MAX_LOADED_MODELS=2</code>) so Continue.dev and OpenCode index locally without ever evicting your main model. Override with <code>TOKENCRAFT_EMBED_MODEL=snowflake-arctic-embed2</code> or <code>bge-m3</code>.</p>
+          </article>
+
+          <article class="card" id="craft-anything">
+            <div class="eyebrow">Headless Workbench</div>
+            <h3>Craft Anything Integration</h3>
+            <p>Detects <code>craft-anything-cli</code>, <code>~/.craft-anything/</code>, and <code>craft.json</code> workspaces. Appends a <strong>Study → Build → Check</strong> routing directive to <code>AGENTS.md</code> and <code>CLAUDE.md</code>, flags <code>--all-tools</code> (Deep mode) schema bloat (~4,800 tok/turn) in the Startup Tax inspector, and reminds users that <code>claude -p --strict-mcp-config</code> isolates MCP servers unless Graphify or <code>context-mode</code> are explicitly bridged.</p>
+          </article>
+
+          <article class="card" id="routing-rules">
+            <div class="eyebrow">Safe Edits</div>
+            <h3>Routing Rules &amp; Safety Guard</h3>
+            <p>Deploys marker-wrapped, append-only rules across <code>GEMINI.md</code>, <code>AGENTS.md</code>, and <code>CLAUDE.md</code> without overwriting your own instructions. The optional Safety Guard hook blocks destructive commands like <code>rm -rf ~</code>, <code>git push --force</code>, and <code>git reset --hard</code>.</p>
+          </article>
+
+          <article class="card" id="ide-wiring">
+            <div class="eyebrow">Cross-Editor Glue</div>
+            <h3>12-Editor Registry &amp; CLI Tools</h3>
+            <p>Wires MCP servers and routing rules declaratively across Xcode, Antigravity, Claude Code, Claude Desktop, Codex CLI, Cursor, Windsurf, Zed, OpenCode, Gemini CLI, VS Code, and Continue.dev—always saving <code>.bak</code> backups before modifying JSON or YAML.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq" style="padding-top:16px;">
+      <div class="container">
+        <div class="section-header" style="margin-bottom:28px;">
+          <h2>Troubleshooting FAQ</h2>
+          <p>Quick answers to the three most common questions from TokenCraft users.</p>
+        </div>
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>Why did TokenCraft unload Ollama when I started MLX?</summary>
+            <p>On Apple Silicon, Ollama, LM Studio, MLX, and oMLX share the same Unified Memory pool. Leaving two large models loaded at once causes macOS to spill into SSD swap and slow down dramatically. <strong>Auto-Free GPU Memory</strong> unloads competing local AI apps automatically before launching the new one—you can toggle it off anytime in the <strong>Models</strong> tab.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Why does my Cache Hit rate drop after adding a new MCP server?</summary>
+            <p>Every enabled MCP server adds its tool definitions to the top of every chat turn (<strong>Startup Context Tax</strong>). Heavy servers like GitHub, Playwright, or Craft Anything Deep mode (<code>--all-tools</code>) can add thousands of tokens per turn, and dynamic timestamps in rule files bust prefix caching. Open the <strong>Metrics</strong> tab to inspect which servers are marked <code>HEAVY</code> and click <strong>Turn Off</strong> to disable them without deleting their config.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Do any of my prompts or code leave my Mac?</summary>
+            <p>No. TokenCraft has no cloud backend, no proxy server, no account signup, and zero telemetry. All metrics live strictly inside <code>~/.tokencraft/telemetry.db</code> on your Mac.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>TokenCraft · MIT License · 100% local, zero cloud telemetry.</div>
+      <div class="footer-links">
+        <a href="../">Home</a>
+        <a href="https://github.com/KernelJock/TokenCraft/releases/latest">Releases</a>
+        <a href="https://github.com/KernelJock/TokenCraft/blob/master/SECURITY.md">Security</a>
+        <a href="https://github.com/KernelJock/TokenCraft/discussions">Discussions</a>
+        <a href="https://github.com/sponsors/KernelJock">Sponsor</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

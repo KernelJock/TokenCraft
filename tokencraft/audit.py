@@ -539,6 +539,10 @@ def _finalize_audit(
         r["has_rules"] = os.path.exists(os.path.join(r_path, "GEMINI.md")) and os.path.exists(
             os.path.join(r_path, ".geminiignore")
         )
+        is_ca = os.path.exists(os.path.join(r_path, "craft.json"))
+        r["is_craft_anything"] = is_ca
+        if is_ca:
+            r["workspace_label"] = "Craft Anything"
     agg["repo_breakdown"] = repo_list[:5]
 
     # 4. Estimated Cost & Savings (conservative blended rates: $1.25/1M in, $0.12/1M cache, $5.00/1M out)

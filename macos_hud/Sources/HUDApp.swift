@@ -222,6 +222,15 @@ struct HUDPopoverView: View {
                 .font(.system(size: 10))
                 .foregroundStyle(.secondary)
 
+                Button("Docs") {
+                    if let docsURL = URL(string: "https://kerneljock.github.io/TokenCraft/docs/") {
+                        NSWorkspace.shared.open(docsURL)
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+
                 if !service.showOnboarding {
                     Button("Guide") {
                         service.showOnboarding = true

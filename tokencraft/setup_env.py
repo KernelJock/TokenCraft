@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 
 from tokencraft.doctor import (
     check_agy_local,
+    check_craft_anything,
     check_hardware,
     check_hybrid_stack,
     check_mlx_lm,
@@ -24,6 +25,19 @@ from tokencraft.routing_profiles import (
 )
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+TOOLS_CATALOG_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), "tools_catalog.json")
+
+
+def load_tools_catalog() -> Dict[str, Any]:
+    """Loads the declarative end-user help catalog (tools_catalog.json)."""
+    if not os.path.exists(TOOLS_CATALOG_PATH):
+        return {"docs_base_url": "https://kerneljock.github.io/TokenCraft/docs/", "tools": {}}
+    try:
+        with open(TOOLS_CATALOG_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {"docs_base_url": "https://kerneljock.github.io/TokenCraft/docs/", "tools": {}}
+    except Exception:
+        return {"docs_base_url": "https://kerneljock.github.io/TokenCraft/docs/", "tools": {}}
 
 DEFAULT_SCAN_ROOTS = [
     os.path.expanduser("~/Documents/Developer"),
@@ -378,7 +392,30 @@ def inspect_setup_targets() -> Dict[str, Any]:
             "can_auto_deploy": bool(shutil.which("ollama")),
             "manual_hint": None if shutil.which("ollama") else "brew install ollama && ollama pull nomic-embed-text",
         },
+        {
+            "id": "craft_anything",
+            "title": "Craft Anything CLI",
+            "description": "Headless Study → Build → Check workbench; uses --strict-mcp-config (isolates MCP unless bridged)",
+            "configured": bool(check_craft_anything()["installed"]),
+            "recommended": bool(check_craft_anything()["installed"] or check_craft_anything()["config_dir_exists"]),
+            "can_auto_deploy": False,
+            "manual_hint": None if check_craft_anything()["installed"] else "npm install -g craft-anything-cli",
+        },
     ]
+
+    catalog = load_tools_catalog()
+    docs_base = str(catalog.get("docs_base_url") or "https://kerneljock.github.io/TokenCraft/docs/")
+    tools_meta = catalog.get("tools") if isinstance(catalog.get("tools"), dict) else {}
+    for t in targets:
+        meta = tools_meta.get(t["id"])
+        if isinstance(meta, dict):
+            slug = str(meta.get("slug") or t["id"])
+            t["help"] = {
+                "what_it_does": str(meta.get("what_it_does") or ""),
+                "why_it_saves": str(meta.get("why_it_saves") or ""),
+                "how_wired": str(meta.get("how_wired") or ""),
+                "docs_url": f"{docs_base}#{slug}",
+            }
 
     unconfigured_count = sum(1 for t in targets if not t["configured"])
     return {
@@ -504,7 +541,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 plugin_json = {
                     "name": "tokencraft",
                     "displayName": "TokenCraft",
-                    "version": "0.5.2",
+                    "version": "0.6.0",
                     "description": "Local-first AI token telemetry cockpit, gauge dashboard, and hardware calibration doctor.",
                     "author": "TokenCraft",
                     "skills": ["skills/tokencraft"],
@@ -862,7 +899,9 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
             return
         seen.add(real)
 
-        if depth > 0 and os.path.isdir(os.path.join(current, ".git")):
+        is_craft = os.path.exists(os.path.join(current, "craft.json"))
+        is_git = os.path.isdir(os.path.join(current, ".git"))
+        if depth > 0 and (is_git or is_craft):
             gemini_md = os.path.join(current, "GEMINI.md")
             has_rules = False
             if os.path.exists(gemini_md):
@@ -916,6 +955,7 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
                 "graph_stale": graph_stale,
                 "is_rust": is_rust,
                 "has_rust_fixer": has_rust_fixer,
+                "is_craft_anything": is_craft,
             })
             if depth > 0:
                 return  # Do not recurse inside project repos for nested submodules

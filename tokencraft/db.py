@@ -8,6 +8,23 @@ from typing import Optional, Dict, Any
 # For now, we'll use a path in the user's home directory to ensure multi-process access.
 DB_PATH = os.path.expanduser("~/.tokencraft/telemetry.db")
 
+_CRAFT_SOURCES = ("claude", "claude_code", "codex", "opencode", "local")
+
+
+def resolve_workspace_label(cwd: Optional[str]) -> Optional[str]:
+    """Returns 'Craft Anything (<dir>)' when cwd (or its parent) contains craft.json."""
+    if not cwd:
+        return None
+    cur = os.path.abspath(cwd)
+    for _ in range(2):
+        if os.path.exists(os.path.join(cur, "craft.json")):
+            return f"Craft Anything ({os.path.basename(cur) or cur})"
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return None
+
 class TelemetryDB:
     def __init__(self, db_path: str = DB_PATH):
         self.db_path = db_path
@@ -75,7 +92,14 @@ class TelemetryDB:
         total_billed = billed_tokens + cache_read_tokens
         
         import json
-        meta_str = json.dumps(metadata) if metadata else None
+        enriched_meta: Optional[Dict[str, Any]] = dict(metadata) if metadata else None
+        if source.lower() in _CRAFT_SOURCES and enriched_meta:
+            cwd = enriched_meta.get("cwd") or enriched_meta.get("workspace_dir")
+            label = resolve_workspace_label(str(cwd)) if cwd else None
+            if label:
+                enriched_meta["workspace_label"] = "Craft Anything"
+                enriched_meta["craft_workspace"] = label
+        meta_str = json.dumps(enriched_meta) if enriched_meta else None
 
         with self._get_connection() as conn:
             with conn:

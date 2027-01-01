@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "docs_base_url": "https://kerneljock.github.io/TokenCraft/docs/",
+  "tools": {
+    "ollama_env": {
+      "slug": "ollama-mlx",
+      "title": "Ollama Metal & KV-Cache Env",
+      "what_it_does": "Configures Ollama to run efficiently on Apple Silicon Metal GPUs with FlashAttention and 8-bit KV cache.",
+      "why_it_saves": "Cuts KV-cache memory roughly in half and keeps models resident on GPU to prevent slow CPU swap thrashing.",
+      "how_wired": "Sets launchctl env vars and appends a marked block to ~/.zshrc."
+    },
+    "ollama_model": {
+      "slug": "ollama-mlx",
+      "title": "Calibrated Local Model Alias",
+      "what_it_does": "Creates a local Ollama model alias pre-sized to a safe context window for your Mac's Unified Memory.",
+      "why_it_saves": "Lets you offload routine single- and multi-file edits to local GPU at $0.00 cloud API cost without overflowing RAM.",
+      "how_wired": "Pulls the RAM-matched base model and runs `ollama create` with a calibrated num_ctx Modelfile."
+    },
+    "cli_tools": {
+      "slug": "cli-tools",
+      "title": "TokenCraft CLI & agy-local",
+      "what_it_does": "Installs the `tokencraft` command and the `agy-local` helper that routes scoped coding tasks to your local model.",
+      "why_it_saves": "Gives editors a single zero-config entrypoint for delegating lint, test, and small edit loops locally.",
+      "how_wired": "Links ~/.local/bin/tokencraft and installs ~/.local/bin/agy-local."
+    },
+    "antigravity": {
+      "slug": "ide-wiring",
+      "title": "Antigravity Plugin & MCP",
+      "what_it_does": "Exposes TokenCraft telemetry, audit, and doctor tools directly inside Antigravity.",
+      "why_it_saves": "Lets agents check live savings, RAM headroom, and routing rules without manual CLI copy-paste.",
+      "how_wired": "Deploys plugin.json, mcp_config.json, hooks.json, and SKILL.md to ~/.gemini/config/plugins/tokencraft."
+    },
+    "opencode": {
+      "slug": "ide-wiring",
+      "title": "OpenCode Local + Telemetry",
+      "what_it_does": "Connects OpenCode to your local Ollama model and logs token runs into local SQLite telemetry.",
+      "why_it_saves": "Tracks local vs. cloud savings automatically and defaults routine coding loops to local GPU.",
+      "how_wired": "Links opencode-tokencraft.js and updates ~/.config/opencode/opencode.json non-destructively."
+    },
+    "zed": {
+      "slug": "ide-wiring",
+      "title": "Zed Ollama & Graphify MCP",
+      "what_it_does": "Wires local Ollama inference and the Graphify code map server into Zed.",
+      "why_it_saves": "Replaces broad file reads with structural graph queries and enables free local edits inside Zed.",
+      "how_wired": "Updates ~/.config/zed/settings.json non-destructively with a .bak backup."
+    },
+    "vscode": {
+      "slug": "ide-wiring",
+      "title": "VS Code Extension",
+      "what_it_does": "Adds live TokenCraft status and telemetry commands inside VS Code.",
+      "why_it_saves": "Keeps local offload and context bloat visible while you code without leaving the editor.",
+      "how_wired": "Links extensions/vscode into ~/.vscode/extensions/tokencraft."
+    },
+    "rtk": {
+      "slug": "rtk",
+      "title": "RTK (Rust Token Killer)",
+      "what_it_does": "CLI proxy that filters noisy terminal output (git, cargo, pytest, docker) before the LLM reads it.",
+      "why_it_saves": "Typically cuts shell output tokens by 60%–90% while preserving error lines and diffs (72.8% measured locally).",
+      "how_wired": "Installs rtk and hooks shell auto-rewrite rules into supported coding agents."
+    },
+    "graphify": {
+      "slug": "graphify",
+      "title": "Graphify Code Graph MCP",
+      "what_it_does": "Local deterministic AST parser that turns your repo, configs, and docs into a queryable knowledge graph.",
+      "why_it_saves": "Lets agents query callers, dependencies, and structure instead of burning tokens reading dozens of whole files.",
+      "how_wired": "Wires graphify-mcp across editors and adds non-blocking Git post-commit/post-checkout hooks."
+    },
+    "global_rules": {
+      "slug": "routing-rules",
+      "title": "Global User Routing Rules",
+      "what_it_does": "Teaches AI editors when to keep scoped edits local vs. when to use cloud reasoning.",
+      "why_it_saves": "Prevents paid cloud turns from being burned on single-file tweaks, lint fixes, and test loops.",
+      "how_wired": "Appends a marker-wrapped routing block to ~/.gemini/GEMINI.md and ~/.claude/CLAUDE.md."
+    },
+    "claude_code": {
+      "slug": "ide-wiring",
+      "title": "Claude Code MCP Server",
+      "what_it_does": "Registers TokenCraft's local MCP server inside Claude Code.",
+      "why_it_saves": "Surfaces hardware headroom, audit metrics, and routing advice directly inside Claude Code sessions.",
+      "how_wired": "Merges the tokencraft server entry into ~/.claude.json with a .bak backup."
+    },
+    "cursor_windsurf": {
+      "slug": "ide-wiring",
+      "title": "Cursor & Windsurf MCP",
+      "what_it_does": "Registers TokenCraft's local MCP server inside Cursor and Windsurf.",
+      "why_it_saves": "Gives both editors live access to local-first telemetry and hardware calibration checks.",
+      "how_wired": "Merges tokencraft into ~/.cursor/mcp.json and ~/.codeium/windsurf/mcp_config.json."
+    },
+    "continue_dev": {
+      "slug": "ide-wiring",
+      "title": "Continue.dev (JetBrains / VS Code)",
+      "what_it_does": "Configures local Ollama models inside Continue.dev for IntelliJ, RustRover, and VS Code.",
+      "why_it_saves": "Moves inline autocomplete and quick chat off paid cloud endpoints onto Apple Silicon GPU.",
+      "how_wired": "Appends Ollama provider settings to ~/.continue/config.yaml with a .bak backup."
+    },
+    "llmfit": {
+      "slug": "llmfit",
+      "title": "llmfit Coding Model Advisor",
+      "what_it_does": "Hardware-aware model sizing utility for local inference.",
+      "why_it_saves": "Matches quantized model weights and KV cache to your exact Apple Silicon Unified Memory ceiling to prevent swap thrashing.",
+      "how_wired": "Feeds live RAM/GPU recommendations into the Models tab and sets safe 16K/24K/32K presets."
+    },
+    "search_tools": {
+      "slug": "search-tools",
+      "title": "Structural Search (ast-grep / rg / fd)",
+      "what_it_does": "Fast structural code search (ast-grep), text search (rg), and file discovery (fd).",
+      "why_it_saves": "Replaces slow, broad directory reads with surgical syntax-tree and regex matches using minimal context tokens.",
+      "how_wired": "Verifies Homebrew binaries and exposes them in generated AGENTS.md / CLAUDE.md rules."
+    },
+    "mlx_lm": {
+      "slug": "ollama-mlx",
+      "title": "Apple MLX Runtime (mlx-lm)",
+      "what_it_does": "Native Apple Silicon inference engine running 4-bit coding models directly on Metal GPUs.",
+      "why_it_saves": "Typically runs 15%–35% faster than llama.cpp on M-series chips at $0.00 API cost.",
+      "how_wired": "Calibrates --max-kv-size, --kv-bits, and --prompt-cache-bytes with automatic port collision guard (:8080)."
+    },
+    "safety_guard": {
+      "slug": "safety-guard",
+      "title": "Safety Guard Hook (PreToolUse)",
+      "what_it_does": "Inspects shell commands before AI tools run them and blocks destructive operations.",
+      "why_it_saves": "Prevents costly mistakes like `rm -rf ~`, `git push --force`, `git reset --hard`, or `DROP DATABASE`.",
+      "how_wired": "Registers tokencraft/safety_hook.py as a PreToolUse hook in Claude Code and Antigravity."
+    },
+    "context_mode": {
+      "slug": "context-mode",
+      "title": "Context Mode MCP (Tool Output Diet)",
+      "what_it_does": "Local SQLite payload sandbox for large MCP and tool outputs.",
+      "why_it_saves": "Keeps multi-kilobyte raw tool dumps out of your active conversation window so prompt cache stays intact.",
+      "how_wired": "Configures the optional context-mode MCP wrapper across supported editors on demand."
+    },
+    "local_embeddings": {
+      "slug": "local-embeddings",
+      "title": "Local Embeddings (nomic-embed-text)",
+      "what_it_does": "Tiny (~275 MB) local embedding model pinned in Ollama for codebase indexing and RAG.",
+      "why_it_saves": "Eliminates cloud embedding bills and keeps indexing resident alongside your main coding LLM without evicting it.",
+      "how_wired": "Pulls nomic-embed-text, sets OLLAMA_MAX_LOADED_MODELS=2, and wires Continue.dev and OpenCode."
+    },
+    "craft_anything": {
+      "slug": "craft-anything",
+      "title": "Craft Anything CLI",
+      "what_it_does": "Headless app-recreation workbench (Study → Build → Check) driving Claude Code, Codex, or OpenCode.",
+      "why_it_saves": "Keeps iterative Check build/test loops on local GPU and flags Deep mode MCP tool-schema bloat.",
+      "how_wired": "Detects craft.json workspaces in scan-repos and audits craft-anything-cli mcp startup tax (--strict-mcp-config aware)."
+    }
+  }
+}

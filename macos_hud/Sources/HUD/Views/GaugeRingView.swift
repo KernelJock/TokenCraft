@@ -6,6 +6,8 @@ struct GaugeRingView: View {
     let percent: Double
     let color: Color
     let badgeText: String
+    var helpText: String? = nil
+    var onToggleHelp: (() -> Void)? = nil
 
     private var clampedProgress: Double {
         min(max(percent / 100.0, 0.0), 1.0)
@@ -37,9 +39,22 @@ struct GaugeRingView: View {
             }
             .frame(width: 68, height: 68)
 
-            Text(title)
-                .font(.system(size: 11, weight: .semibold))
-                .lineLimit(1)
+            HStack(spacing: 3) {
+                Text(title)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                if let helpText {
+                    Button {
+                        onToggleHelp?()
+                    } label: {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help(helpText)
+                }
+            }
 
             Text(subtitle)
                 .font(.system(size: 9.5))

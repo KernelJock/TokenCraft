@@ -9,7 +9,7 @@
 
 Wiring **RTK**, **Graphify MCP**, **`llmfit`**, **`ast-grep` / `rg` / `fd`**, calibrated **Apple Silicon GPU** settings (**Ollama / Apple MLX**), and per-repo routing rules across half a dozen AI editors is tedious, brittle, and easy to miss. TokenCraft automates the entire open-source, local-first stack from your macOS menu bar, detects every missing piece across your tools and Git repos, and then gives you live telemetry to prove what your setup is actually saving.
 
-**100% local · Zero telemetry leaves your Mac.**
+**100% local · Zero telemetry leaves your Mac.** · **[Read the Stack Guide &amp; Docs →](https://kerneljock.github.io/TokenCraft/docs/)**
 
 ---
 
@@ -68,6 +68,8 @@ Stop copying dotfiles between repos or letting agents read 15 files just to loca
 - **Global IDE & tool wiring (declarative registry):** Flags `OK` vs. `MISSING` and tracks **12 editors & AI clients** in [tokencraft/ide_registry.json](tokencraft/ide_registry.json)—**Xcode** (`AGENTS.md` + `xcrun mcpbridge`), **Antigravity**, **Claude Code**, **Claude Desktop**, **OpenAI Codex CLI**, **Cursor**, **Windsurf**, **Zed**, **OpenCode**, **Gemini CLI**, **VS Code Native MCP**, and **Continue.dev (JetBrains)**. Adding a new editor or updating a config path is a tiny JSON PR, backed by a weekly upstream drift-check workflow.
 - **Automatic repo discovery & dotfiles:** Scans your local Git repositories (works with **GitHub**, **GitLab**, **Bitbucket**, **Codeberg**, or purely local repos—no GitHub account required), flags missing setup, and deploys routing & ignore rules (**`AGENTS.md`**, **`CLAUDE.md`**, `GEMINI.md`, `.cursor/rules/tokencraft.mdc`, `.windsurfrules`, `.geminiignore`, `.cursorignore`) plus an optional `rust-fixer` subagent.
 - **Safety & rollback built in for vibe coders:** Optional **`PreToolUse` Safety Guard Hook** blocks catastrophic commands (`rm -rf ~`, `git push --force`, `git reset --hard`, `git clean -fd`, `DROP DATABASE`). Includes 1-click **`Checkpoint`** (local commit before big prompts), 1-click **`Initialize Git`** for plain folders, and 1-click **`Update Stack`** (`brew`/`uv` upgrades + registry refresh).
+- **Craft Anything (`storytold/craft-anything`) support:** Detects `craft-anything-cli` and `craft.json` workspaces, appends a **Study → Build → Check** routing directive to `AGENTS.md` / `CLAUDE.md`, flags Deep mode (`--all-tools`) MCP schema bloat in the Startup Tax inspector, and reminds users that `claude -p --strict-mcp-config` isolates MCP servers unless Graphify or `context-mode` are explicitly bridged.
+- **In-app &amp; web end-user help:** A single declarative [tokencraft/tools_catalog.json](tokencraft/tools_catalog.json) powers `ⓘ` popovers on every Setup row, tooltip targets on Metrics gauges, and the [GitHub Pages Stack Guide &amp; FAQ](https://kerneljock.github.io/TokenCraft/docs/).
 - **Non-destructive & append-only:** Checks existing files first, wraps TokenCraft's routing section in markers (`<!-- tokencraft:routing:start -->` … `<!-- tokencraft:routing:end -->`) so switching presets never touches your custom rules, and supports dry-run **Preview** (`tokencraft init --dry-run`) before writing anything.
 
 ---
@@ -94,7 +96,7 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
 ### Download macOS App (Apple Silicon)
 Download the latest signed and notarized installer from **[GitHub Releases](https://github.com/KernelJock/TokenCraft/releases/latest)**:
 
-1. Download **`TokenCraft-0.5.2-arm64.dmg`**.
+1. Download **`TokenCraft-0.6.0-arm64.dmg`**.
 2. Open the DMG and drag **`TokenCraft.app`** into **Applications**.
 3. Launch **TokenCraft** from Applications (macOS 14+ on Apple Silicon), open the **Setup** tab, and deploy what's marked `MISSING`.
 
