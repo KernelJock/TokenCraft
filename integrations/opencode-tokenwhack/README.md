@@ -5,7 +5,7 @@ Lightweight ESM plugin for OpenCode (v2 and v1) that records completed assistant
 ## Database Path
 
 - **Default:** `~/.tokenwhack/telemetry.db`
-- **Override:** Set `TOKENWHACK_DB_PATH` (legacy fallback: `TOKENCRAFT_DB_PATH`) to write to a different SQLite database path.
+- **Override:** Set `TOKENWHACK_DB_PATH` to write to a different SQLite database path.
 
 ## Installation
 

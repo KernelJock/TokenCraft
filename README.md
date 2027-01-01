@@ -123,12 +123,6 @@ open dist/TokenWhack.app
 ./scripts/package_dmg.sh
 ```
 
-### Upgrading from TokenCraft
-TokenWhack migrates existing setups automatically with zero data loss:
-- **Local state (`~/.tokencraft/` → `~/.tokenwhack/`):** Moved once on first CLI or menu bar launch (`telemetry.db`, `backups/`, `config.json`), honoring `--dry-run` and never overwriting if `~/.tokenwhack/` already exists.
-- **Repo rules & Cursor `.mdc`:** Re-running `tokenwhack init` replaces legacy `<!-- tokencraft:... -->` blocks in-place (zero duplicates) and snapshots/removes legacy `.cursor/rules/tokencraft.mdc` when writing `.cursor/rules/tokenwhack.mdc`.
-- **Profiles, checkpoints & env vars:** `tokenwhack apply` falls back to `tokencraft.json` with a deprecation note; `checkpoint --list` / `--restore` still reads `refs/tokencraft/checkpoints/*`; and `TOKENWHACK_EMBED_MODEL` / `TOKENWHACK_DB_PATH` fall back to `TOKENCRAFT_*` if unset.
-
 ### CLI Installation & Commands
 
 ```bash
@@ -162,7 +156,7 @@ ln -sf "$(pwd)/bin/tokenwhack" ~/.local/bin/tokenwhack
 | `tokenwhack otel <enable\|disable\|status\|serve> [--dry-run] [--port 4318] [--json]` | Manages the localhost-only (`127.0.0.1`) OTLP/HTTP JSON telemetry receiver |
 | `tokenwhack watchdog <status\|test\|snooze\|dismiss\|config> [--json]` | Checks, snoozes, or configures the runaway loop & compaction-fatigue watchdog |
 | `tokenwhack export [path] [--out tokenwhack.json] [--json]` | Exports a shareable, zero-secret `tokenwhack.json` workspace profile |
-| `tokenwhack apply [path] [--file tokenwhack.json] [--dry-run] [--json]` | Validates and applies a shareable `tokenwhack.json` workspace profile (falls back to legacy `tokencraft.json`) |
+| `tokenwhack apply [path] [--file tokenwhack.json] [--dry-run] [--json]` | Validates and applies a shareable `tokenwhack.json` workspace profile |
 | `tokenwhack git-init [path] [--json]` | Initializes a local Git repository in a plain folder (no GitHub account needed) |
 | `tokenwhack update-tools [--dry-run] [--json]` | Refreshes `models_catalog.json` / `ide_registry.json` and upgrades installed `brew`/`uv` tools |
 | `tokenwhack db-maint [--export out.csv] [--prune-days 90]` | Exports SQLite telemetry to CSV or prunes old events |

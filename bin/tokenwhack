@@ -15,7 +15,6 @@ sys.path.insert(0, project_root)
 
 from tokenwhack.doctor import run_doctor
 from tokenwhack.init_project import init_project, print_init_report
-from tokenwhack.migration import migrate_legacy_state_dir
 from tokenwhack.setup_env import apply_setup, inspect_setup_targets, scan_local_repos
 
 def main():
@@ -213,10 +212,6 @@ def main():
     sub_graph.add_argument("--json", action="store_true")
 
     args = parser.parse_args()
-
-    migration = migrate_legacy_state_dir(dry_run=bool(getattr(args, "dry_run", False)))
-    if migration.get("notice") and not getattr(args, "json", False):
-        print(f"ℹ️  {migration['notice']}", file=sys.stderr)
 
     if args.command == "doctor":
         run_doctor(json_output=args.json)
@@ -455,8 +450,6 @@ def main():
         if args.json:
             print(json.dumps(res, indent=2))
         elif res.get("ok"):
-            if res.get("deprecation_note"):
-                print(f"⚠️  {res['deprecation_note']}", file=sys.stderr)
             for line in res.get("actions", []):
                 print(f"  • {line}")
         else:

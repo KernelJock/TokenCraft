@@ -16,7 +16,6 @@ from tokenwhack.routing_profiles import (
 from tokenwhack.setup_env import MCP_PROFILES, apply_mcp_profile, set_routing_profile
 
 DEFAULT_PROFILE_FILENAME = "tokenwhack.json"
-LEGACY_PROFILE_FILENAME = "tokencraft.json"
 
 _SECRET_KEY_RE = re.compile(
     r"(api[_-]?key|secret|token|password|passwd|credential|bearer|private[_-]?key|auth)",
@@ -94,27 +93,12 @@ def apply_workspace_profile(
     profile_path: Optional[str] = None,
     dry_run: bool = False,
 ) -> Dict[str, Any]:
-    """Validates and applies a shareable tokenwhack.json workspace profile (with legacy tokencraft.json fallback)."""
+    """Validates and applies a shareable tokenwhack.json workspace profile."""
     root = os.path.abspath(os.path.expanduser(repo_dir))
     if not os.path.isdir(root):
         return {"ok": False, "error": f"Directory not found: {root}"}
 
-    deprecation_note: Optional[str] = None
-    if profile_path:
-        src = os.path.abspath(os.path.expanduser(profile_path))
-    else:
-        default_src = os.path.join(root, DEFAULT_PROFILE_FILENAME)
-        legacy_src = os.path.join(root, LEGACY_PROFILE_FILENAME)
-        if os.path.isfile(default_src):
-            src = default_src
-        elif os.path.isfile(legacy_src):
-            src = legacy_src
-            deprecation_note = (
-                f"Loaded legacy {LEGACY_PROFILE_FILENAME}; rename to {DEFAULT_PROFILE_FILENAME} "
-                "or re-run `tokenwhack export` to migrate."
-            )
-        else:
-            src = default_src
+    src = os.path.abspath(os.path.expanduser(profile_path)) if profile_path else os.path.join(root, DEFAULT_PROFILE_FILENAME)
     if not os.path.isfile(src):
         return {"ok": False, "error": f"Workspace profile not found: {src}"}
 
@@ -169,7 +153,6 @@ def apply_workspace_profile(
         "ok": True,
         "dry_run": dry_run,
         "profile_path": src,
-        "deprecation_note": deprecation_note,
         "routing_profile": routing_profile,
         "mcp_profile": mcp_profile,
         "actions": actions,

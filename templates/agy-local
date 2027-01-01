@@ -21,7 +21,6 @@ SCOPED_READ_GUARD = (
 LEDGER_PATH = os.path.expanduser("~/.tokenwhack/local_telemetry.jsonl")
 DB_PATH = os.path.expanduser(
     os.environ.get("TOKENWHACK_DB_PATH")
-    or os.environ.get("TOKENCRAFT_DB_PATH")
     or "~/.tokenwhack/telemetry.db"
 )
 

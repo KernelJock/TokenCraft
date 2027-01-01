@@ -19,11 +19,6 @@ REMOTE_CATALOG_URL = "https://raw.githubusercontent.com/TheronSmash/TokenWhack/m
 
 ROUTING_START_MARKER = "<!-- tokenwhack:routing:start -->"
 ROUTING_END_MARKER = "<!-- tokenwhack:routing:end -->"
-LEGACY_ROUTING_MARKER_PAIRS = (
-    ("<!-- tokencraft:routing:start -->", "<!-- tokencraft:routing:end -->"),
-    ("<!-- tokencraft:start -->", "<!-- tokencraft:end -->"),
-    ("<!-- tokenwhack:start -->", "<!-- tokenwhack:end -->"),
-)
 
 ROUTING_PROFILES: Dict[str, Dict[str, Any]] = {
     "conservative": {
@@ -336,16 +331,8 @@ def render_routing_section(profile_id: str, ram_gb: Optional[float] = None) -> s
     )
 
 
-def has_legacy_routing_markers(text: str) -> bool:
-    """Returns True if text contains legacy TokenCraft routing comment/shell markers."""
-    for start_m, end_m in LEGACY_ROUTING_MARKER_PAIRS:
-        if start_m in text and end_m in text:
-            return True
-    return "# >>> TokenCraft Local-First Routing >>>" in text
-
-
 def upsert_routing_section(existing_text: str, profile_id: str) -> str:
-    """Replaces TokenWhack's marker-wrapped routing block (or legacy TokenCraft block/heading) without touching user rules."""
+    """Replaces TokenWhack's marker-wrapped routing block (or unmarked heading) without touching user rules."""
     new_block = render_routing_section(profile_id)
 
     if ROUTING_START_MARKER in existing_text and ROUTING_END_MARKER in existing_text:
@@ -354,14 +341,6 @@ def upsert_routing_section(existing_text: str, profile_id: str) -> str:
             re.DOTALL,
         )
         return pattern.sub(new_block, existing_text, count=1)
-
-    for legacy_start, legacy_end in LEGACY_ROUTING_MARKER_PAIRS:
-        if legacy_start in existing_text and legacy_end in existing_text:
-            pattern = re.compile(
-                re.escape(legacy_start) + r".*?" + re.escape(legacy_end),
-                re.DOTALL,
-            )
-            return pattern.sub(new_block, existing_text, count=1)
 
     legacy_pattern = re.compile(
         r"(?m)^## Local-First Routing.*?(?=^## |\Z)",

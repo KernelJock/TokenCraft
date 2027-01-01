@@ -26,8 +26,6 @@ OTEL_STATE_PATH = os.path.expanduser("~/.tokenwhack/otel_state.json")
 OTEL_PLIST_PATH = os.path.expanduser("~/Library/LaunchAgents/com.tokenwhack.otel.plist")
 TOML_OTEL_START = "# >>> tokenwhack:otel:start >>>"
 TOML_OTEL_END = "# <<< tokenwhack:otel:end <<<"
-LEGACY_TOML_OTEL_START = "# >>> tokencraft:otel:start >>>"
-LEGACY_TOML_OTEL_END = "# <<< tokencraft:otel:end <<<"
 REMOTE_SCOPE_NOTE = (
     "Remote cloud-sandboxed agents (e.g., Codex Cloud, Claude Code Cloud) run off-device "
     "and are outside local telemetry scope."
@@ -467,7 +465,6 @@ def enable_otel(
         has_custom = (
             "otel" in existing_txt.lower()
             and TOML_OTEL_START not in existing_txt
-            and LEGACY_TOML_OTEL_START not in existing_txt
             and "127.0.0.1" not in existing_txt
         )
         if has_custom and not force:
@@ -484,9 +481,6 @@ def enable_otel(
             ])
             if TOML_OTEL_START in existing_txt and TOML_OTEL_END in existing_txt:
                 pat = re.compile(re.escape(TOML_OTEL_START) + r".*?" + re.escape(TOML_OTEL_END), re.DOTALL)
-                new_txt = pat.sub(block, existing_txt, count=1)
-            elif LEGACY_TOML_OTEL_START in existing_txt and LEGACY_TOML_OTEL_END in existing_txt:
-                pat = re.compile(re.escape(LEGACY_TOML_OTEL_START) + r".*?" + re.escape(LEGACY_TOML_OTEL_END), re.DOTALL)
                 new_txt = pat.sub(block, existing_txt, count=1)
             elif existing_txt.strip():
                 new_txt = existing_txt.rstrip() + "\n\n" + block + "\n"
@@ -609,17 +603,15 @@ def disable_otel(
     if os.path.exists(codex_toml):
         try:
             txt = open(codex_toml, "r", encoding="utf-8").read()
-            for start_m, end_m in ((TOML_OTEL_START, TOML_OTEL_END), (LEGACY_TOML_OTEL_START, LEGACY_TOML_OTEL_END)):
-                if start_m in txt and end_m in txt:
-                    pat = re.compile(r"\n?" + re.escape(start_m) + r".*?" + re.escape(end_m) + r"\n?", re.DOTALL)
-                    new_txt = pat.sub("\n", txt).strip()
-                    new_txt = (new_txt + "\n") if new_txt else ""
-                    if not dry_run:
-                        snapshot_file(codex_toml, backup_root=backup_root)
-                        with open(codex_toml, "w", encoding="utf-8") as f:
-                            f.write(new_txt)
-                    updated.append(codex_toml)
-                    break
+            if TOML_OTEL_START in txt and TOML_OTEL_END in txt:
+                pat = re.compile(r"\n?" + re.escape(TOML_OTEL_START) + r".*?" + re.escape(TOML_OTEL_END) + r"\n?", re.DOTALL)
+                new_txt = pat.sub("\n", txt).strip()
+                new_txt = (new_txt + "\n") if new_txt else ""
+                if not dry_run:
+                    snapshot_file(codex_toml, backup_root=backup_root)
+                    with open(codex_toml, "w", encoding="utf-8") as f:
+                        f.write(new_txt)
+                updated.append(codex_toml)
         except Exception:
             pass
 
@@ -628,7 +620,7 @@ def disable_otel(
         try:
             oc_data = json.loads(open(oc_cfg, "r", encoding="utf-8").read() or "{}")
             otel_block = oc_data.get("otel")
-            if isinstance(otel_block, dict) and otel_block.get("_managed_by") in ("tokenwhack", "tokencraft"):
+            if isinstance(otel_block, dict) and otel_block.get("_managed_by") == "tokenwhack":
                 oc_data.pop("otel", None)
                 if not dry_run:
                     snapshot_file(oc_cfg, backup_root=backup_root)

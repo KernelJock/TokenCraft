@@ -784,7 +784,6 @@ def check_editor_config_drift(
     """Produces a machine-readable drift report for routing rules, hooks, MCP, and Ollama tuning."""
     from tokenwhack.routing_profiles import (
         ROUTING_START_MARKER,
-        has_legacy_routing_markers,
         recommended_ollama_concurrency,
         recommended_ollama_keep_alive,
     )
@@ -808,8 +807,6 @@ def check_editor_config_drift(
                 txt = open(fpath, "r", encoding="utf-8", errors="ignore").read()
                 if ROUTING_START_MARKER in txt:
                     items.append({"target": label, "status": "ok", "detail": "Marker block present"})
-                elif has_legacy_routing_markers(txt):
-                    items.append({"target": label, "status": "drifted", "detail": "Legacy routing markers found; run tokenwhack setup --targets global_rules"})
                 else:
                     items.append({"target": label, "status": "drifted", "detail": "Missing tokenwhack routing markers"})
             except OSError:
@@ -1065,7 +1062,6 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     ollama_env = {k: _get_env_var(k) for k in env_keys}
     hw_for_conc = check_hardware()
     from tokenwhack.kv_cache import discover_kv_cache_dirs
-    from tokenwhack.migration import check_legacy_state_dir, get_env_with_legacy
     from tokenwhack.routing_profiles import (
         get_cloud_overflow_config,
         recommended_ollama_concurrency,
@@ -1215,8 +1211,7 @@ def check_hybrid_stack(include_mem_sample: bool = True):
 
     # 6. Unified Telemetry DB
     db_path = os.path.expanduser(
-        get_env_with_legacy("TOKENWHACK_DB_PATH", "TOKENCRAFT_DB_PATH", "~/.tokenwhack/telemetry.db")
-        or "~/.tokenwhack/telemetry.db"
+        os.environ.get("TOKENWHACK_DB_PATH") or "~/.tokenwhack/telemetry.db"
     )
     db_exists = os.path.exists(db_path)
     has_events_table = False
@@ -1287,10 +1282,6 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     from tokenwhack.routing_profiles import get_auto_preempt
     from tokenwhack.watchdog import get_watchdog_status
 
-    state_migration = check_legacy_state_dir()
-    if state_migration.get("status") == "both_exist" and state_migration.get("notice"):
-        warnings.append(state_migration["notice"])
-
     otel_status = get_otel_status()
     watchdog_status = get_watchdog_status()
     if otel_status.get("enabled") and not otel_status.get("listening"):
@@ -1317,7 +1308,6 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "opencode": opencode,
         "zed": zed,
         "telemetry_db": telemetry_db,
-        "state_migration": state_migration,
         "memory_thrashing": mem,
         "search_tools": check_search_tools(),
         "mlx_lm": check_mlx_lm(),
@@ -1538,9 +1528,6 @@ def run_doctor(json_output: bool = False):
     ed = hybrid.get("editor_drift") or {}
     if ed.get("drifted"):
         print(f"  📐 Config drift:        {ed.get('drift_count', 0)} item(s) drifted (see `tokenwhack doctor --json`)")
-    sm = hybrid.get("state_migration") or {}
-    if sm.get("notice"):
-        print(f"  ℹ️  State migration:     {sm['notice']}")
     otel = hybrid.get("otel_receiver") or {}
     if otel:
         o_state = "listening" if otel.get("listening") else ("enabled (stopped)" if otel.get("enabled") else "off")

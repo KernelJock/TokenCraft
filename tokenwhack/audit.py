@@ -305,7 +305,7 @@ def evaluate_compact_breakeven(
 
 
 def find_transcript(session_id: Optional[str] = None, explicit_path: Optional[str] = None) -> Optional[str]:
-    """Finds an Antigravity session transcript (or ~/.tokenwhack / legacy ~/.tokencraft transcript)."""
+    """Finds an Antigravity session transcript (or ~/.tokenwhack transcript)."""
     if explicit_path and os.path.exists(explicit_path):
         return explicit_path
 
@@ -315,10 +315,9 @@ def find_transcript(session_id: Optional[str] = None, explicit_path: Optional[st
         )
         if os.path.exists(agy_path):
             return agy_path
-        for state_dir in ("~/.tokenwhack", "~/.tokencraft"):
-            legacy_path = os.path.expanduser(f"{state_dir}/session_{session_id}.jsonl")
-            if os.path.exists(legacy_path):
-                return legacy_path
+        local_path = os.path.expanduser(f"~/.tokenwhack/session_{session_id}.jsonl")
+        if os.path.exists(local_path):
+            return local_path
         return None
 
     candidates = glob.glob(BRAIN_GLOB)
@@ -326,10 +325,9 @@ def find_transcript(session_id: Optional[str] = None, explicit_path: Optional[st
         candidates.sort(key=lambda p: os.path.getmtime(p), reverse=True)
         return candidates[0]
 
-    for state_dir in ("~/.tokenwhack", "~/.tokencraft"):
-        fallback = os.path.expanduser(f"{state_dir}/transcript.jsonl")
-        if os.path.exists(fallback):
-            return fallback
+    fallback = os.path.expanduser("~/.tokenwhack/transcript.jsonl")
+    if os.path.exists(fallback):
+        return fallback
 
     return None
 

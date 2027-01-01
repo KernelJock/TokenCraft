@@ -61,7 +61,7 @@ This roadmap tracks completed hardening, calibration, telemetry, and UI mileston
 - [x] Runaway Loop & Stall Watchdog (rolling 5m window, `≥150K` uncached or `≥12` turns + zero Git progress, non-Git fallback threshold, **3× compaction-fatigue** nudge, cooldown/snooze/dismiss, 1-click hidden `Create Checkpoint`).
 - [x] ArtCraft-gated Craft Anything integration (hidden when not installed; auto-symlinks bundled `craft-anything-cli` into `~/.local/bin`; Rust/`cargo` or Releases `.dmg` fallback).
 - [x] Native macOS HIG / Vorssaint-aligned typography (`≥10 pt` floor, `450 pt` popover), high-contrast `Update All` button, and removal of redundant `Open Cockpit` button from Metrics.
-- [x] Full **TokenWhack** rebrand (`TheronSmash/TokenWhack`) with zero-data-loss one-time migration (`~/.tokencraft/` → `~/.tokenwhack/`), in-place legacy rule marker & `.cursor/rules/tokencraft.mdc` cleanup, `tokencraft.json` fallback, legacy `refs/tokencraft/checkpoints/*` readability, and `TOKENWHACK_*` / `TOKENCRAFT_*` env var fallback.
+- [x] Full **TokenWhack** release under `TheronSmash/TokenWhack` (`~/.tokenwhack/`, `tokenwhack.json`, `refs/tokenwhack/checkpoints/*`, `.cursor/rules/tokenwhack.mdc`, and `TOKENWHACK_*` env vars).
 
 ---
 

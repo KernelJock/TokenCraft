@@ -1,13 +1,13 @@
 // OpenCode -> TokenWhack SQLite telemetry plugin (supports OpenCode v2 and v1)
 // Logs completed assistant turn token counts, duration, and tok/s to
-// ~/.tokenwhack/telemetry.db (override with TOKENWHACK_DB_PATH, falling back to legacy TOKENCRAFT_DB_PATH).
+// ~/.tokenwhack/telemetry.db (override with TOKENWHACK_DB_PATH).
 
 import { execFile } from "node:child_process"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
 const DEFAULT_DB_PATH = join(homedir(), ".tokenwhack", "telemetry.db")
-const DB_PATH = process.env.TOKENWHACK_DB_PATH || process.env.TOKENCRAFT_DB_PATH || DEFAULT_DB_PATH
+const DB_PATH = process.env.TOKENWHACK_DB_PATH || DEFAULT_DB_PATH
 
 // Parameterized Python sqlite3 writer avoids shell interpolation and works under
 // Node, Electron, and Bun without native addon dependencies.

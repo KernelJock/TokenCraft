@@ -23,7 +23,6 @@ from tokenwhack.doctor import (
     check_ollama,
     check_search_tools,
 )
-from tokenwhack.migration import get_env_with_legacy
 from tokenwhack.routing_profiles import (
     ROUTING_PROFILES,
     detect_llmfit,
@@ -72,11 +71,8 @@ SKIP_DIRS = {
 
 OLLAMA_ENV_BLOCK_START = "# >>> TokenWhack Ollama Metal Optimization >>>"
 OLLAMA_ENV_BLOCK_END = "# <<< TokenWhack Ollama Metal Optimization <<<"
-LEGACY_OLLAMA_ENV_BLOCK_START = "# >>> TokenCraft Ollama Metal Optimization >>>"
-LEGACY_OLLAMA_ENV_BLOCK_END = "# <<< TokenCraft Ollama Metal Optimization <<<"
 
 CHECKPOINT_REF_PREFIX = "refs/tokenwhack/checkpoints/"
-LEGACY_CHECKPOINT_REF_PREFIX = "refs/tokencraft/checkpoints/"
 
 
 _EMBEDDING_MODEL_PREFIXES = ("nomic-embed-text", "snowflake-arctic-embed", "bge-m3")
@@ -610,16 +606,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 for k, v in env_vars.items():
                     block_body += f'export {k}="{v}"\n'
                 block_body += OLLAMA_ENV_BLOCK_END
-                if LEGACY_OLLAMA_ENV_BLOCK_START in existing and LEGACY_OLLAMA_ENV_BLOCK_END in existing:
-                    _backup_file(zshrc)
-                    pat = re.compile(
-                        re.escape(LEGACY_OLLAMA_ENV_BLOCK_START) + r".*?" + re.escape(LEGACY_OLLAMA_ENV_BLOCK_END),
-                        re.DOTALL,
-                    )
-                    updated_zshrc = pat.sub(block_body, existing, count=1)
-                    with open(zshrc, "w", encoding="utf-8") as f:
-                        f.write(updated_zshrc)
-                elif OLLAMA_ENV_BLOCK_START not in existing:
+                if OLLAMA_ENV_BLOCK_START not in existing:
                     with open(zshrc, "a", encoding="utf-8") as f:
                         f.write("\n" + block_body + "\n")
             applied.append({
@@ -830,8 +817,6 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
         elif target == "global_rules":
             marker = "# >>> TokenWhack Local-First Routing >>>"
             end_marker = "# <<< TokenWhack Local-First Routing <<<"
-            legacy_marker = "# >>> TokenCraft Local-First Routing >>>"
-            legacy_end_marker = "# <<< TokenCraft Local-First Routing <<<"
             block_core = (
                 f"{marker}\n"
                 "## Local-First Routing (TokenWhack)\n"
@@ -847,14 +832,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                     if os.path.exists(path):
                         with open(path, "r", encoding="utf-8", errors="ignore") as f:
                             existing = f.read()
-                    if legacy_marker in existing and legacy_end_marker in existing:
-                        _backup_file(path)
-                        pat = re.compile(re.escape(legacy_marker) + r".*?" + re.escape(legacy_end_marker), re.DOTALL)
-                        new_txt = pat.sub(block_core, existing, count=1)
-                        with open(path, "w", encoding="utf-8") as f:
-                            f.write(new_txt)
-                        updated_files.append(os.path.basename(path))
-                    elif marker not in existing:
+                    if marker not in existing:
                         with open(path, "a", encoding="utf-8") as f:
                             f.write("\n" + block_core + "\n")
                         updated_files.append(os.path.basename(path))
@@ -980,7 +958,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
         elif target == "local_embeddings":
             ollama_bin = shutil.which("ollama")
             allowed_embed = ("nomic-embed-text", "snowflake-arctic-embed2", "bge-m3")
-            embed_model = (get_env_with_legacy("TOKENWHACK_EMBED_MODEL", "TOKENCRAFT_EMBED_MODEL", "nomic-embed-text") or "nomic-embed-text").strip()
+            embed_model = (os.environ.get("TOKENWHACK_EMBED_MODEL") or "nomic-embed-text").strip()
             if embed_model not in allowed_embed:
                 embed_model = "nomic-embed-text"
             if not ollama_bin:
@@ -1379,7 +1357,7 @@ def create_git_checkpoint(repo_path: str, message: Optional[str] = None) -> Dict
 
 
 def list_git_checkpoints(repo_path: str) -> List[Dict[str, str]]:
-    """Lists hidden detached TokenWhack checkpoints (and legacy TokenCraft checkpoints) newest-first."""
+    """Lists hidden detached TokenWhack checkpoints newest-first."""
     root = os.path.abspath(os.path.expanduser(repo_path))
     if not os.path.exists(os.path.join(root, ".git")):
         return []
@@ -1392,7 +1370,6 @@ def list_git_checkpoints(repo_path: str) -> List[Dict[str, str]]:
             "--sort=-refname",
             "--format=%(refname) %(objectname:short) %(subject)",
             CHECKPOINT_REF_PREFIX,
-            LEGACY_CHECKPOINT_REF_PREFIX,
         ],
         capture_output=True,
         text=True,

@@ -32,8 +32,8 @@ final class TokenWhackService: ObservableObject {
     @Published var isApplyingSetup = false
     @Published var repoScan: ScanReposReport?
     @Published var isScanningRepos = false
-    @Published var customScanRoot: String = UserDefaults.standard.string(forKey: "tokenwhack.customScanRoot") ?? UserDefaults.standard.string(forKey: "tokencraft.customScanRoot") ?? ""
-    @Published var showOnboarding: Bool = !(UserDefaults.standard.bool(forKey: "tokenwhack.onboardingDismissed") || UserDefaults.standard.bool(forKey: "tokencraft.onboardingDismissed"))
+    @Published var customScanRoot: String = UserDefaults.standard.string(forKey: "tokenwhack.customScanRoot") ?? ""
+    @Published var showOnboarding: Bool = !UserDefaults.standard.bool(forKey: "tokenwhack.onboardingDismissed")
     @Published var launchAtLogin: Bool = (SMAppService.mainApp.status == .enabled)
     @Published var pythonMissing: Bool = false
     @Published var availableUpdateVersion: String?
@@ -81,7 +81,6 @@ final class TokenWhackService: ObservableObject {
         if demoMode {
             populateDemoData()
         } else {
-            Self.migrateLegacyStateDirIfNeeded()
             if showOnboarding {
                 selectedTab = .setup
             }
@@ -1264,16 +1263,6 @@ final class TokenWhackService: ObservableObject {
                     self.checkpointStatus = nil
                 }
             }
-        }
-    }
-
-    nonisolated private static func migrateLegacyStateDirIfNeeded() {
-        let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser.path
-        let legacyDir = "\(home)/.tokencraft"
-        let newDir = "\(home)/.tokenwhack"
-        if fm.fileExists(atPath: legacyDir) && !fm.fileExists(atPath: newDir) {
-            try? fm.moveItem(atPath: legacyDir, toPath: newDir)
         }
     }
 
