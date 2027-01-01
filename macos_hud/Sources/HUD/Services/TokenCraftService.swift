@@ -838,19 +838,6 @@ final class TokenCraftService: ObservableObject {
         }
     }
 
-    func openDashboardInBrowser() {
-        let currentWindow = window.rawValue
-        Task.detached {
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
-            let outPath = FileManager.default.temporaryDirectory
-                .appendingPathComponent("tokencraft_cockpit_\(currentWindow).html").path
-            let _ = Self.runProcess(executable: exe, arguments: ["dashboard", "--window", currentWindow, "--out", outPath])
-            if FileManager.default.fileExists(atPath: outPath) {
-                NSWorkspace.shared.open(URL(fileURLWithPath: outPath))
-            }
-        }
-    }
-
     func startOllamaDaemon() {
         Task.detached { [weak self] in
             let candidates = ["/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"]

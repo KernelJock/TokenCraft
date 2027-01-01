@@ -533,14 +533,6 @@ struct MetricsTabView: View {
             // Footer actions
             HStack {
                 Button {
-                    service.openDashboardInBrowser()
-                } label: {
-                    Label("Open Cockpit", systemImage: "safari")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-
-                Button {
                     service.refreshAll()
                 } label: {
                     Label("Refresh", systemImage: "arrow.clockwise")
