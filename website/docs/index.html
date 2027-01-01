@@ -106,7 +106,7 @@
           <article class="card" id="rtk">
             <div class="eyebrow">CLI Compression</div>
             <h3>RTK (Rust Token Killer)</h3>
-            <p>Filters repetitive terminal logs (<code>git</code>, <code>cargo</code>, <code>pytest</code>, <code>swift build</code>) while keeping errors intact. Across 542 real commands measured locally via <code>rtk gain</code>, RTK cut input from <strong>217.0K</strong> to <strong>59.9K</strong> tokens (<strong>−72.8%</strong>).</p>
+            <p>Filters repetitive terminal logs (<code>git</code>, <code>cargo</code>, <code>pytest</code>, <code>swift build</code>) while keeping errors intact. Across 542 real commands measured locally via <code>rtk gain</code>, RTK cut input from <strong>217.0K</strong> to <strong>59.9K</strong> tokens (<strong>−72.8%</strong>). If RTK v0.30+ runs its own <code>rtk-proxy</code>, TokenCraft detects it in <code>tokencraft doctor</code> and reads RTK’s native JSON ledger (<code>rtk gain --all --format json</code>) without double-intercepting.</p>
           </article>
 
           <article class="card" id="graphify">
@@ -154,7 +154,7 @@
           <article class="card" id="routing-rules">
             <div class="eyebrow">Safe Edits</div>
             <h3>Routing Rules &amp; Safety Guard</h3>
-            <p>Deploys marker-wrapped, append-only rules across <code>GEMINI.md</code>, <code>AGENTS.md</code>, and <code>CLAUDE.md</code> without overwriting your own instructions. The optional Safety Guard hook blocks destructive commands like <code>rm -rf ~</code>, <code>git push --force</code>, and <code>git reset --hard</code>.</p>
+            <p><strong>Idempotent &amp; Reversible:</strong> Wraps injected rules in <code>tokencraft:start/end</code> markers, snapshots every modified config to <code>~/.tokencraft/backups/</code> (<code>tokencraft restore --latest</code>), and stores Git checkpoints in hidden <code>refs/tokencraft/checkpoints/*</code> without touching <code>HEAD</code>, <code>git stash</code>, or pre-commit hooks. Includes a <strong>2-attempt local circuit breaker</strong> so stuck local retries escalate cleanly to cloud without bloating context, plus the optional Safety Guard hook blocking <code>rm -rf ~</code>, <code>git push --force</code>, and <code>git reset --hard</code>.</p>
           </article>
 
           <article class="card" id="ide-wiring">
