@@ -37,13 +37,13 @@ TOOLS_CATALOG_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), "
 def load_tools_catalog() -> Dict[str, Any]:
     """Loads the declarative end-user help catalog (tools_catalog.json)."""
     if not os.path.exists(TOOLS_CATALOG_PATH):
-        return {"docs_base_url": "https://kerneljock.github.io/TokenCraft/docs/", "tools": {}}
+        return {"docs_base_url": "https://theronsmash.github.io/TokenCraft/docs/", "tools": {}}
     try:
         with open(TOOLS_CATALOG_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
-            return data if isinstance(data, dict) else {"docs_base_url": "https://kerneljock.github.io/TokenCraft/docs/", "tools": {}}
+            return data if isinstance(data, dict) else {"docs_base_url": "https://theronsmash.github.io/TokenCraft/docs/", "tools": {}}
     except Exception:
-        return {"docs_base_url": "https://kerneljock.github.io/TokenCraft/docs/", "tools": {}}
+        return {"docs_base_url": "https://theronsmash.github.io/TokenCraft/docs/", "tools": {}}
 
 DEFAULT_SCAN_ROOTS = [
     os.path.expanduser("~/Documents/Developer"),
@@ -516,7 +516,7 @@ def inspect_setup_targets() -> Dict[str, Any]:
         })
 
     catalog = load_tools_catalog()
-    docs_base = str(catalog.get("docs_base_url") or "https://kerneljock.github.io/TokenCraft/docs/")
+    docs_base = str(catalog.get("docs_base_url") or "https://theronsmash.github.io/TokenCraft/docs/")
     tools_meta = catalog.get("tools") if isinstance(catalog.get("tools"), dict) else {}
     for t in targets:
         meta = tools_meta.get(t["id"])

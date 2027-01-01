@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "docs_base_url": "https://kerneljock.github.io/TokenCraft/docs/",
+  "docs_base_url": "https://theronsmash.github.io/TokenCraft/docs/",
   "tools": {
     "ollama_env": {
       "slug": "ollama-mlx",

@@ -337,7 +337,7 @@ struct HUDPopoverView: View {
                 .foregroundStyle(.secondary)
 
                 Button("Docs") {
-                    if let docsURL = URL(string: "https://kerneljock.github.io/TokenCraft/docs/") {
+                    if let docsURL = URL(string: "https://theronsmash.github.io/TokenCraft/docs/") {
                         NSWorkspace.shared.open(docsURL)
                     }
                 }

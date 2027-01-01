@@ -96,7 +96,7 @@ def test_inspect_setup_targets_attaches_tools_catalog_help():
         assert h["what_it_does"]
         assert h["why_it_saves"]
         assert h["how_wired"]
-        assert h["docs_url"].startswith("https://kerneljock.github.io/TokenCraft/docs/#")
+        assert h["docs_url"].startswith("https://theronsmash.github.io/TokenCraft/docs/#")
 
 
 def test_craft_anything_gated_on_artcraft_install_and_auto_links():

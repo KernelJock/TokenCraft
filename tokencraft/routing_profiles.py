@@ -15,7 +15,7 @@ CONFIG_PATH = os.path.expanduser("~/.tokencraft/config.json")
 CATALOG_CACHE_PATH = os.path.expanduser("~/.tokencraft/models_catalog_cache.json")
 CATALOG_CACHE_TTL_SECONDS = 7 * 24 * 3600
 BUNDLED_CATALOG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models_catalog.json")
-REMOTE_CATALOG_URL = "https://raw.githubusercontent.com/KernelJock/TokenCraft/master/tokencraft/models_catalog.json"
+REMOTE_CATALOG_URL = "https://raw.githubusercontent.com/TheronSmash/TokenCraft/master/tokencraft/models_catalog.json"
 
 ROUTING_START_MARKER = "<!-- tokencraft:routing:start -->"
 ROUTING_END_MARKER = "<!-- tokencraft:routing:end -->"

@@ -69,8 +69,8 @@ final class TokenCraftService: ObservableObject {
     @Published var watchdogAlerts: [WatchdogAlertItem] = []
     private var notifiedWatchdogIds: Set<String> = []
 
-    static let sponsorURL = URL(string: "https://github.com/sponsors/KernelJock")!
-    static let githubReleasesAPI = URL(string: "https://api.github.com/repos/KernelJock/TokenCraft/releases/latest")!
+    static let sponsorURL = URL(string: "https://github.com/sponsors/TheronSmash")!
+    static let githubReleasesAPI = URL(string: "https://api.github.com/repos/TheronSmash/TokenCraft/releases/latest")!
 
     private let demoMode: Bool
     private var timer: Timer?
@@ -246,7 +246,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "CLI proxy that filters noisy terminal output before the LLM reads it.",
                         whyItSaves: "Cuts shell output tokens by 60%–90% while preserving errors and diffs.",
                         howWired: "Installs rtk and hooks shell auto-rewrite rules into supported agents.",
-                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#rtk"
+                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#rtk"
                     )
                 ),
                 SetupTarget(
@@ -261,7 +261,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "Local AST parser that turns your repo into a queryable knowledge graph.",
                         whyItSaves: "Replaces reading dozens of whole files with targeted structure queries.",
                         howWired: "Wires graphify-mcp across editors and adds post-commit Git hooks.",
-                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#graphify"
+                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#graphify"
                     )
                 ),
                 SetupTarget(
@@ -276,7 +276,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "Configures Ollama Metal GPU tuning with FlashAttention and 8-bit KV cache.",
                         whyItSaves: "Halves KV-cache RAM and keeps models resident on GPU without swap.",
                         howWired: "Sets launchctl env vars and appends a marked block to ~/.zshrc.",
-                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#ollama-mlx"
+                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#ollama-mlx"
                     )
                 ),
                 SetupTarget(
@@ -291,7 +291,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "Creates a local Ollama model alias pre-sized for your Mac's memory.",
                         whyItSaves: "Offloads routine edits locally at $0.00 API cost.",
                         howWired: "Runs ollama create with a calibrated num_ctx Modelfile.",
-                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#ollama-mlx"
+                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#ollama-mlx"
                     )
                 ),
                 SetupTarget(
@@ -306,7 +306,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "Teaches AI editors when to keep scoped edits local vs. cloud.",
                         whyItSaves: "Saves paid cloud quota for architecture and complex refactors.",
                         howWired: "Appends marker-wrapped blocks to GEMINI.md, CLAUDE.md, and AGENTS.md.",
-                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#routing-rules"
+                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#routing-rules"
                     )
                 ),
                 SetupTarget(
@@ -321,7 +321,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "Tiny local model pinned in Ollama for codebase indexing and RAG.",
                         whyItSaves: "Keeps indexing 100% local without evicting your main coding LLM.",
                         howWired: "Sets OLLAMA_MAX_LOADED_MODELS=2 and wires Continue.dev / OpenCode.",
-                        docsUrl: "https://kerneljock.github.io/TokenCraft/docs/#local-embeddings"
+                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#local-embeddings"
                     )
                 ),
             ]

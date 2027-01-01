@@ -19,7 +19,7 @@ TokenCraft is a strictly local-first macOS menu bar cockpit and CLI. It operates
 3. **Distribution Integrity:** Ensuring downloaded `.app` / `.dmg` bundles remain unmodified and properly signed.
 
 ### Outbound Network Endpoints
-- **Optional Update Check:** `https://api.github.com/repos/KernelJock/TokenCraft/releases/latest` (fetches only the latest release version and URL; no telemetry or user data is sent).
+- **Optional Update Check:** `https://api.github.com/repos/TheronSmash/TokenCraft/releases/latest` (fetches only the latest release version and URL; no telemetry or user data is sent).
 - **No Other Outbound Traffic:** All telemetry collection, auditing, dashboard generation, and benchmarking execute strictly locally on your Mac.
 
 ---

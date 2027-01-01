@@ -11,7 +11,7 @@ from typing import Any, Dict, List
 IDE_REGISTRY_CACHE_PATH = os.path.expanduser("~/.tokencraft/ide_registry_cache.json")
 IDE_REGISTRY_CACHE_TTL_SECONDS = 7 * 24 * 3600
 BUNDLED_IDE_REGISTRY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ide_registry.json")
-REMOTE_IDE_REGISTRY_URL = "https://raw.githubusercontent.com/KernelJock/TokenCraft/master/tokencraft/ide_registry.json"
+REMOTE_IDE_REGISTRY_URL = "https://raw.githubusercontent.com/TheronSmash/TokenCraft/master/tokencraft/ide_registry.json"
 
 
 def load_ide_registry(allow_remote: bool = False) -> Dict[str, Any]:

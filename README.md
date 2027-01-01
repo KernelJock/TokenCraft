@@ -1,15 +1,15 @@
 # TokenCraft ⚡
 
-[![CI](https://github.com/KernelJock/TokenCraft/actions/workflows/ci.yml/badge.svg)](https://github.com/KernelJock/TokenCraft/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/KernelJock/TokenCraft)](https://github.com/KernelJock/TokenCraft/releases/latest)
+[![CI](https://github.com/TheronSmash/TokenCraft/actions/workflows/ci.yml/badge.svg)](https://github.com/TheronSmash/TokenCraft/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/TheronSmash/TokenCraft)](https://github.com/TheronSmash/TokenCraft/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Sponsor](https://img.shields.io/badge/Sponsor-KernelJock-ea4aaa?logo=github-sponsors)](https://github.com/sponsors/KernelJock)
+[![Sponsor](https://img.shields.io/badge/Sponsor-TheronSmash-ea4aaa?logo=github-sponsors)](https://github.com/sponsors/TheronSmash)
 
 **Configure a fast, token-efficient hybrid AI coding environment on your Mac in minutes—not hours.**
 
 Wiring **RTK**, **Graphify MCP**, **`llmfit`**, **`ast-grep` / `rg` / `fd`**, calibrated **Apple Silicon GPU** settings (**Ollama / Apple MLX**), and per-repo routing rules across half a dozen AI editors is tedious, brittle, and easy to miss. TokenCraft automates the entire open-source, local-first stack from your macOS menu bar, detects every missing piece across your tools and Git repos, and then gives you live telemetry to prove what your setup is actually saving.
 
-**100% local · Zero telemetry leaves your Mac.** · **[Stack Guide &amp; Docs](https://kerneljock.github.io/TokenCraft/docs/)** · **[Roadmap](ROADMAP.md)**
+**100% local · Zero telemetry leaves your Mac.** · **[Stack Guide &amp; Docs](https://theronsmash.github.io/TokenCraft/docs/)** · **[Roadmap](ROADMAP.md)**
 
 ---
 
@@ -73,7 +73,7 @@ Stop copying dotfiles between repos or letting agents read 15 files just to loca
 - **Runaway Loop &amp; Stall Watchdog:** Monitors active sessions on a rolling 5m window for high uncached burn (`≥150K`) or rapid turns (`≥12`) with zero Git progress (plus **3× compaction-fatigue** nudges), offering **Snooze 15m**, **Dismiss**, and 1-click hidden **Create Checkpoint** actions.
 - **Local KV Cache Privacy, NVMe Cap &amp; Reload Tax:** `tokencraft clean-cache [--dry-run]` (and **Models → Advanced → Clear Local KV Caches**) wipes on-disk `oMLX`/`mlx_lm`/`llama-server` prompt caches while strictly preserving `.gguf` weights. Adds `--disk-cache-gb` NVMe capping, RAM-tier `OLLAMA_KEEP_ALIVE` (`5m` / `15m` / `30m`), and **Cold-Reload Time (s)** in `tokencraft benchmark`.
 - **OpenRouter Server Tools &amp; Battery Guard:** Classifies OpenRouter `Tool search` as deferred, pins opt-in OpenRouter overflow to a single low-cost model (warning against fan-out tools), factors `1.25×` cache-write cost into `/compact` break-even math, notes that local RTK Bash hooks cannot trim server-side hosted tools, and warns/steps down routing on battery `<30%` or Low Power Mode.
-- **In-app &amp; web end-user help:** A single declarative [tokencraft/tools_catalog.json](tokencraft/tools_catalog.json) powers `ⓘ` popovers on every Setup row, tooltip targets on Metrics gauges, and the [GitHub Pages Stack Guide &amp; FAQ](https://kerneljock.github.io/TokenCraft/docs/), now with crisp macOS HIG / Vorssaint-aligned typography (`≥10 pt` floor).
+- **In-app &amp; web end-user help:** A single declarative [tokencraft/tools_catalog.json](tokencraft/tools_catalog.json) powers `ⓘ` popovers on every Setup row, tooltip targets on Metrics gauges, and the [GitHub Pages Stack Guide &amp; FAQ](https://theronsmash.github.io/TokenCraft/docs/), now with crisp macOS HIG / Vorssaint-aligned typography (`≥10 pt` floor).
 - **2-Attempt Local Circuit Breaker:** Routes `≤2–6` file edits locally with an automatic 2-failure escalation rule (plus **Local Escalation Waste** tracking in Metrics) so stuck local retries never bloat cloud context.
 - **Idempotent &amp; Reversible:** Wraps injected rules in `tokencraft:start/end` markers, snapshots every modified config to `~/.tokencraft/backups/` (`tokencraft restore --latest`), and stores Git checkpoints in hidden `refs/tokencraft/checkpoints/*` without touching `HEAD`, `git stash`, or pre-commit hooks. Starts with a zero-mutation read-only health audit on first launch.
 
@@ -100,7 +100,7 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
 ## Quickstart
 
 ### Download macOS App (Apple Silicon)
-Download the latest signed and notarized installer from **[GitHub Releases](https://github.com/KernelJock/TokenCraft/releases/latest)**:
+Download the latest signed and notarized installer from **[GitHub Releases](https://github.com/TheronSmash/TokenCraft/releases/latest)**:
 
 1. Download **`TokenCraft-0.8.1-arm64.dmg`**.
 2. Open the DMG and drag **`TokenCraft.app`** into **Applications**.
@@ -110,7 +110,7 @@ Download the latest signed and notarized installer from **[GitHub Releases](http
 Requires macOS 14+ (Apple Silicon) and Swift Command Line Tools (`xcode-select --install`):
 
 ```bash
-git clone https://github.com/KernelJock/TokenCraft.git
+git clone https://github.com/TheronSmash/TokenCraft.git
 cd TokenCraft
 
 # Build dist/TokenCraft.app
@@ -180,4 +180,4 @@ TokenCraft/
 
 Licensed under the [MIT License](LICENSE).
 
-If TokenCraft saves you setup headaches, cloud quota, or time, consider supporting development on [GitHub Sponsors](https://github.com/sponsors/KernelJock).
+If TokenCraft saves you setup headaches, cloud quota, or time, consider supporting development on [GitHub Sponsors](https://github.com/sponsors/TheronSmash).
