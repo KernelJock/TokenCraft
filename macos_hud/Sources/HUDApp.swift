@@ -180,11 +180,12 @@ struct HUDPopoverView: View {
 
             // Active Tab Content
             if boundedScroll {
-                ScrollView {
+                ScrollView(.vertical, showsIndicators: true) {
                     activeTabContent
-                        .padding(.bottom, 2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 4)
                 }
-                .frame(maxHeight: 560)
+                .frame(minHeight: 460, idealHeight: 520, maxHeight: 560)
             } else {
                 activeTabContent
             }
