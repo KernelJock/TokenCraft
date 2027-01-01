@@ -1,4 +1,6 @@
 """Routing aggressiveness profiles, hardware+model heuristics, and llmfit integration."""
+from __future__ import annotations
+
 
 import json
 import os

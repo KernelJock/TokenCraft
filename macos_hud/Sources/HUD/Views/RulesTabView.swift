@@ -95,6 +95,19 @@ struct RulesTabView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 7))
             }
 
+            if let tcc = service.repoScan?.tccWarnings, !tcc.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "folder.badge.questionmark")
+                        .foregroundStyle(.orange)
+                    Text(tcc[0])
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(7)
+                .background(Color.orange.opacity(0.07))
+                .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
+
             if let scan = service.repoScan, !scan.repos.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 5) {

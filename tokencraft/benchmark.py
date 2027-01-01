@@ -1,4 +1,6 @@
 """TokenCraft Benchmark & GPU Control: live tok/s, GPU offload %, unload, and context presets."""
+from __future__ import annotations
+
 
 import json
 import os

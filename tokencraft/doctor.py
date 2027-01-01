@@ -1,4 +1,6 @@
 """TokenCraft Doctor: System & Environment Calibration Diagnostics."""
+from __future__ import annotations
+
 
 import json
 import os
@@ -32,6 +34,17 @@ def check_hardware():
             res["ram_gb"] = round(mem_bytes / (1024 ** 3), 1)
             # macOS Metal default recommended max allocation is ~75-80% of total unified memory
             res["gpu_budget_gb"] = round(res["ram_gb"] * 0.78, 1)
+
+            hw_model = subprocess.check_output(["sysctl", "-n", "hw.model"], text=True, stderr=subprocess.DEVNULL).strip()
+            air_ids = ("MacBookAir", "Mac14,2", "Mac14,15", "Mac15,12", "Mac15,13", "Mac16,12", "Mac16,13")
+            is_fanless = any(hw_model.startswith(m) for m in air_ids)
+            res["hw_model"] = hw_model
+            res["is_fanless"] = is_fanless
+            if is_fanless:
+                res["thermal_note"] = (
+                    "Fanless MacBook Air — sustained local inference (>2–3 min) may thermally throttle; "
+                    "prefer 16K context and Conservative routing."
+                )
         except Exception:
             pass
 
@@ -288,6 +301,127 @@ def check_craft_anything(workspace_dir: Optional[str] = None, home_dir: Optional
             "Craft Anything runs `claude -p --strict-mcp-config`, isolating MCP servers to "
             "`craft-anything-cli mcp` unless Graphify or context-mode are explicitly bridged."
         ),
+    }
+
+
+def check_competing_proxies(home_dir: Optional[str] = None, env: Optional[dict] = None) -> dict:
+    """Detects RTK v0.30+ proxy, LiteLLM, Claude Code Router, custom AI gateways, and system HTTP_PROXY risks."""
+    home = home_dir or os.path.expanduser("~")
+    environ = env if env is not None else os.environ
+    detected = []
+    warnings = []
+    rtk_proxy_active = False
+
+    # 1. RTK v0.30+ proxy (config.toml or running process)
+    rtk_cfg = os.path.join(home, ".config", "rtk", "config.toml")
+    if os.path.exists(rtk_cfg):
+        try:
+            with open(rtk_cfg, "r", encoding="utf-8", errors="ignore") as f:
+                txt = f.read().lower()
+            if "[proxy]" in txt or "llm_proxy" in txt or "rtk-proxy" in txt:
+                if "enabled = false" not in txt:
+                    rtk_proxy_active = True
+        except Exception:
+            pass
+    try:
+        pg = subprocess.run(["pgrep", "-f", "rtk.*proxy"], capture_output=True, text=True, timeout=2)
+        if pg.returncode == 0 and pg.stdout.strip():
+            rtk_proxy_active = True
+    except Exception:
+        pass
+    if rtk_proxy_active:
+        detected.append("rtk_proxy")
+        warnings.append(
+            "RTK proxy is active — TokenCraft will read RTK's native JSON ledger (rtk gain --all --format json) and avoid competing at the proxy layer."
+        )
+
+    # 2. LiteLLM proxy (:4000 or running process)
+    anthropic_url = str(environ.get("ANTHROPIC_BASE_URL") or "").strip()
+    openai_url = str(environ.get("OPENAI_BASE_URL") or "").strip()
+    litellm_running = False
+    try:
+        pg = subprocess.run(["pgrep", "-f", "litellm"], capture_output=True, text=True, timeout=2)
+        litellm_running = pg.returncode == 0 and bool(pg.stdout.strip())
+    except Exception:
+        pass
+    if litellm_running or ":4000" in anthropic_url or ":4000" in openai_url:
+        detected.append("litellm")
+        warnings.append("LiteLLM proxy detected (:4000) — check local telemetry reconciliation if counts differ.")
+
+    # 3. Claude Code Router (ccr)
+    ccr_cfg = os.path.join(home, ".claude-code-router", "config.json")
+    if os.path.exists(ccr_cfg) or ":3456" in anthropic_url:
+        detected.append("claude_code_router")
+        warnings.append("Claude Code Router (ccr) detected — upstream requests may bypass standard Anthropic logs.")
+
+    # 4. Other custom AI gateways
+    known_local = ("127.0.0.1", "localhost", ":4000", ":3456")
+    for label, url in (("ANTHROPIC_BASE_URL", anthropic_url), ("OPENAI_BASE_URL", openai_url)):
+        if url and not any(k in url for k in known_local):
+            detected.append("custom_gateway")
+            warnings.append(f"Custom gateway set via {label}={url} — verify provider billing logs match TokenCraft.")
+            break
+
+    # 5. Corporate/system HTTP(S)_PROXY missing NO_PROXY for localhost
+    http_proxy = str(environ.get("HTTP_PROXY") or environ.get("http_proxy") or "").strip()
+    https_proxy = str(environ.get("HTTPS_PROXY") or environ.get("https_proxy") or "").strip()
+    no_proxy = str(environ.get("NO_PROXY") or environ.get("no_proxy") or "").lower()
+    if (http_proxy or https_proxy) and ("127.0.0.1" not in no_proxy and "localhost" not in no_proxy):
+        detected.append("system_http_proxy")
+        warnings.append(
+            "HTTP_PROXY/HTTPS_PROXY is set without localhost/127.0.0.1 in NO_PROXY — local Ollama/MLX health checks may fail."
+        )
+
+    return {
+        "detected": detected,
+        "rtk_proxy_active": rtk_proxy_active,
+        "warnings": warnings,
+    }
+
+
+def check_telemetry_parsers(home_dir: Optional[str] = None) -> dict:
+    """Reports local log source status for each client and lists setup-only editors without local token logs."""
+    import glob
+
+    home = home_dir or os.path.expanduser("~")
+    sources = []
+    specs = [
+        ("Antigravity", os.path.join(home, ".gemini", "antigravity", "brain", "*", ".system_generated", "logs", "transcript.jsonl")),
+        ("Claude Code", os.path.join(home, ".claude", "projects", "*", "*.jsonl")),
+        ("Codex CLI", os.path.join(home, ".codex", "sessions", "*", "*.jsonl")),
+        ("OpenCode", os.path.join(home, ".tokencraft", "telemetry.db")),
+    ]
+    now = time.time()
+    for client, pattern in specs:
+        matches = glob.glob(pattern)
+        if not matches:
+            sources.append({"client": client, "path": pattern, "status": "no_logs_yet", "file_count": 0, "age_days": None})
+        else:
+            latest_mtime = max(os.path.getmtime(p) for p in matches if os.path.exists(p))
+            age_days = round((now - latest_mtime) / 86400.0, 1)
+            status = "stale" if age_days > 30 else "ok"
+            sources.append({
+                "client": client,
+                "path": pattern,
+                "status": status,
+                "file_count": len(matches),
+                "age_days": age_days,
+            })
+
+    rtk_bin = shutil.which("rtk")
+    sources.append({
+        "client": "RTK CLI",
+        "path": rtk_bin or "rtk gain --format json",
+        "status": "ok" if rtk_bin else "not_installed",
+        "file_count": 1 if rtk_bin else 0,
+        "age_days": 0.0 if rtk_bin else None,
+    })
+
+    setup_only = ["Xcode", "Cursor", "Windsurf", "Claude Desktop", "Continue.dev"]
+    return {
+        "sources": sources,
+        "setup_only_clients": setup_only,
+        "note": "Editors marked Setup-Only do not expose local token logs to disk; TokenCraft wires rules/MCP for them without tracking their token gauges.",
     }
 
 
@@ -677,6 +811,9 @@ def check_hybrid_stack(include_mem_sample: bool = True):
             + "): consider `agy-local --fast` (16k) or `ollama stop`."
         )
 
+    proxies = check_competing_proxies()
+    warnings.extend(proxies.get("warnings") or [])
+
     if issues:
         status = "NEEDS_SETUP"
     elif warnings:
@@ -697,6 +834,8 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "search_tools": check_search_tools(),
         "mlx_lm": check_mlx_lm(),
         "craft_anything": check_craft_anything(),
+        "competing_proxies": proxies,
+        "telemetry_parsers": check_telemetry_parsers(),
         "startup_context_tax": check_startup_context_tax(),
         "local_backends": check_local_backends(),
         "auto_preempt": get_auto_preempt(),

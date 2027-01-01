@@ -166,6 +166,34 @@
       </div>
     </section>
 
+    <section class="section" id="telemetry-sources" style="padding-top:16px;">
+      <div class="container">
+        <div class="section-header" style="margin-bottom:24px;">
+          <h2>How TokenCraft Measures Without a Cloud Proxy</h2>
+          <p>Exact local log sources read on your Mac—and which editors are Setup-Only.</p>
+        </div>
+        <div class="docs-table-wrap">
+          <table class="docs-table">
+            <thead>
+              <tr>
+                <th>Client / Tool</th>
+                <th>Telemetry Mode</th>
+                <th>Local Data Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>Antigravity</strong></td><td>Full Token Telemetry</td><td><code>~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl</code></td></tr>
+              <tr><td><strong>Claude Code</strong></td><td>Full Token Telemetry</td><td><code>~/.claude/projects/*/*.jsonl</code></td></tr>
+              <tr><td><strong>Codex CLI</strong></td><td>Full Token Telemetry</td><td><code>~/.codex/sessions/*/*.jsonl</code></td></tr>
+              <tr><td><strong>OpenCode</strong></td><td>Full Token Telemetry</td><td><code>~/.tokencraft/telemetry.db</code> (via local plugin)</td></tr>
+              <tr><td><strong>RTK CLI</strong></td><td>Compression Ledger</td><td><code>rtk gain --all --format json</code></td></tr>
+              <tr><td><strong>Xcode, Cursor, Windsurf, Claude Desktop, Continue.dev</strong></td><td><strong>Setup-Only</strong> (No Token Telemetry)</td><td>Do not expose local token logs to disk; TokenCraft wires rules/MCP without faking gauges.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <section class="section" id="faq" style="padding-top:16px;">
       <div class="container">
         <div class="section-header" style="margin-bottom:28px;">

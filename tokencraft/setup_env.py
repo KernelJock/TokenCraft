@@ -1,4 +1,6 @@
 """TokenCraft Environment Setup & Local GitHub Repo Scanner."""
+from __future__ import annotations
+
 
 import json
 import os
@@ -549,7 +551,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 plugin_json = {
                     "name": "tokencraft",
                     "displayName": "TokenCraft",
-                    "version": "0.6.2",
+                    "version": "0.6.3",
                     "description": "Local-first AI token telemetry cockpit, gauge dashboard, and hardware calibration doctor.",
                     "author": "TokenCraft",
                     "skills": ["skills/tokencraft"],
@@ -989,9 +991,23 @@ def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> D
 
     repos.sort(key=lambda r: (r["configured"], r["name"].lower()))
     unconfigured = sum(1 for r in repos if not r["configured"])
+
+    tcc_protected = [
+        os.path.expanduser("~/Documents"),
+        os.path.expanduser("~/Desktop"),
+        os.path.expanduser("~/Downloads"),
+    ]
+    tcc_warnings: List[str] = []
+    if any(any(r["path"].startswith(prefix + os.sep) or r["path"] == prefix for prefix in tcc_protected) for r in repos):
+        tcc_warnings.append(
+            "Some repos live inside macOS-protected folders (~/Documents, ~/Desktop, or ~/Downloads). "
+            "Moving repos to ~/Developer or ~/code avoids repeated TCC permission popups."
+        )
+
     return {
         "roots_scanned": [r for r in search_roots if os.path.isdir(r)],
         "permission_denied": permission_denied,
+        "tcc_warnings": tcc_warnings,
         "total_repos": len(repos),
         "unconfigured_count": unconfigured,
         "repos": repos,

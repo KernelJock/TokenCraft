@@ -1,4 +1,6 @@
 """Declarative IDE registry loader with optional cached remote refresh."""
+from __future__ import annotations
+
 
 import json
 import os

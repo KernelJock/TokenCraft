@@ -1,4 +1,6 @@
 """TokenCraft Dashboard Generator: Self-contained, theme-aware MCP App HTML cockpit."""
+from __future__ import annotations
+
 
 import html as html_lib
 import json

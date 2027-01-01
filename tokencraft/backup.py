@@ -1,4 +1,6 @@
 """Atomic rollback snapshots for TokenCraft config & repo file edits."""
+from __future__ import annotations
+
 
 import hashlib
 import json

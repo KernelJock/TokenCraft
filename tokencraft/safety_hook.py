@@ -5,6 +5,8 @@ Reads a tool-call JSON payload on stdin and blocks catastrophic shell commands
 (e.g., `rm -rf ~`, `rm -rf /`, `git push --force`, `git reset --hard`,
 `DROP DATABASE`) before an autonomous coding agent executes them.
 """
+from __future__ import annotations
+
 
 import json
 import re

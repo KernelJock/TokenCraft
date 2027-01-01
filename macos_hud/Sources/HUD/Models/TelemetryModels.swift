@@ -41,6 +41,7 @@ struct AuditReport: Codable {
     let timeline: [TimelinePoint]?
     let modelBreakdown: [ModelBreakdownItem]?
     let bloatAlert: BloatAlert?
+    let localEscalationWaste: LocalEscalationWaste?
     let repoBreakdown: [RepoUsageItem]?
     let clients: [ClientUsageItem]?
     let estimatedSavingsUsd: Double?
@@ -67,11 +68,18 @@ struct AuditReport: Codable {
         case timeline
         case modelBreakdown = "model_breakdown"
         case bloatAlert = "bloat_alert"
+        case localEscalationWaste = "local_escalation_waste"
         case repoBreakdown = "repo_breakdown"
         case clients
         case estimatedSavingsUsd = "estimated_savings_usd"
         case estimatedCloudCostUsd = "estimated_cloud_cost_usd"
     }
+}
+
+struct LocalEscalationWaste: Codable {
+    let count: Int
+    let files: [String]?
+    let note: String?
 }
 
 struct BenchmarkResult: Codable {
@@ -671,6 +679,7 @@ struct SetupSkippedItem: Codable, Identifiable {
 struct ScanReposReport: Codable {
     let rootsScanned: [String]
     let permissionDenied: [String]?
+    let tccWarnings: [String]?
     let totalRepos: Int
     let unconfiguredCount: Int
     let repos: [LocalRepoStatus]
@@ -678,6 +687,7 @@ struct ScanReposReport: Codable {
     enum CodingKeys: String, CodingKey {
         case rootsScanned = "roots_scanned"
         case permissionDenied = "permission_denied"
+        case tccWarnings = "tcc_warnings"
         case totalRepos = "total_repos"
         case unconfiguredCount = "unconfigured_count"
         case repos

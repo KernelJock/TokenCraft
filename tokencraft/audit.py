@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from datetime import datetime, timedelta, timezone
 import glob
 import json
@@ -174,13 +176,20 @@ def get_rtk_telemetry(since_utc: Optional[datetime] = None) -> Dict[str, Any]:
         return empty
 
     try:
-        args = [rtk_bin, "gain", "--daily", "--format", "json"] if since_utc is not None else [rtk_bin, "gain", "--format", "json"]
-        out = subprocess.check_output(
-            args,
-            text=True,
-            stderr=subprocess.DEVNULL,
-            timeout=5,
-        )
+        out = None
+        if since_utc is not None:
+            args = [rtk_bin, "gain", "--daily", "--format", "json"]
+            out = subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=5)
+        else:
+            # Prefer RTK v0.30+ --all ledger when supported
+            for args in ([rtk_bin, "gain", "--all", "--format", "json"], [rtk_bin, "gain", "--format", "json"]):
+                try:
+                    out = subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL, timeout=5)
+                    break
+                except subprocess.CalledProcessError:
+                    continue
+        if out is None:
+            return empty
         payload = json.loads(out)
         if since_utc is not None:
             cutoff_date = since_utc.astimezone().strftime("%Y-%m-%d")
@@ -271,6 +280,9 @@ def _accumulate_transcript(
     missed = agg["missed_local_offloads"]
     repos = agg.setdefault("_repos", {})
     active_repo: Optional[tuple] = None
+    turn_idx = 0
+    recent_local_paths: Dict[str, int] = {}
+    waste_files = agg.setdefault("_escalation_waste_files", [])
 
     with open(tpath, "r", encoding="utf-8") as f:
         for line in f:
@@ -325,13 +337,40 @@ def _accumulate_transcript(
                                 saw_build_cmd = True
                         elif tc_name == "edit_file":
                             edit_count += 1
+                            if not delegated_local and path_arg:
+                                prev_t = recent_local_paths.get(path_arg)
+                                if prev_t is not None and (turn_idx - prev_t) <= 5:
+                                    base_name = os.path.basename(path_arg)
+                                    if base_name not in waste_files:
+                                        waste_files.append(base_name)
+                                    agg["_escalation_waste_count"] = agg.get("_escalation_waste_count", 0) + 1
+                                    recent_local_paths.pop(path_arg, None)
                         elif tc_name == "write_file":
                             write_count += 1
+                            if not delegated_local and path_arg:
+                                prev_t = recent_local_paths.get(path_arg)
+                                if prev_t is not None and (turn_idx - prev_t) <= 5:
+                                    base_name = os.path.basename(path_arg)
+                                    if base_name not in waste_files:
+                                        waste_files.append(base_name)
+                                    agg["_escalation_waste_count"] = agg.get("_escalation_waste_count", 0) + 1
+                                    recent_local_paths.pop(path_arg, None)
 
                     turn_missed = False
                     if delegated_local:
                         missed["local_delegations"] += 1
                         pending_build_failure = False
+                        for tc in tool_calls:
+                            tc_args = tc.get("args") or {}
+                            for key in ("Path", "Prompt"):
+                                val = str(tc_args.get(key) or "")
+                                if val and "/" in val and key == "Path":
+                                    recent_local_paths[val] = turn_idx
+                                elif val:
+                                    for tok in val.split():
+                                        if tok.endswith((".py", ".rs", ".ts", ".js", ".swift", ".go")):
+                                            recent_local_paths[tok.strip("`'\",()")] = turn_idx
+                        turn_idx += 1
                     elif pending_build_failure and (edit_count + write_count) > 0:
                         missed["repair_loops"] += 1
                         pending_build_failure = False
@@ -345,6 +384,8 @@ def _accumulate_transcript(
                         r_entry = repos.setdefault(r_name, {"name": r_name, "path": r_path, "cloud_tokens": 0, "missed_local": 0})
                         r_entry["missed_local"] += 1
 
+                    if not delegated_local:
+                        turn_idx += 1
                     last_was_build_cmd = saw_build_cmd
             elif entry_type == "GENERIC":
                 exit_code = entry.get("exit_code")
@@ -523,6 +564,18 @@ def _finalize_audit(
         bloat_reason = f"Cache hit dropped to {agg['cache_hit_rate']}% over {turns} turns — consider /compact"
     elif unscoped_reads >= 3:
         bloat_reason = f"{unscoped_reads} large/lockfile reads detected — check .geminiignore"
+
+    waste_count = int(agg.pop("_escalation_waste_count", 0) or 0)
+    waste_list = list(agg.pop("_escalation_waste_files", []) or [])
+    agg["local_escalation_waste"] = {
+        "count": waste_count,
+        "files": waste_list[:5],
+        "note": (
+            f"{waste_count} local edit(s) overwritten by cloud within 5 turns — consider Conservative routing."
+            if waste_count > 0
+            else "No local escalation waste detected."
+        ),
+    }
 
     agg["bloat_alert"] = {
         "active": bloat_reason is not None,

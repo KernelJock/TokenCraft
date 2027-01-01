@@ -1,4 +1,6 @@
 """TokenCraft Project Bootstrapper: idempotent, append-only hybrid setup for repositories."""
+from __future__ import annotations
+
 
 import os
 import re

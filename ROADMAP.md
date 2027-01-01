@@ -4,7 +4,7 @@ This roadmap tracks the seven red-team audit items across three focused releases
 
 ---
 
-## `v0.6.2` — Trust, Atomic Rollback & Zero-Pollution Checkpoints *(In Progress)*
+## `v0.6.2` — Trust, Atomic Rollback & Zero-Pollution Checkpoints *(Completed)*
 
 - **#1 Atomic Rollback Snapshots & Idempotent Marker Fences**
   - Before modifying any editor config (`~/.claude*`, `~/.cursor*`, `~/.config/opencode*`, `~/.config/zed*`) or repo markdown file (`GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `.windsurfrules`), save a timestamped snapshot in `~/.tokencraft/backups/<timestamp>/` with `manifest.json`.
@@ -19,7 +19,7 @@ This roadmap tracks the seven red-team audit items across three focused releases
 
 ---
 
-## `v0.6.3` — Telemetry Honesty, RTK Proxy Coexistence & macOS Polish *(Planned)*
+## `v0.6.3` — Telemetry Honesty, RTK Proxy Coexistence & macOS Polish *(Completed)*
 
 - **#2 RTK v0.30+ Proxy Coexistence**
   - Inspect `~/.config/rtk/config.toml` and `rtk llm-proxy` status inside `tokencraft doctor` to prevent double-interception and read `rtk gain --all --format json` natively when active.

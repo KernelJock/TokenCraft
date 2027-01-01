@@ -1,4 +1,6 @@
 """TokenCraft MCP Server: Model Context Protocol Server with Native MCP App UI for Antigravity."""
+from __future__ import annotations
+
 
 import json
 import os

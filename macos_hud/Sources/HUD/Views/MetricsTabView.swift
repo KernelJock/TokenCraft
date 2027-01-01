@@ -336,6 +336,22 @@ struct MetricsTabView: View {
                     .background(Color.orange.opacity(0.08))
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
+
+                // Local Escalation Waste Warning (when cloud overwrites a recent local edit)
+                if let waste = audit.localEscalationWaste, waste.count > 0 {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.uturn.backward.circle.fill")
+                            .foregroundStyle(.orange)
+                            .font(.caption)
+                        Text("Local Escalation Waste: \(waste.count) file\(waste.count == 1 ? "" : "s") edited locally \(waste.count == 1 ? "was" : "were") overwritten by cloud within 5 turns — consider Conservative routing.")
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                    }
+                    .padding(7)
+                    .background(Color.orange.opacity(0.10))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
             } else if let err = service.cliError {
                 Text(err)
                     .font(.caption)

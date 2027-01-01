@@ -88,6 +88,7 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
   - **Local Metal GPU offload:** **`177.4K` tokens** across **`53` local runs** on `gemma4-26b-24k` at `$0` cloud API spend.
 - **Direct In-App Updates:** Checks GitHub Releases and downloads + mounts the latest signed `.dmg` straight to `~/Downloads/`.
 - **Local SQLite Ownership:** Stored strictly in `~/.tokencraft/telemetry.db` with built-in CSV export and 90-day pruning.
+- **How TokenCraft Measures Without a Cloud Proxy:** Reads local logs directly for **Antigravity** (`~/.gemini/antigravity/brain/*/transcript.jsonl`), **Claude Code** (`~/.claude/projects/*/*.jsonl`), **Codex CLI** (`~/.codex/sessions/*/*.jsonl`), **OpenCode** (`~/.tokencraft/telemetry.db`), and **RTK** (`rtk gain --all --format json`). Editors without local token logs (**Xcode**, **Cursor**, **Windsurf**, **Claude Desktop**, **Continue.dev**) are clearly labeled **Setup-Only (No Token Telemetry)**.
 
 ---
 
@@ -96,7 +97,7 @@ Once your environment is tuned and wired, TokenCraft stays quietly in your menu 
 ### Download macOS App (Apple Silicon)
 Download the latest signed and notarized installer from **[GitHub Releases](https://github.com/KernelJock/TokenCraft/releases/latest)**:
 
-1. Download **`TokenCraft-0.6.2-arm64.dmg`**.
+1. Download **`TokenCraft-0.6.3-arm64.dmg`**.
 2. Open the DMG and drag **`TokenCraft.app`** into **Applications**.
 3. Launch **TokenCraft** from Applications (macOS 14+ on Apple Silicon), open the **Setup** tab, and deploy what's marked `MISSING`.
 

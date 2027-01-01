@@ -299,6 +299,7 @@ final class TokenCraftService: ObservableObject {
         repoScan = ScanReposReport(
             rootsScanned: ["~/Developer"],
             permissionDenied: nil,
+            tccWarnings: nil,
             totalRepos: 3,
             unconfiguredCount: 1,
             repos: [
@@ -386,6 +387,7 @@ final class TokenCraftService: ObservableObject {
                 ModelBreakdownItem(name: "ollama/gemma4-26b-24k", tokens: 1_240_000, kind: "local"),
             ],
             bloatAlert: nil,
+            localEscalationWaste: nil,
             repoBreakdown: [
                 RepoUsageItem(name: "acme-api", path: "~/Developer/acme-api", cloudTokens: 1_120_000, missedLocal: 4, hasRules: true, isCraftAnything: false, workspaceLabel: nil),
                 RepoUsageItem(name: "web-dashboard", path: "~/Developer/web-dashboard", cloudTokens: 860_000, missedLocal: 2, hasRules: true, isCraftAnything: false, workspaceLabel: nil),
@@ -943,7 +945,7 @@ final class TokenCraftService: ObservableObject {
         isCheckingUpdates = true
         if !silent { updateStatusText = "Checking..." }
 
-        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.2"
+        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.3"
 
         Task.detached { [weak self] in
             var req = URLRequest(url: Self.githubReleasesAPI)
