@@ -223,6 +223,7 @@
               <tr><td><strong>Claude Code</strong></td><td>Full Token Telemetry</td><td><code>~/.claude/projects/*/*.jsonl</code></td></tr>
               <tr><td><strong>Codex CLI</strong></td><td>Full Token Telemetry</td><td><code>~/.codex/sessions/*/*.jsonl</code></td></tr>
               <tr><td><strong>OpenCode</strong></td><td>Full Token Telemetry</td><td><code>~/.tokenwhack/telemetry.db</code> (via local plugin)</td></tr>
+              <tr><td><strong>Any OTel Agent (BYOA)</strong></td><td>Full Token Telemetry (OTLP)</td><td><code>127.0.0.1:4318</code> (<code>gen_ai.*</code>, OpenInference, OpenLLMetry · prompts stripped locally)</td></tr>
               <tr><td><strong>RTK CLI</strong></td><td>Compression Ledger</td><td><code>rtk gain --all --format json</code></td></tr>
               <tr><td><strong>Xcode, Cursor, Windsurf, Claude Desktop, Continue.dev</strong></td><td><strong>Setup-Only</strong> (No Token Telemetry)</td><td>Do not expose local token logs to disk; TokenWhack wires rules/MCP without faking gauges.</td></tr>
             </tbody>

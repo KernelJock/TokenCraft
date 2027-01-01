@@ -216,6 +216,7 @@
               <li><strong>Token Usage Trend</strong> chart, compute breakdown, and estimated cost saved.</li>
               <li>Actionable <strong>cache break-even <code>/compact</code> nudges</strong> (factoring <code>1.25×</code> cache-write and <code>~8×</code> uncached-vs-cached input penalties), OpenRouter sticky-routing tips, plain-English <strong>Startup Tax &amp; Cache-Breaker</strong> tips (classifies Claude Code &amp; OpenRouter <code>Tool search</code> as deferred), <strong>Local Escalation Waste</strong> alerts, and missed local-offload alerts per workspace.</li>
               <li><strong>Runaway Loop &amp; Stall Watchdog:</strong> Flags high uncached burn (<code>≥150K</code>) or rapid retries (<code>≥12</code> turns) over 5m with zero Git progress—plus gentle <strong>3× compaction-fatigue</strong> nudges—with <strong>Snooze 15m</strong>, <strong>Dismiss</strong>, and 1-click hidden <strong>Create Checkpoint</strong> actions.</li>
+              <li><strong>Local OpenTelemetry &amp; BYOA Agents:</strong> Stdlib OTLP/HTTP JSON receiver (<code>127.0.0.1:4318</code>) normalizes <code>gen_ai.*</code>, OpenInference, and OpenLLMetry spans with prompts stripped locally—works with LangGraph, CrewAI, Pydantic AI, Omega, OpenAI Agents SDK, and Google ADK via <code>tokenwhack otel env</code> or <strong>Copy OTLP Env</strong>.</li>
               <li>Transparent local log parsing with honest <strong>Setup-Only</strong> labeling for editors that don’t expose local token logs (Xcode, Cursor, Windsurf, Claude Desktop, Continue.dev)—and clear notes that remote cloud-sandboxed agents run outside local scope.</li>
               <li>Live Apple Silicon RAM vs. Metal ceiling bar plus direct in-app <code>.dmg</code> updates.</li>
             </ul>
@@ -292,8 +293,9 @@ tokenwhack checkpoint . --list
 tokenwhack clean-cache --dry-run
 tokenwhack restore --latest
 
-<span class="cli-comment"># Enable localhost-only OpenTelemetry &amp; check runaway loop watchdog</span>
+<span class="cli-comment"># Enable localhost-only OpenTelemetry, print BYOA env, &amp; check watchdog</span>
 tokenwhack otel enable --dry-run
+tokenwhack otel env
 tokenwhack watchdog status
 
 <span class="cli-comment"># Verify live savings across cloud, local GPU, and RTK</span>

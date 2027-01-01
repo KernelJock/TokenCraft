@@ -57,7 +57,7 @@ This roadmap tracks completed hardening, calibration, telemetry, and UI mileston
 
 ## `v0.8.1` — Local OpenTelemetry, Runaway Loop Watchdog & macOS HIG UI *(Completed)*
 
-- [x] Zero-dependency localhost-only (`127.0.0.1`) OTLP/HTTP JSON receiver (`4318` → `14318` fallback, `415` on protobuf) wired as **Setup → Live Usage Tracking (OpenTelemetry)** with `OTEL_LOG_USER_PROMPTS=0`, privacy hard-stop (no prompt/completion storage), orchestrator vs. subagent attribution, JSONL deduplication, and preservation of existing custom OTel endpoints.
+- [x] Zero-dependency localhost-only (`127.0.0.1`) OTLP/HTTP JSON receiver (`4318` → `14318` fallback, `415` on protobuf) wired as **Setup → Live Usage Tracking (OpenTelemetry)** with `OTEL_LOG_USER_PROMPTS=0`, OpenInference / OpenLLMetry / `gen_ai.*` normalization, `tokenwhack otel env` & **Copy OTLP Env** (BYOA for LangGraph, CrewAI, Pydantic AI, Omega, OpenAI Agents SDK, Google ADK), privacy hard-stop (no prompt/completion storage), orchestrator vs. subagent attribution, JSONL deduplication, and preservation of existing custom OTel endpoints.
 - [x] Runaway Loop & Stall Watchdog (rolling 5m window, `≥150K` uncached or `≥12` turns + zero Git progress, non-Git fallback threshold, **3× compaction-fatigue** nudge, cooldown/snooze/dismiss, 1-click hidden `Create Checkpoint`).
 - [x] ArtCraft-gated Craft Anything integration (hidden when not installed; auto-symlinks bundled `craft-anything-cli` into `~/.local/bin`; Rust/`cargo` or Releases `.dmg` fallback).
 - [x] Native macOS HIG / Vorssaint-aligned typography (`≥10 pt` floor, `450 pt` popover), high-contrast `Update All` button, and removal of redundant `Open Cockpit` button from Metrics.
