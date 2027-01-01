@@ -57,12 +57,14 @@ final class TokenCraftService: ObservableObject {
     @Published var mlxServeCommand: String?
     @Published var expandedSetupHelpId: String?
     @Published var expandedGaugeHelpTitle: String?
+    @Published var isUpdatingStaleGraphs: Bool = false
 
     static let sponsorURL = URL(string: "https://github.com/sponsors/KernelJock")!
     static let githubReleasesAPI = URL(string: "https://api.github.com/repos/KernelJock/TokenCraft/releases/latest")!
 
     private let demoMode: Bool
     private var timer: Timer?
+    private var pollTick: Int = 0
 
     init(demoMode: Bool = false) {
         self.demoMode = demoMode
@@ -398,6 +400,32 @@ final class TokenCraftService: ObservableObject {
         )
     }
 
+    var staleGraphCount: Int {
+        repoScan?.repos.filter { $0.hasGraphify && ($0.graphStale == true) }.count ?? 0
+    }
+
+    func rebuildAllStaleGraphs() {
+        guard !isUpdatingStaleGraphs else { return }
+        let stalePaths = repoScan?.repos
+            .filter { $0.hasGraphify && ($0.graphStale == true) }
+            .map(\.path) ?? []
+        guard !stalePaths.isEmpty else { return }
+
+        isUpdatingStaleGraphs = true
+        Task.detached { [weak self] in
+            if let exe = Self.resolveTokencraftExecutable() {
+                for path in stalePaths {
+                    let _ = Self.runProcess(executable: exe, arguments: ["build-graph", path, "--json"])
+                }
+            }
+            await MainActor.run {
+                guard let self else { return }
+                self.isUpdatingStaleGraphs = false
+                self.refreshRepoScan()
+            }
+        }
+    }
+
     var menuBarLabel: String {
         guard let audit else { return "TokenCraft" }
         let savedPct = Int(round(audit.combinedSavingsRatio))
@@ -406,9 +434,15 @@ final class TokenCraftService: ObservableObject {
 
     func startPolling() {
         timer?.invalidate()
+        pollTick = 0
         timer = Timer.scheduledTimer(withTimeInterval: 15.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.refreshAudit()
+                guard let self else { return }
+                self.pollTick += 1
+                self.refreshAudit()
+                if self.pollTick % 4 == 0 {
+                    self.refreshRepoScan()
+                }
             }
         }
     }
@@ -909,7 +943,7 @@ final class TokenCraftService: ObservableObject {
         isCheckingUpdates = true
         if !silent { updateStatusText = "Checking..." }
 
-        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.0"
+        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.1"
 
         Task.detached { [weak self] in
             var req = URLRequest(url: Self.githubReleasesAPI)

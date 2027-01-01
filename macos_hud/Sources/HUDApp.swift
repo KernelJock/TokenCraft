@@ -32,6 +32,12 @@ struct HUDApp: App {
                 Image(systemName: "cpu")
                 Text(service.menuBarLabel)
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                if service.staleGraphCount > 0 {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10))
+                    Text("\(service.staleGraphCount)")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                }
             }
         }
         .menuBarExtraStyle(.window)
@@ -164,6 +170,34 @@ struct HUDPopoverView: View {
                 }
                 .padding(9)
                 .background(Color.blue.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
+
+            // Stale Graphify Alert Strip (visible from any tab)
+            if service.staleGraphCount > 0 {
+                HStack(spacing: 6) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .font(.caption)
+                    Text("\(service.staleGraphCount) repo\(service.staleGraphCount == 1 ? " has a" : "s have") stale Graphify map\(service.staleGraphCount == 1 ? "" : "s")")
+                        .font(.system(size: 10, weight: .medium))
+                        .lineLimit(1)
+                    Spacer()
+                    Button("Rules") {
+                        service.selectedTab = .rules
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    Button(service.isUpdatingStaleGraphs ? "Updating…" : "Update All") {
+                        service.rebuildAllStaleGraphs()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
+                    .controlSize(.mini)
+                    .disabled(service.isUpdatingStaleGraphs)
+                }
+                .padding(7)
+                .background(Color.orange.opacity(0.12))
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             }
 
