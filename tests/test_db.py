@@ -2,7 +2,7 @@ import os
 import sqlite3
 import tempfile
 import pytest
-from tokencraft.db import TelemetryDB
+from tokenwhack.db import TelemetryDB
 
 @pytest.fixture
 def temp_db():

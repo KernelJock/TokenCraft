@@ -1,7 +1,7 @@
 import json
 import pytest
 from unittest.mock import patch, MagicMock, mock_open
-from tokencraft.doctor import check_hardware, check_ollama, check_agy_local
+from tokenwhack.doctor import check_hardware, check_ollama, check_agy_local
 
 def test_check_hardware_darwin():
     # Mocking platform.system and subprocess.check_output for Darwin/Apple Silicon

@@ -7,7 +7,7 @@ import sqlite3
 from typing import Any, Dict, List, Optional
 
 # Path to the centralized telemetry database
-DB_PATH = os.path.expanduser("~/.tokencraft/telemetry.db")
+DB_PATH = os.path.expanduser("~/.tokenwhack/telemetry.db")
 
 _CRAFT_SOURCES = ("claude", "claude_code", "codex", "opencode", "local")
 _FORBIDDEN_META_KEYS = frozenset({

@@ -1,4 +1,4 @@
-# TokenCraft for Visual Studio Code ⚡
+# TokenWhack for Visual Studio Code ⚡
 
 Real-time local vs. cloud AI token telemetry, gauge dashboards, and Apple Silicon hardware optimization right inside your VS Code status bar.
 
@@ -8,7 +8,7 @@ Real-time local vs. cloud AI token telemetry, gauge dashboards, and Apple Silico
 
 - **Status Bar Token Tracker**: Displays live zero-quota local tokens computed on Apple Silicon (`💻 42.1k local`).
 - **Interactive Webview Dashboard**: One-click popup opening the full SVG gauge telemetry cockpit (Context cache rate, Hardware offload %, Quota headroom).
-- **Integrated Environment Doctor**: Run `TokenCraft: Run Hardware & Environment Doctor` to test your local Ollama and Metal GPU buffer ceilings.
+- **Integrated Environment Doctor**: Run `TokenWhack: Run Hardware & Environment Doctor` to test your local Ollama and Metal GPU buffer ceilings.
 
 ---
 

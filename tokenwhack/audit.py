@@ -9,18 +9,18 @@ import shutil
 import sqlite3
 import subprocess
 from typing import Dict, Any, Optional, Tuple
-from tokencraft.collectors import collect_claude_code, collect_codex_cli
-from tokencraft.db import DB_PATH
-from tokencraft.routing_profiles import ROUTING_PROFILES, get_active_routing_profile
+from tokenwhack.collectors import collect_claude_code, collect_codex_cli
+from tokenwhack.db import DB_PATH
+from tokenwhack.routing_profiles import ROUTING_PROFILES, get_active_routing_profile
 
 
 def _active_max_local_files() -> int:
     profile = get_active_routing_profile()
     return int(ROUTING_PROFILES[profile]["max_files"])
 
-LEDGER_PATH = os.path.expanduser("~/.tokencraft/local_telemetry.jsonl")
+LEDGER_PATH = os.path.expanduser("~/.tokenwhack/local_telemetry.jsonl")
 BRAIN_GLOB = os.path.expanduser("~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl")
-TRANSCRIPT_CACHE_PATH = os.path.expanduser("~/.tokencraft/transcript_cache.json")
+TRANSCRIPT_CACHE_PATH = os.path.expanduser("~/.tokenwhack/transcript_cache.json")
 VALID_WINDOWS = ("session", "today", "7d", "30d", "all")
 _BUILD_TEST_RE = re.compile(
     r"\b(cargo\s+(check|clippy|test|build)|pytest|npm\s+(run\s+)?test|tsc|eslint|ruff)\b"
@@ -305,7 +305,7 @@ def evaluate_compact_breakeven(
 
 
 def find_transcript(session_id: Optional[str] = None, explicit_path: Optional[str] = None) -> Optional[str]:
-    """Finds an Antigravity session transcript (or legacy ~/.tokencraft transcript)."""
+    """Finds an Antigravity session transcript (or ~/.tokenwhack / legacy ~/.tokencraft transcript)."""
     if explicit_path and os.path.exists(explicit_path):
         return explicit_path
 
@@ -315,9 +315,10 @@ def find_transcript(session_id: Optional[str] = None, explicit_path: Optional[st
         )
         if os.path.exists(agy_path):
             return agy_path
-        legacy_path = os.path.expanduser(f"~/.tokencraft/session_{session_id}.jsonl")
-        if os.path.exists(legacy_path):
-            return legacy_path
+        for state_dir in ("~/.tokenwhack", "~/.tokencraft"):
+            legacy_path = os.path.expanduser(f"{state_dir}/session_{session_id}.jsonl")
+            if os.path.exists(legacy_path):
+                return legacy_path
         return None
 
     candidates = glob.glob(BRAIN_GLOB)
@@ -325,9 +326,10 @@ def find_transcript(session_id: Optional[str] = None, explicit_path: Optional[st
         candidates.sort(key=lambda p: os.path.getmtime(p), reverse=True)
         return candidates[0]
 
-    fallback = os.path.expanduser("~/.tokencraft/transcript.jsonl")
-    if os.path.exists(fallback):
-        return fallback
+    for state_dir in ("~/.tokenwhack", "~/.tokencraft"):
+        fallback = os.path.expanduser(f"{state_dir}/transcript.jsonl")
+        if os.path.exists(fallback):
+            return fallback
 
     return None
 
@@ -560,8 +562,8 @@ def _finalize_audit(
     antigravity_billed = agg["billed_tokens"]
 
     # Merge OTel receiver telemetry (preferred over JSONL scrapers when active in last 10m)
-    from tokencraft.db import TelemetryDB
-    from tokencraft.otel_receiver import REMOTE_SCOPE_NOTE
+    from tokenwhack.db import TelemetryDB
+    from tokenwhack.otel_receiver import REMOTE_SCOPE_NOTE
 
     otel_active_10m: list = []
     otel_deduped_clients: list = []
@@ -950,7 +952,7 @@ def print_audit_report(data: Dict[str, Any]):
     """Prints a readable Cloud vs Local token usage summary."""
     local = data.get("local") or {}
     print("=" * 60)
-    print("📊 TokenCraft Audit: Cloud vs Local Token Usage")
+    print("📊 TokenWhack Audit: Cloud vs Local Token Usage")
     print("=" * 60)
     print(f"Timeframe:          {data.get('window_label', 'This Session')}")
     print(f"Session:            {data.get('session_id', 'unknown')}")

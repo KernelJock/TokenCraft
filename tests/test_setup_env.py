@@ -1,7 +1,7 @@
 import os
 from unittest.mock import patch
 
-from tokencraft.setup_env import apply_setup, inspect_setup_targets, scan_local_repos
+from tokenwhack.setup_env import apply_setup, inspect_setup_targets, scan_local_repos
 
 
 def test_scan_local_repos_detects_configured_and_missing(tmp_path):
@@ -37,10 +37,10 @@ def test_apply_setup_dry_run_makes_no_changes():
 
 
 def test_inspect_setup_targets_returns_flag_counts():
-    with patch("tokencraft.setup_env.check_hardware", return_value={"ram_gb": 24.0, "chip": "Apple M5"}), \
-         patch("tokencraft.setup_env.check_ollama", return_value={"running": True, "models": []}), \
-         patch("tokencraft.setup_env.check_agy_local", return_value={"exists": False, "executable": False}), \
-         patch("tokencraft.setup_env.check_hybrid_stack", return_value={}):
+    with patch("tokenwhack.setup_env.check_hardware", return_value={"ram_gb": 24.0, "chip": "Apple M5"}), \
+         patch("tokenwhack.setup_env.check_ollama", return_value={"running": True, "models": []}), \
+         patch("tokenwhack.setup_env.check_agy_local", return_value={"exists": False, "executable": False}), \
+         patch("tokenwhack.setup_env.check_hybrid_stack", return_value={}):
         res = inspect_setup_targets()
         assert "targets" in res
         assert res["recommended_profile"]["ctx"] == 24576
@@ -48,7 +48,7 @@ def test_inspect_setup_targets_returns_flag_counts():
 
 
 def test_init_project_adds_python_node_swift_ignores(tmp_path):
-    from tokencraft.init_project import init_project
+    from tokenwhack.init_project import init_project
 
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "demo"\n', encoding="utf-8")
     (tmp_path / "package.json").write_text('{"name": "demo"}\n', encoding="utf-8")

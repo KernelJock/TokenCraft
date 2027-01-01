@@ -1,4 +1,4 @@
-"""Shareable, zero-secret workspace profile export/apply (`tokencraft.json`)."""
+"""Shareable, zero-secret workspace profile export/apply (`tokenwhack.json`)."""
 from __future__ import annotations
 
 import json
@@ -6,16 +6,17 @@ import os
 import re
 from typing import Any, Dict, List, Optional
 
-from tokencraft.init_project import init_project
-from tokencraft.routing_profiles import (
+from tokenwhack.init_project import init_project
+from tokenwhack.routing_profiles import (
     ROUTING_PROFILES,
     get_active_routing_profile,
     load_config,
     recommended_ollama_concurrency,
 )
-from tokencraft.setup_env import MCP_PROFILES, apply_mcp_profile, set_routing_profile
+from tokenwhack.setup_env import MCP_PROFILES, apply_mcp_profile, set_routing_profile
 
-DEFAULT_PROFILE_FILENAME = "tokencraft.json"
+DEFAULT_PROFILE_FILENAME = "tokenwhack.json"
+LEGACY_PROFILE_FILENAME = "tokencraft.json"
 
 _SECRET_KEY_RE = re.compile(
     r"(api[_-]?key|secret|token|password|passwd|credential|bearer|private[_-]?key|auth)",
@@ -26,7 +27,7 @@ _SECRET_VALUE_RE = re.compile(r"(sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0
 
 
 def _validate_shareable_profile(data: Any, path_prefix: str = "") -> List[str]:
-    """Rejects secrets and machine-specific absolute paths in shareable tokencraft.json."""
+    """Rejects secrets and machine-specific absolute paths in shareable tokenwhack.json."""
     errors: List[str] = []
     if isinstance(data, dict):
         for k, v in data.items():
@@ -50,7 +51,7 @@ def export_workspace_profile(
     out_path: Optional[str] = None,
     ram_gb: float = 24.0,
 ) -> Dict[str, Any]:
-    """Exports a clean, repo-committable tokencraft.json (zero secrets or absolute paths)."""
+    """Exports a clean, repo-committable tokenwhack.json (zero secrets or absolute paths)."""
     root = os.path.abspath(os.path.expanduser(repo_dir))
     if not os.path.isdir(root):
         return {"ok": False, "error": f"Directory not found: {root}"}
@@ -93,12 +94,27 @@ def apply_workspace_profile(
     profile_path: Optional[str] = None,
     dry_run: bool = False,
 ) -> Dict[str, Any]:
-    """Validates and applies a shareable tokencraft.json workspace profile (supports --dry-run)."""
+    """Validates and applies a shareable tokenwhack.json workspace profile (with legacy tokencraft.json fallback)."""
     root = os.path.abspath(os.path.expanduser(repo_dir))
     if not os.path.isdir(root):
         return {"ok": False, "error": f"Directory not found: {root}"}
 
-    src = os.path.abspath(os.path.expanduser(profile_path)) if profile_path else os.path.join(root, DEFAULT_PROFILE_FILENAME)
+    deprecation_note: Optional[str] = None
+    if profile_path:
+        src = os.path.abspath(os.path.expanduser(profile_path))
+    else:
+        default_src = os.path.join(root, DEFAULT_PROFILE_FILENAME)
+        legacy_src = os.path.join(root, LEGACY_PROFILE_FILENAME)
+        if os.path.isfile(default_src):
+            src = default_src
+        elif os.path.isfile(legacy_src):
+            src = legacy_src
+            deprecation_note = (
+                f"Loaded legacy {LEGACY_PROFILE_FILENAME}; rename to {DEFAULT_PROFILE_FILENAME} "
+                "or re-run `tokenwhack export` to migrate."
+            )
+        else:
+            src = default_src
     if not os.path.isfile(src):
         return {"ok": False, "error": f"Workspace profile not found: {src}"}
 
@@ -109,13 +125,13 @@ def apply_workspace_profile(
         return {"ok": False, "error": f"Invalid JSON in {src}: {exc}"}
 
     if not isinstance(data, dict):
-        return {"ok": False, "error": "tokencraft.json must be a JSON object."}
+        return {"ok": False, "error": "tokenwhack.json must be a JSON object."}
 
     validation_errors = _validate_shareable_profile(data)
     if validation_errors:
         return {
             "ok": False,
-            "error": "Rejected unsafe tokencraft.json profile.",
+            "error": "Rejected unsafe tokenwhack.json profile.",
             "validation_errors": validation_errors,
         }
 
@@ -153,6 +169,7 @@ def apply_workspace_profile(
         "ok": True,
         "dry_run": dry_run,
         "profile_path": src,
+        "deprecation_note": deprecation_note,
         "routing_profile": routing_profile,
         "mcp_profile": mcp_profile,
         "actions": actions,

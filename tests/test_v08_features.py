@@ -1,27 +1,27 @@
-"""Unit tests for TokenCraft v0.8.0 features."""
+"""Unit tests for TokenWhack v0.8.0 features."""
 from __future__ import annotations
 
 import json
 import plistlib
 from unittest.mock import MagicMock, patch
 
-from tokencraft.audit import CACHE_WRITE_MULTIPLIER, evaluate_compact_breakeven
-from tokencraft.benchmark import (
+from tokenwhack.audit import CACHE_WRITE_MULTIPLIER, evaluate_compact_breakeven
+from tokenwhack.benchmark import (
     build_mlx_serve_command,
     preempt_competing_runtimes,
     recommended_disk_cache_gb,
     run_benchmark,
     write_mlx_launchd_plist,
 )
-from tokencraft.doctor import (
+from tokenwhack.doctor import (
     check_battery_guard,
     check_editor_config_drift,
     check_startup_context_tax,
     parse_pmset_battery,
     run_doctor,
 )
-from tokencraft.kv_cache import clean_kv_caches, discover_kv_cache_dirs
-from tokencraft.routing_profiles import (
+from tokenwhack.kv_cache import clean_kv_caches, discover_kv_cache_dirs
+from tokenwhack.routing_profiles import (
     DEFAULT_SAFE_OVERFLOW_MODEL,
     get_battery_step_down,
     recommended_ollama_keep_alive,
@@ -80,7 +80,7 @@ def test_disk_cache_cap_keep_alive_and_cold_reload(tmp_path):
     assert plan_custom["disk_cache_gb"] == 6.0
     assert "6" in plan_custom["argv"]
 
-    plist_dst = tmp_path / "com.tokencraft.mlx.plist"
+    plist_dst = tmp_path / "com.tokenwhack.mlx.plist"
     res = write_mlx_launchd_plist(
         model="mlx-community/test",
         num_ctx=16384,
@@ -89,15 +89,15 @@ def test_disk_cache_cap_keep_alive_and_cold_reload(tmp_path):
     )
     assert res["ok"] is True
     pdata = plistlib.loads(plist_dst.read_bytes())
-    assert pdata["EnvironmentVariables"]["TOKENCRAFT_DISK_CACHE_MAX_BYTES"] == str(5 * 1024 ** 3)
+    assert pdata["EnvironmentVariables"]["TOKENWHACK_DISK_CACHE_MAX_BYTES"] == str(5 * 1024 ** 3)
 
     assert recommended_ollama_keep_alive(16.0)["keep_alive"] == "5m"
     assert recommended_ollama_keep_alive(24.0)["keep_alive"] == "5m"
     assert recommended_ollama_keep_alive(36.0)["keep_alive"] == "15m"
     assert recommended_ollama_keep_alive(64.0)["keep_alive"] == "30m"
 
-    with patch("tokencraft.benchmark._is_lmstudio_reachable", return_value=False), \
-         patch("tokencraft.benchmark.check_ollama", return_value={"running": False}):
+    with patch("tokenwhack.benchmark._is_lmstudio_reachable", return_value=False), \
+         patch("tokenwhack.benchmark.check_ollama", return_value={"running": False}):
         pre = preempt_competing_runtimes(target="mlx", dry_run=True, ram_gb=24.0)
     assert pre["recommended_keep_alive"]["keep_alive"] == "5m"
 
@@ -113,9 +113,9 @@ def test_disk_cache_cap_keep_alive_and_cold_reload(tmp_path):
     fake_ps.__enter__ = lambda s: s
     fake_ps.__exit__ = lambda s, *a: False
 
-    with patch("tokencraft.benchmark.check_ollama", return_value={"running": True, "models": [{"name": "test:latest"}]}), \
-         patch("tokencraft.benchmark.check_agy_local", return_value={"default_model": "test:latest", "default_ctx": 16384}), \
-         patch("tokencraft.benchmark.urllib.request.urlopen", side_effect=[fake_gen, fake_ps]):
+    with patch("tokenwhack.benchmark.check_ollama", return_value={"running": True, "models": [{"name": "test:latest"}]}), \
+         patch("tokenwhack.benchmark.check_agy_local", return_value={"default_model": "test:latest", "default_ctx": 16384}), \
+         patch("tokenwhack.benchmark.urllib.request.urlopen", side_effect=[fake_gen, fake_ps]):
         bench = run_benchmark(model="test:latest", num_ctx=16384)
     assert bench["ok"] is True
     assert bench["tok_per_sec"] == 32.0
@@ -178,15 +178,15 @@ def test_battery_guard_pmset_parsing_and_doctor_json_schema(tmp_path, capsys):
     set_battery_step_down(True, config_path=cfg_path)
     assert get_battery_step_down(config_path=cfg_path) is True
 
-    with patch("tokencraft.doctor.platform.system", return_value="Darwin"), \
+    with patch("tokenwhack.doctor.platform.system", return_value="Darwin"), \
          patch(
-             "tokencraft.doctor.subprocess.check_output",
+             "tokenwhack.doctor.subprocess.check_output",
              side_effect=[
                  "Now drawing from 'Battery Power'\n -InternalBattery-0\t19%; discharging;",
                  "System-wide power settings:\n lowpowermode         1\n",
              ],
          ), \
-         patch("tokencraft.routing_profiles.get_active_routing_profile", return_value="balanced"):
+         patch("tokenwhack.routing_profiles.get_active_routing_profile", return_value="balanced"):
         bg = check_battery_guard(config_path=cfg_path)
     assert bg["guard_triggered"] is True
     assert bg["low_power_mode"] is True
@@ -209,10 +209,10 @@ def test_battery_guard_pmset_parsing_and_doctor_json_schema(tmp_path, capsys):
         "local_backends": [],
         "summary": {"status": "READY", "issues": [], "warnings": []},
     }
-    with patch("tokencraft.doctor.check_hardware", return_value={"ram_gb": 24.0, "is_apple_silicon": True, "chip": "Apple M5", "arch": "arm64", "gpu_budget_gb": 18.7}), \
-         patch("tokencraft.doctor.check_ollama", return_value={"running": False, "models": []}), \
-         patch("tokencraft.doctor.check_agy_local", return_value={"exists": False, "executable": False}), \
-         patch("tokencraft.doctor.check_hybrid_stack", return_value=fake_hybrid):
+    with patch("tokenwhack.doctor.check_hardware", return_value={"ram_gb": 24.0, "is_apple_silicon": True, "chip": "Apple M5", "arch": "arm64", "gpu_budget_gb": 18.7}), \
+         patch("tokenwhack.doctor.check_ollama", return_value={"running": False, "models": []}), \
+         patch("tokenwhack.doctor.check_agy_local", return_value={"exists": False, "executable": False}), \
+         patch("tokenwhack.doctor.check_hybrid_stack", return_value=fake_hybrid):
         run_doctor(json_output=True)
     out = json.loads(capsys.readouterr().out)
     assert out["schema_version"] == "0.8.1"

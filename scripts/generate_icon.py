@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates a crisp macOS AppIcon.icns for TokenCraft using CoreGraphics/AppKit or PIL."""
+"""Generates a crisp macOS AppIcon.icns for TokenWhack using CoreGraphics/AppKit or PIL."""
 import math
 import os
 import shutil

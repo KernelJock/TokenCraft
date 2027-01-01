@@ -1,4 +1,4 @@
-"""TokenCraft Benchmark & GPU Control: live tok/s, GPU offload %, unload, and context presets."""
+"""TokenWhack Benchmark & GPU Control: live tok/s, GPU offload %, unload, and context presets."""
 from __future__ import annotations
 
 
@@ -13,8 +13,8 @@ import subprocess
 import urllib.request
 from typing import Any, Dict, List, Optional
 
-from tokencraft.doctor import check_agy_local, check_local_backends, check_ollama
-from tokencraft.routing_profiles import load_config, save_config
+from tokenwhack.doctor import check_agy_local, check_local_backends, check_ollama
+from tokenwhack.routing_profiles import load_config, save_config
 
 
 def _benchmark_openai_compat(name: str, base_url: str, models: list) -> Dict[str, Any]:
@@ -22,7 +22,7 @@ def _benchmark_openai_compat(name: str, base_url: str, models: list) -> Dict[str
     target_model = models[0] if models else "default"
     payload = {
         "model": target_model,
-        "messages": [{"role": "user", "content": "Reply with exactly: TokenCraft benchmark OK."}],
+        "messages": [{"role": "user", "content": "Reply with exactly: TokenWhack benchmark OK."}],
         "max_tokens": 32,
         "temperature": 0.0,
     }
@@ -75,7 +75,7 @@ def run_benchmark(model: Optional[str] = None, num_ctx: Optional[int] = None) ->
 
     payload = {
         "model": target_model,
-        "prompt": "Reply with exactly: TokenCraft Metal GPU benchmark OK.",
+        "prompt": "Reply with exactly: TokenWhack Metal GPU benchmark OK.",
         "stream": False,
         "options": {"num_ctx": int(target_ctx), "num_predict": 32},
     }
@@ -180,7 +180,7 @@ def set_context_preset(preset: str) -> Dict[str, Any]:
     except Exception:
         pass
 
-    plist_path = os.path.expanduser("~/Library/LaunchAgents/com.tokencraft.mlx.plist")
+    plist_path = os.path.expanduser("~/Library/LaunchAgents/com.tokenwhack.mlx.plist")
     if os.path.exists(plist_path):
         try:
             with open(plist_path, "rb") as pf:
@@ -261,8 +261,8 @@ def preempt_competing_runtimes(
     ram_gb: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Unloads competing local AI apps (Ollama, LM Studio, mlx_lm.server, oMLX) so one gets full GPU memory."""
-    from tokencraft.doctor import check_hardware
-    from tokencraft.routing_profiles import recommended_ollama_keep_alive
+    from tokenwhack.doctor import check_hardware
+    from tokenwhack.routing_profiles import recommended_ollama_keep_alive
 
     tgt = target.lower().strip()
     if tgt not in ("mlx", "ollama", "all"):
@@ -509,15 +509,15 @@ def control_mlx_service(
     plist_path: Optional[str] = None,
     ram_gb: float = 24.0,
 ) -> Dict[str, Any]:
-    """Starts, stops, or checks the TokenCraft MLX LaunchAgent with plain-English status."""
+    """Starts, stops, or checks the TokenWhack MLX LaunchAgent with plain-English status."""
     act = action.lower().strip()
     if act not in ("start", "stop", "status"):
         return {"ok": False, "error": f"Unknown action: {action} (expected start, stop, or status)"}
 
-    dst = plist_path or os.path.expanduser("~/Library/LaunchAgents/com.tokencraft.mlx.plist")
+    dst = plist_path or os.path.expanduser("~/Library/LaunchAgents/com.tokenwhack.mlx.plist")
     if act == "status":
         try:
-            proc = subprocess.run(["launchctl", "list", "com.tokencraft.mlx"], capture_output=True, text=True, timeout=3)
+            proc = subprocess.run(["launchctl", "list", "com.tokenwhack.mlx"], capture_output=True, text=True, timeout=3)
             running = proc.returncode == 0
         except Exception:
             running = False
@@ -572,7 +572,7 @@ def write_mlx_launchd_plist(
     log_dir: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Writes a LaunchAgent plist for calibrated mlx_lm.server without auto-starting it."""
-    dst = plist_path or os.path.expanduser("~/Library/LaunchAgents/com.tokencraft.mlx.plist")
+    dst = plist_path or os.path.expanduser("~/Library/LaunchAgents/com.tokenwhack.mlx.plist")
     mlx_bin = (
         shutil.which("mlx_lm.server")
         or os.path.expanduser("~/.local/bin/mlx_lm.server")
@@ -580,14 +580,14 @@ def write_mlx_launchd_plist(
     resolved_log_dir = log_dir or (
         os.path.join(os.path.dirname(dst), "logs")
         if plist_path
-        else os.path.expanduser("~/.tokencraft/logs")
+        else os.path.expanduser("~/.tokenwhack/logs")
     )
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     os.makedirs(resolved_log_dir, exist_ok=True)
 
     selected_kv_bits = 4 if int(kv_bits) == 4 else 8
     plist_data: Dict[str, Any] = {
-        "Label": "com.tokencraft.mlx",
+        "Label": "com.tokenwhack.mlx",
         "ProgramArguments": [
             mlx_bin,
             "--model",
@@ -608,7 +608,7 @@ def write_mlx_launchd_plist(
     if disk_cache_gb is not None:
         disk_cache_bytes = int(max(0.5, float(disk_cache_gb)) * (1024 ** 3))
         plist_data["EnvironmentVariables"] = {
-            "TOKENCRAFT_DISK_CACHE_MAX_BYTES": str(disk_cache_bytes),
+            "TOKENWHACK_DISK_CACHE_MAX_BYTES": str(disk_cache_bytes),
         }
     with open(dst, "wb") as f:
         plistlib.dump(plist_data, f)

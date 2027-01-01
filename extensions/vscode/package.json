@@ -1,6 +1,6 @@
 {
-  "name": "tokencraft",
-  "displayName": "TokenCraft: Local & Cloud AI Telemetry",
+  "name": "tokenwhack",
+  "displayName": "TokenWhack: Local & Cloud AI Telemetry",
   "description": "Real-time AI token telemetry (Cloud vs. Local Ollama) & gauge dashboard for VS Code.",
   "version": "0.1.0",
   "publisher": "antigravity",
@@ -19,25 +19,25 @@
   "contributes": {
     "commands": [
       {
-        "command": "tokencraft.showDashboard",
-        "title": "TokenCraft: Show Telemetry Dashboard",
-        "category": "TokenCraft"
+        "command": "tokenwhack.showDashboard",
+        "title": "TokenWhack: Show Telemetry Dashboard",
+        "category": "TokenWhack"
       },
       {
-        "command": "tokencraft.runDoctor",
-        "title": "TokenCraft: Run Hardware & Environment Doctor",
-        "category": "TokenCraft"
+        "command": "tokenwhack.runDoctor",
+        "title": "TokenWhack: Run Hardware & Environment Doctor",
+        "category": "TokenWhack"
       }
     ],
     "configuration": {
-      "title": "TokenCraft",
+      "title": "TokenWhack",
       "properties": {
-        "tokencraft.refreshIntervalSeconds": {
+        "tokenwhack.refreshIntervalSeconds": {
           "type": "number",
           "default": 10,
           "description": "How often to poll local and cloud telemetry files (in seconds)."
         },
-        "tokencraft.ollamaEndpoint": {
+        "tokenwhack.ollamaEndpoint": {
           "type": "string",
           "default": "http://127.0.0.1:11434",
           "description": "Local Ollama server API base URL."

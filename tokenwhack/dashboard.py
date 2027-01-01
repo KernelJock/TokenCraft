@@ -1,4 +1,4 @@
-"""TokenCraft Dashboard Generator: Self-contained, theme-aware MCP App HTML cockpit."""
+"""TokenWhack Dashboard Generator: Self-contained, theme-aware MCP App HTML cockpit."""
 from __future__ import annotations
 
 
@@ -139,7 +139,7 @@ def generate_dashboard_html(data=None, output_path=None):
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>TokenCraft Telemetry Cockpit</title>
+  <title>TokenWhack Telemetry Cockpit</title>
   <style>
     :root {{
       color-scheme: dark light;
@@ -653,7 +653,7 @@ def generate_dashboard_html(data=None, output_path=None):
         <span class="dot"></span>
         <div style="min-width:0">
           <h1 class="title">
-            TokenCraft Cockpit
+            TokenWhack Cockpit
             <span class="badge">v0.1.0</span>
             <span id="window-badge" class="badge ok">{window_label}</span>
           </h1>
@@ -1044,7 +1044,7 @@ def generate_dashboard_html(data=None, output_path=None):
       const icon = document.getElementById('refresh-icon');
       icon.classList.add('spin');
       try {{
-        const res = await callServerTool('tokencraft_audit', {{ window: activeWindow }});
+        const res = await callServerTool('tokenwhack_audit', {{ window: activeWindow }});
         const text = res && res.content && res.content[0] && res.content[0].text;
         if (text) updateDashboard(JSON.parse(text));
       }} catch (_err) {{
@@ -1073,7 +1073,7 @@ def generate_dashboard_html(data=None, output_path=None):
       panel.classList.remove('hidden');
       if (INITIAL_DOCTOR) renderDoctor(INITIAL_DOCTOR);
       try {{
-        const res = await callServerTool('tokencraft_doctor', {{}});
+        const res = await callServerTool('tokenwhack_doctor', {{}});
         const text = res && res.content && res.content[0] && res.content[0].text;
         if (text) renderDoctor(JSON.parse(text));
       }} catch (_err) {{
@@ -1153,7 +1153,7 @@ def generate_dashboard_html(data=None, output_path=None):
         id: 1,
         method: 'ui/initialize',
         params: {{
-          appInfo: {{ name: 'TokenCraft', version: '0.1.0' }},
+          appInfo: {{ name: 'TokenWhack', version: '0.1.0' }},
           protocolVersion: '2026-01-26',
           appCapabilities: {{}},
         }},
@@ -1166,7 +1166,7 @@ def generate_dashboard_html(data=None, output_path=None):
 
     if not output_path:
         output_path = os.path.expanduser(
-            f"~/.gemini/antigravity/brain/{session_id}/tokencraft_dashboard.html"
+            f"~/.gemini/antigravity/brain/{session_id}/tokenwhack_dashboard.html"
         )
 
     try:

@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 
 struct MetricsTabView: View {
-    @ObservedObject var service: TokenCraftService
+    @ObservedObject var service: TokenWhackService
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {

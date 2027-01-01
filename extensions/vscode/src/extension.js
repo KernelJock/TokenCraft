@@ -10,20 +10,20 @@ let pollTimer;
 function activate(context) {
     // 1. Create Status Bar Item
     statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-    statusBarItem.command = 'tokencraft.showDashboard';
+    statusBarItem.command = 'tokenwhack.showDashboard';
     context.subscriptions.push(statusBarItem);
 
     // 2. Register Dashboard Command
-    const dashboardCmd = vscode.commands.registerCommand('tokencraft.showDashboard', () => {
+    const dashboardCmd = vscode.commands.registerCommand('tokenwhack.showDashboard', () => {
         showWebviewDashboard(context);
     });
     context.subscriptions.push(dashboardCmd);
 
     // 3. Register Doctor Command
-    const doctorCmd = vscode.commands.registerCommand('tokencraft.runDoctor', () => {
-        const terminal = vscode.window.createTerminal('TokenCraft Doctor');
+    const doctorCmd = vscode.commands.registerCommand('tokenwhack.runDoctor', () => {
+        const terminal = vscode.window.createTerminal('TokenWhack Doctor');
         terminal.show();
-        terminal.sendText('tokencraft doctor');
+        terminal.sendText('tokenwhack doctor');
     });
     context.subscriptions.push(doctorCmd);
 
@@ -33,7 +33,7 @@ function activate(context) {
 }
 
 function updateStatusBar() {
-    const ledgerPath = path.join(os.homedir(), '.tokencraft', 'local_telemetry.jsonl');
+    const ledgerPath = path.join(os.homedir(), '.tokenwhack', 'local_telemetry.jsonl');
     let localTokens = 0;
 
     if (fs.existsSync(ledgerPath)) {
@@ -51,26 +51,26 @@ function updateStatusBar() {
     }
 
     const localFormatted = localTokens > 1000 ? (localTokens / 1000).toFixed(1) + 'k' : localTokens;
-    statusBarItem.text = `$(pulse) TokenCraft: 💻 ${localFormatted} local`;
-    statusBarItem.tooltip = `TokenCraft: ${localTokens.toLocaleString()} tokens computed locally (0 quota consumed). Click for dashboard.`;
+    statusBarItem.text = `$(pulse) TokenWhack: 💻 ${localFormatted} local`;
+    statusBarItem.tooltip = `TokenWhack: ${localTokens.toLocaleString()} tokens computed locally (0 quota consumed). Click for dashboard.`;
     statusBarItem.show();
 }
 
 function showWebviewDashboard(context) {
     const panel = vscode.window.createWebviewPanel(
-        'tokencraftDashboard',
-        'TokenCraft Cockpit',
+        'tokenwhackDashboard',
+        'TokenWhack Cockpit',
         vscode.ViewColumn.Beside,
         { enableScripts: true }
     );
 
     // Call CLI to get fresh dashboard HTML
-    exec('tokencraft dashboard', (err, stdout) => {
+    exec('tokenwhack dashboard', (err, stdout) => {
         const match = stdout.match(/Dashboard generated at:\s*(\S+)/);
         if (match && fs.existsSync(match[1])) {
             panel.webview.html = fs.readFileSync(match[1], 'utf-8');
         } else {
-            panel.webview.html = `<h3>Generating live telemetry...</h3><p>Ensure <code>tokencraft</code> CLI is in your PATH.</p>`;
+            panel.webview.html = `<h3>Generating live telemetry...</h3><p>Ensure <code>tokenwhack</code> CLI is in your PATH.</p>`;
         }
     });
 }

@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import sqlite3
 from unittest.mock import patch, mock_open
-from tokencraft.audit import get_local_telemetry, get_rtk_telemetry
+from tokenwhack.audit import get_local_telemetry, get_rtk_telemetry
 
 
 def test_get_local_telemetry_empty():

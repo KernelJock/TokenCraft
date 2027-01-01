@@ -1,4 +1,4 @@
-"""TokenCraft Multi-Client Collectors: Claude Code & OpenAI Codex CLI local JSONL parsers."""
+"""TokenWhack Multi-Client Collectors: Claude Code & OpenAI Codex CLI local JSONL parsers."""
 from __future__ import annotations
 
 

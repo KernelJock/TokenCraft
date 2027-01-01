@@ -11,14 +11,19 @@ import time
 import urllib.request
 from typing import Any, Dict, List, Optional
 
-CONFIG_PATH = os.path.expanduser("~/.tokencraft/config.json")
-CATALOG_CACHE_PATH = os.path.expanduser("~/.tokencraft/models_catalog_cache.json")
+CONFIG_PATH = os.path.expanduser("~/.tokenwhack/config.json")
+CATALOG_CACHE_PATH = os.path.expanduser("~/.tokenwhack/models_catalog_cache.json")
 CATALOG_CACHE_TTL_SECONDS = 7 * 24 * 3600
 BUNDLED_CATALOG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "models_catalog.json")
-REMOTE_CATALOG_URL = "https://raw.githubusercontent.com/TheronSmash/TokenCraft/master/tokencraft/models_catalog.json"
+REMOTE_CATALOG_URL = "https://raw.githubusercontent.com/TheronSmash/TokenWhack/master/tokenwhack/models_catalog.json"
 
-ROUTING_START_MARKER = "<!-- tokencraft:routing:start -->"
-ROUTING_END_MARKER = "<!-- tokencraft:routing:end -->"
+ROUTING_START_MARKER = "<!-- tokenwhack:routing:start -->"
+ROUTING_END_MARKER = "<!-- tokenwhack:routing:end -->"
+LEGACY_ROUTING_MARKER_PAIRS = (
+    ("<!-- tokencraft:routing:start -->", "<!-- tokencraft:routing:end -->"),
+    ("<!-- tokencraft:start -->", "<!-- tokencraft:end -->"),
+    ("<!-- tokenwhack:start -->", "<!-- tokenwhack:end -->"),
+)
 
 ROUTING_PROFILES: Dict[str, Dict[str, Any]] = {
     "conservative": {
@@ -331,8 +336,16 @@ def render_routing_section(profile_id: str, ram_gb: Optional[float] = None) -> s
     )
 
 
+def has_legacy_routing_markers(text: str) -> bool:
+    """Returns True if text contains legacy TokenCraft routing comment/shell markers."""
+    for start_m, end_m in LEGACY_ROUTING_MARKER_PAIRS:
+        if start_m in text and end_m in text:
+            return True
+    return "# >>> TokenCraft Local-First Routing >>>" in text
+
+
 def upsert_routing_section(existing_text: str, profile_id: str) -> str:
-    """Replaces TokenCraft's marker-wrapped routing block (or legacy heading) without touching user rules."""
+    """Replaces TokenWhack's marker-wrapped routing block (or legacy TokenCraft block/heading) without touching user rules."""
     new_block = render_routing_section(profile_id)
 
     if ROUTING_START_MARKER in existing_text and ROUTING_END_MARKER in existing_text:
@@ -341,6 +354,14 @@ def upsert_routing_section(existing_text: str, profile_id: str) -> str:
             re.DOTALL,
         )
         return pattern.sub(new_block, existing_text, count=1)
+
+    for legacy_start, legacy_end in LEGACY_ROUTING_MARKER_PAIRS:
+        if legacy_start in existing_text and legacy_end in existing_text:
+            pattern = re.compile(
+                re.escape(legacy_start) + r".*?" + re.escape(legacy_end),
+                re.DOTALL,
+            )
+            return pattern.sub(new_block, existing_text, count=1)
 
     legacy_pattern = re.compile(
         r"(?m)^## Local-First Routing.*?(?=^## |\Z)",
@@ -386,7 +407,7 @@ def _load_catalog(allow_remote: bool = False) -> Dict[str, Any]:
         try:
             req = urllib.request.Request(
                 REMOTE_CATALOG_URL,
-                headers={"User-Agent": "TokenCraft/models-catalog"},
+                headers={"User-Agent": "TokenWhack/models-catalog"},
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 raw = resp.read().decode("utf-8")

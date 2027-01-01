@@ -1,7 +1,7 @@
 import json
 from unittest.mock import MagicMock, patch
 
-from tokencraft.routing_profiles import (
+from tokenwhack.routing_profiles import (
     ROUTING_END_MARKER,
     ROUTING_START_MARKER,
     get_active_routing_profile,
@@ -9,7 +9,7 @@ from tokencraft.routing_profiles import (
     recommend_routing_profile,
     upsert_routing_section,
 )
-from tokencraft.setup_env import set_routing_profile
+from tokenwhack.setup_env import set_routing_profile
 
 
 def test_recommend_routing_profile_tiers():
@@ -73,14 +73,14 @@ def test_get_model_recommendations_llmfit_and_fallback():
         returncode=0,
         stdout=json.dumps({"models": [{"name": "qwen3-coder:30b", "context": 32768}]}),
     )
-    with patch("tokencraft.routing_profiles.detect_llmfit", return_value={"installed": True, "path": "/opt/homebrew/bin/llmfit"}), \
-         patch("tokencraft.routing_profiles.subprocess.run", return_value=mock_proc):
+    with patch("tokenwhack.routing_profiles.detect_llmfit", return_value={"installed": True, "path": "/opt/homebrew/bin/llmfit"}), \
+         patch("tokenwhack.routing_profiles.subprocess.run", return_value=mock_proc):
         res = get_model_recommendations(ram_gb=36)
         assert res["source"] == "llmfit"
         assert res["models"][0]["name"] == "qwen3-coder:30b"
 
-    with patch("tokencraft.routing_profiles.detect_llmfit", return_value={"installed": False, "path": None}), \
-         patch("tokencraft.routing_profiles.CATALOG_CACHE_PATH", "/nonexistent/cache.json"):
+    with patch("tokenwhack.routing_profiles.detect_llmfit", return_value={"installed": False, "path": None}), \
+         patch("tokenwhack.routing_profiles.CATALOG_CACHE_PATH", "/nonexistent/cache.json"):
         fallback = get_model_recommendations(ram_gb=24, allow_remote=False)
         assert fallback["source"] == "catalog"
         assert len(fallback["models"]) >= 1
@@ -105,13 +105,13 @@ def test_set_routing_profile_persists_and_updates_gemini_md(tmp_path):
 
 
 def test_check_search_tools_reports_exact_missing():
-    from tokencraft.doctor import check_search_tools
+    from tokenwhack.doctor import check_search_tools
 
     def fake_which(name):
         return f"/opt/homebrew/bin/{name}" if name in ("rg", "fd") else None
 
-    with patch("tokencraft.doctor.shutil.which", side_effect=fake_which), \
-         patch("tokencraft.doctor.os.path.exists", return_value=False):
+    with patch("tokenwhack.doctor.shutil.which", side_effect=fake_which), \
+         patch("tokenwhack.doctor.os.path.exists", return_value=False):
         res = check_search_tools()
         assert res["ast_grep"] is False
         assert res["ripgrep"] is True
@@ -121,11 +121,11 @@ def test_check_search_tools_reports_exact_missing():
 
 
 def test_inspect_setup_targets_includes_new_local_tools():
-    from tokencraft.setup_env import inspect_setup_targets
+    from tokenwhack.setup_env import inspect_setup_targets
 
-    with patch("tokencraft.setup_env.detect_llmfit", return_value={"installed": False, "path": None}), \
-         patch("tokencraft.setup_env.check_search_tools", return_value={"ast_grep": False, "ripgrep": True, "fd": True, "all_installed": False, "missing": ["ast-grep"]}), \
-         patch("tokencraft.setup_env.check_mlx_lm", return_value={"installed": False, "path": None}):
+    with patch("tokenwhack.setup_env.detect_llmfit", return_value={"installed": False, "path": None}), \
+         patch("tokenwhack.setup_env.check_search_tools", return_value={"ast_grep": False, "ripgrep": True, "fd": True, "all_installed": False, "missing": ["ast-grep"]}), \
+         patch("tokenwhack.setup_env.check_mlx_lm", return_value={"installed": False, "path": None}):
         report = inspect_setup_targets()
         by_id = {t["id"]: t for t in report["targets"]}
         assert by_id["llmfit"]["manual_hint"] == "brew install llmfit"
@@ -134,9 +134,9 @@ def test_inspect_setup_targets_includes_new_local_tools():
 
 
 def test_load_ide_registry_schema():
-    from tokencraft.ide_registry import load_ide_registry
+    from tokenwhack.ide_registry import load_ide_registry
 
-    with patch("tokencraft.ide_registry.IDE_REGISTRY_CACHE_PATH", "/nonexistent/ide_cache.json"):
+    with patch("tokenwhack.ide_registry.IDE_REGISTRY_CACHE_PATH", "/nonexistent/ide_cache.json"):
         reg = load_ide_registry(allow_remote=False)
     editors = reg.get("editors") or []
     assert len(editors) == 12
@@ -148,7 +148,7 @@ def test_load_ide_registry_schema():
 
 
 def test_init_project_appends_agents_md_idempotently(tmp_path):
-    from tokencraft.init_project import init_project
+    from tokenwhack.init_project import init_project
 
     agents = tmp_path / "AGENTS.md"
     agents.write_text("# Team Agent Rules\n\nPreserve this rule.\n", encoding="utf-8")
@@ -165,7 +165,7 @@ def test_init_project_appends_agents_md_idempotently(tmp_path):
 
 
 def test_check_local_backends_detects_docker_model_runner():
-    from tokencraft.doctor import check_local_backends
+    from tokenwhack.doctor import check_local_backends
 
     def fake_urlopen(req, timeout=0.6):
         url = req.full_url if hasattr(req, "full_url") else str(req)
@@ -176,7 +176,7 @@ def test_check_local_backends_detects_docker_model_runner():
             return resp
         raise OSError("connection refused")
 
-    with patch("tokencraft.doctor.urllib.request.urlopen", side_effect=fake_urlopen):
+    with patch("tokenwhack.doctor.urllib.request.urlopen", side_effect=fake_urlopen):
         backends = check_local_backends()
         by_name = {b["name"]: b for b in backends}
         assert "Docker Model Runner" in by_name
@@ -185,7 +185,7 @@ def test_check_local_backends_detects_docker_model_runner():
 
 
 def test_run_benchmark_falls_back_to_docker_model_runner():
-    from tokencraft.benchmark import run_benchmark
+    from tokenwhack.benchmark import run_benchmark
 
     fake_backends = [
         {"name": "Ollama", "url": "http://127.0.0.1:11434/api/tags", "running": False, "models": []},
@@ -193,9 +193,9 @@ def test_run_benchmark_falls_back_to_docker_model_runner():
         {"name": "MLX / llama-server", "url": "http://127.0.0.1:8080/v1/models", "running": False, "models": []},
         {"name": "Docker Model Runner", "url": "http://127.0.0.1:12434/engines/llama.cpp/v1/models", "running": True, "models": ["ai/qwen2.5-coder"]},
     ]
-    with patch("tokencraft.benchmark.check_ollama", return_value={"running": False}), \
-         patch("tokencraft.benchmark.check_local_backends", return_value=fake_backends), \
-         patch("tokencraft.benchmark._benchmark_openai_compat", return_value={"ok": True, "status": "Docker Model Runner Active"}) as mock_bench:
+    with patch("tokenwhack.benchmark.check_ollama", return_value={"running": False}), \
+         patch("tokenwhack.benchmark.check_local_backends", return_value=fake_backends), \
+         patch("tokenwhack.benchmark._benchmark_openai_compat", return_value={"ok": True, "status": "Docker Model Runner Active"}) as mock_bench:
         res = run_benchmark()
         assert res["ok"] is True
         mock_bench.assert_called_once_with(
@@ -206,17 +206,17 @@ def test_run_benchmark_falls_back_to_docker_model_runner():
 
 
 def test_update_tools_dry_run_targets_installed_only():
-    from tokencraft.setup_env import update_tools
+    from tokenwhack.setup_env import update_tools
 
     def fake_which(name):
         return f"/opt/homebrew/bin/{name}" if name in ("brew", "uv", "rtk", "graphify") else None
 
-    with patch("tokencraft.setup_env.shutil.which", side_effect=fake_which), \
-         patch("tokencraft.setup_env.check_search_tools", return_value={"ast_grep": False, "ripgrep": True, "fd": False}), \
-         patch("tokencraft.setup_env.detect_llmfit", return_value={"installed": False, "path": None}), \
-         patch("tokencraft.setup_env.check_mlx_lm", return_value={"installed": False, "path": None}), \
-         patch("tokencraft.routing_profiles.get_model_recommendations", return_value={}), \
-         patch("tokencraft.ide_registry.load_ide_registry", return_value={}):
+    with patch("tokenwhack.setup_env.shutil.which", side_effect=fake_which), \
+         patch("tokenwhack.setup_env.check_search_tools", return_value={"ast_grep": False, "ripgrep": True, "fd": False}), \
+         patch("tokenwhack.setup_env.detect_llmfit", return_value={"installed": False, "path": None}), \
+         patch("tokenwhack.setup_env.check_mlx_lm", return_value={"installed": False, "path": None}), \
+         patch("tokenwhack.routing_profiles.get_model_recommendations", return_value={}), \
+         patch("tokenwhack.ide_registry.load_ide_registry", return_value={}):
         plan = update_tools(dry_run=True)
         assert plan["ok"] is True
         assert plan["dry_run"] is True

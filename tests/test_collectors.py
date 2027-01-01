@@ -1,5 +1,5 @@
 import json
-from tokencraft.collectors import collect_claude_code, collect_codex_cli
+from tokenwhack.collectors import collect_claude_code, collect_codex_cli
 
 
 def test_collect_claude_code_parses_jsonl(tmp_path):

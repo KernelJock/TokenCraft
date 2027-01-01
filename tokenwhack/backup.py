@@ -1,4 +1,4 @@
-"""Atomic rollback snapshots for TokenCraft config & repo file edits."""
+"""Atomic rollback snapshots for TokenWhack config & repo file edits."""
 from __future__ import annotations
 
 
@@ -10,7 +10,7 @@ import tempfile
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-DEFAULT_BACKUP_ROOT = os.path.expanduser("~/.tokencraft/backups")
+DEFAULT_BACKUP_ROOT = os.path.expanduser("~/.tokenwhack/backups")
 
 
 def _new_snapshot_id() -> str:
@@ -96,7 +96,7 @@ def list_backups(backup_root: Optional[str] = None) -> List[Dict[str, Any]]:
 
 def _atomic_copy(src: str, dst: str) -> None:
     os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(prefix=".tokencraft_restore_", dir=os.path.dirname(dst) or ".")
+    fd, tmp_path = tempfile.mkstemp(prefix=".tokenwhack_restore_", dir=os.path.dirname(dst) or ".")
     os.close(fd)
     try:
         shutil.copy2(src, tmp_path)
@@ -116,7 +116,7 @@ def restore_backup(
     if snapshot_id == "latest":
         backups = list_backups(backup_root=root)
         if not backups:
-            return {"ok": False, "error": "No TokenCraft backups found."}
+            return {"ok": False, "error": "No TokenWhack backups found."}
         target_id = backups[0]["id"]
     else:
         target_id = snapshot_id

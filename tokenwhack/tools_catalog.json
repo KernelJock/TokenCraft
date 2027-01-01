@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "docs_base_url": "https://theronsmash.github.io/TokenCraft/docs/",
+  "docs_base_url": "https://theronsmash.github.io/TokenWhack/docs/",
   "tools": {
     "ollama_env": {
       "slug": "ollama-mlx",
@@ -18,24 +18,24 @@
     },
     "cli_tools": {
       "slug": "cli-tools",
-      "title": "TokenCraft CLI & agy-local",
-      "what_it_does": "Installs the `tokencraft` command and the `agy-local` helper that routes scoped coding tasks to your local model.",
+      "title": "TokenWhack CLI & agy-local",
+      "what_it_does": "Installs the `tokenwhack` command and the `agy-local` helper that routes scoped coding tasks to your local model.",
       "why_it_saves": "Gives editors a single zero-config entrypoint for delegating lint, test, and small edit loops locally.",
-      "how_wired": "Links ~/.local/bin/tokencraft and installs ~/.local/bin/agy-local."
+      "how_wired": "Links ~/.local/bin/tokenwhack and installs ~/.local/bin/agy-local."
     },
     "antigravity": {
       "slug": "ide-wiring",
       "title": "Antigravity Plugin & MCP",
-      "what_it_does": "Exposes TokenCraft telemetry, audit, and doctor tools directly inside Antigravity.",
+      "what_it_does": "Exposes TokenWhack telemetry, audit, and doctor tools directly inside Antigravity.",
       "why_it_saves": "Lets agents check live savings, RAM headroom, and routing rules without manual CLI copy-paste.",
-      "how_wired": "Deploys plugin.json, mcp_config.json, hooks.json, and SKILL.md to ~/.gemini/config/plugins/tokencraft."
+      "how_wired": "Deploys plugin.json, mcp_config.json, hooks.json, and SKILL.md to ~/.gemini/config/plugins/tokenwhack."
     },
     "opencode": {
       "slug": "ide-wiring",
       "title": "OpenCode Local + Telemetry",
       "what_it_does": "Connects OpenCode to your local Ollama model and logs token runs into local SQLite telemetry.",
       "why_it_saves": "Tracks local vs. cloud savings automatically and defaults routine coding loops to local GPU.",
-      "how_wired": "Links opencode-tokencraft.js and updates ~/.config/opencode/opencode.json non-destructively."
+      "how_wired": "Links opencode-tokenwhack.js and updates ~/.config/opencode/opencode.json non-destructively."
     },
     "zed": {
       "slug": "ide-wiring",
@@ -47,9 +47,9 @@
     "vscode": {
       "slug": "ide-wiring",
       "title": "VS Code Extension",
-      "what_it_does": "Adds live TokenCraft status and telemetry commands inside VS Code.",
+      "what_it_does": "Adds live TokenWhack status and telemetry commands inside VS Code.",
       "why_it_saves": "Keeps local offload and context bloat visible while you code without leaving the editor.",
-      "how_wired": "Links extensions/vscode into ~/.vscode/extensions/tokencraft."
+      "how_wired": "Links extensions/vscode into ~/.vscode/extensions/tokenwhack."
     },
     "rtk": {
       "slug": "rtk",
@@ -75,16 +75,16 @@
     "claude_code": {
       "slug": "ide-wiring",
       "title": "Claude Code MCP Server",
-      "what_it_does": "Registers TokenCraft's local MCP server inside Claude Code.",
+      "what_it_does": "Registers TokenWhack's local MCP server inside Claude Code.",
       "why_it_saves": "Surfaces hardware headroom, audit metrics, and routing advice directly inside Claude Code sessions.",
-      "how_wired": "Merges the tokencraft server entry into ~/.claude.json with a .bak backup."
+      "how_wired": "Merges the tokenwhack server entry into ~/.claude.json with a .bak backup."
     },
     "cursor_windsurf": {
       "slug": "ide-wiring",
       "title": "Cursor & Windsurf MCP",
-      "what_it_does": "Registers TokenCraft's local MCP server inside Cursor and Windsurf.",
+      "what_it_does": "Registers TokenWhack's local MCP server inside Cursor and Windsurf.",
       "why_it_saves": "Gives both editors live access to local-first telemetry and hardware calibration checks.",
-      "how_wired": "Merges tokencraft into ~/.cursor/mcp.json and ~/.codeium/windsurf/mcp_config.json."
+      "how_wired": "Merges tokenwhack into ~/.cursor/mcp.json and ~/.codeium/windsurf/mcp_config.json."
     },
     "continue_dev": {
       "slug": "ide-wiring",
@@ -119,7 +119,7 @@
       "title": "Safety Guard Hook (PreToolUse)",
       "what_it_does": "Inspects shell commands before AI tools run them and blocks destructive operations.",
       "why_it_saves": "Prevents costly mistakes like `rm -rf ~`, `git push --force`, `git reset --hard`, or `DROP DATABASE`.",
-      "how_wired": "Registers tokencraft/safety_hook.py as a PreToolUse hook in Claude Code and Antigravity."
+      "how_wired": "Registers tokenwhack/safety_hook.py as a PreToolUse hook in Claude Code and Antigravity."
     },
     "context_mode": {
       "slug": "context-mode",

@@ -2,8 +2,8 @@ import os
 import json
 import tempfile
 import pytest
-from tokencraft.migrate_db import migrate_jsonl_to_sqlite
-from tokencraft.db import TelemetryDB
+from tokenwhack.migrate_db import migrate_jsonl_to_sqlite
+from tokenwhack.db import TelemetryDB
 
 def test_migrate_jsonl_to_sqlite():
     # 1. Create a temporary JSONL file with legacy data

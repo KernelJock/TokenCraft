@@ -1,17 +1,17 @@
-"""Unit tests for TokenCraft v0.5.1 features (LM Studio/oMLX preempt, port guard, weighted MCP & cache linter)."""
+"""Unit tests for TokenWhack v0.5.1 features (LM Studio/oMLX preempt, port guard, weighted MCP & cache linter)."""
 
 import json
 import os
 from unittest.mock import MagicMock, patch
 
-from tokencraft.benchmark import (
+from tokenwhack.benchmark import (
     build_mlx_serve_command,
     control_mlx_service,
     pick_free_port,
     preempt_competing_runtimes,
 )
-from tokencraft.doctor import check_startup_context_tax
-from tokencraft.setup_env import apply_setup
+from tokenwhack.doctor import check_startup_context_tax
+from tokenwhack.setup_env import apply_setup
 
 
 def test_pick_free_port_handles_collision():
@@ -24,7 +24,7 @@ def test_pick_free_port_handles_collision():
             return cm
         raise OSError("refused")
 
-    with patch("tokencraft.benchmark.socket.create_connection", side_effect=fake_conn):
+    with patch("tokenwhack.benchmark.socket.create_connection", side_effect=fake_conn):
         res = pick_free_port(8080)
     assert res["port"] == 8081
     assert res["collision"] is True
@@ -45,10 +45,10 @@ def test_preempt_unloads_lmstudio_and_stops_omlx():
             return fake_pgrep_omlx
         return MagicMock(returncode=0, stdout="")
 
-    with patch("tokencraft.benchmark.check_ollama", return_value=fake_ollama), \
-         patch("tokencraft.benchmark._find_lms_cli", return_value="/usr/local/bin/lms"), \
-         patch("tokencraft.benchmark._is_lmstudio_reachable", return_value=True), \
-         patch("tokencraft.benchmark.subprocess.run", side_effect=fake_run):
+    with patch("tokenwhack.benchmark.check_ollama", return_value=fake_ollama), \
+         patch("tokenwhack.benchmark._find_lms_cli", return_value="/usr/local/bin/lms"), \
+         patch("tokenwhack.benchmark._is_lmstudio_reachable", return_value=True), \
+         patch("tokenwhack.benchmark.subprocess.run", side_effect=fake_run):
         res = preempt_competing_runtimes(target="all", dry_run=False)
 
     assert res["ok"] is True
@@ -76,7 +76,7 @@ def test_build_mlx_serve_omlx_and_prompt_cache_bytes():
 
 
 def test_models_catalog_24gb_prefers_qwen3_moe():
-    catalog_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "tokencraft", "models_catalog.json")
+    catalog_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "tokenwhack", "models_catalog.json")
     with open(catalog_path, "r", encoding="utf-8") as f:
         catalog = json.load(f)
     tier_24 = next(t for t in catalog["tiers"] if t["min_ram_gb"] == 24)
@@ -86,8 +86,8 @@ def test_models_catalog_24gb_prefers_qwen3_moe():
 
 
 def test_control_mlx_service_status_and_stop_missing_plist(tmp_path):
-    plist_file = tmp_path / "com.tokencraft.mlx.plist"
-    with patch("tokencraft.benchmark.subprocess.run", return_value=MagicMock(returncode=1)):
+    plist_file = tmp_path / "com.tokenwhack.mlx.plist"
+    with patch("tokenwhack.benchmark.subprocess.run", return_value=MagicMock(returncode=1)):
         st = control_mlx_service("status", plist_path=str(plist_file))
     assert st["ok"] is True
     assert st["running"] is False
@@ -104,7 +104,7 @@ def test_weighted_mcp_sizing_and_cache_breakers(tmp_path):
         json.dumps(
             {
                 "mcpServers": {
-                    "tokencraft": {"command": "python3", "args": ["mcp.py"]},
+                    "tokenwhack": {"command": "python3", "args": ["mcp.py"]},
                     "github": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"]},
                     "playwright": {"command": "npx", "args": ["-y", "@playwright/mcp"]},
                 }
@@ -120,7 +120,7 @@ def test_weighted_mcp_sizing_and_cache_breakers(tmp_path):
     assert tax["status"] == "heavy"
     assert tax["servers"][0]["name"] == "github"
     assert tax["servers"][0]["heavy"] is True
-    assert tax["servers"][-1]["name"] == "tokencraft"
+    assert tax["servers"][-1]["name"] == "tokenwhack"
     assert tax["servers"][-1]["heavy"] is False
     kinds = {b["kind"] for b in tax["cache_breakers"]}
     assert "heavy_mcp" in kinds
@@ -141,10 +141,10 @@ def test_local_embeddings_wires_opencode_when_present(tmp_path):
             return str(tmp_path / p[2:])
         return real_expanduser(p)
 
-    with patch("tokencraft.setup_env.os.path.expanduser", side_effect=fake_expand), \
-         patch("tokencraft.setup_env.shutil.which", return_value="/opt/homebrew/bin/ollama"), \
-         patch("tokencraft.setup_env.check_ollama", return_value={"running": True, "models": [{"name": "nomic-embed-text:latest"}]}), \
-         patch("tokencraft.setup_env.subprocess.run", return_value=MagicMock(returncode=0)):
+    with patch("tokenwhack.setup_env.os.path.expanduser", side_effect=fake_expand), \
+         patch("tokenwhack.setup_env.shutil.which", return_value="/opt/homebrew/bin/ollama"), \
+         patch("tokenwhack.setup_env.check_ollama", return_value={"running": True, "models": [{"name": "nomic-embed-text:latest"}]}), \
+         patch("tokenwhack.setup_env.subprocess.run", return_value=MagicMock(returncode=0)):
         res = apply_setup(["local_embeddings"], dry_run=False)
 
     assert any("wired OpenCode" in item["detail"] for item in res["applied"])

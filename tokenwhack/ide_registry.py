@@ -8,10 +8,10 @@ import time
 import urllib.request
 from typing import Any, Dict, List
 
-IDE_REGISTRY_CACHE_PATH = os.path.expanduser("~/.tokencraft/ide_registry_cache.json")
+IDE_REGISTRY_CACHE_PATH = os.path.expanduser("~/.tokenwhack/ide_registry_cache.json")
 IDE_REGISTRY_CACHE_TTL_SECONDS = 7 * 24 * 3600
 BUNDLED_IDE_REGISTRY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ide_registry.json")
-REMOTE_IDE_REGISTRY_URL = "https://raw.githubusercontent.com/TheronSmash/TokenCraft/master/tokencraft/ide_registry.json"
+REMOTE_IDE_REGISTRY_URL = "https://raw.githubusercontent.com/TheronSmash/TokenWhack/master/tokenwhack/ide_registry.json"
 
 
 def load_ide_registry(allow_remote: bool = False) -> Dict[str, Any]:
@@ -31,7 +31,7 @@ def load_ide_registry(allow_remote: bool = False) -> Dict[str, Any]:
         try:
             req = urllib.request.Request(
                 REMOTE_IDE_REGISTRY_URL,
-                headers={"User-Agent": "TokenCraft/ide-registry"},
+                headers={"User-Agent": "TokenWhack/ide-registry"},
             )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 raw = resp.read().decode("utf-8")

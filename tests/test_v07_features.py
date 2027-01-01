@@ -1,25 +1,25 @@
-"""Unit tests for TokenCraft v0.7.0 features."""
+"""Unit tests for TokenWhack v0.7.0 features."""
 from __future__ import annotations
 
 import json
 from unittest.mock import MagicMock, patch
 
-from tokencraft.audit import evaluate_compact_breakeven, get_rtk_telemetry
-from tokencraft.doctor import (
+from tokenwhack.audit import evaluate_compact_breakeven, get_rtk_telemetry
+from tokenwhack.doctor import (
     check_competing_proxies,
     check_startup_context_tax,
     check_swarm_concurrency,
     estimate_chip_bandwidth_gbs,
 )
-from tokencraft.routing_profiles import (
+from tokenwhack.routing_profiles import (
     estimate_model_tok_per_sec,
     get_cloud_overflow,
     recommended_ollama_concurrency,
     render_routing_section,
     set_cloud_overflow,
 )
-from tokencraft.setup_env import apply_mcp_profile
-from tokencraft.workspace_profile import apply_workspace_profile, export_workspace_profile
+from tokenwhack.setup_env import apply_mcp_profile
+from tokenwhack.workspace_profile import apply_workspace_profile, export_workspace_profile
 
 
 def test_ollama_concurrency_tiers_and_cloud_overflow_default_off(tmp_path):
@@ -84,7 +84,7 @@ def test_apply_mcp_profile_minimal_and_browser_dry_run(tmp_path):
         json.dumps(
             {
                 "mcpServers": {
-                    "tokencraft": {"command": "python3"},
+                    "tokenwhack": {"command": "python3"},
                     "github": {"command": "npx"},
                     "playwright": {"command": "npx"},
                 }
@@ -96,7 +96,7 @@ def test_apply_mcp_profile_minimal_and_browser_dry_run(tmp_path):
     dry = apply_mcp_profile("minimal", editor="cursor", home_dir=str(tmp_path), dry_run=True)
     assert dry["ok"] is True
     assert dry["dry_run"] is True
-    assert "cursor:tokencraft" in dry["enabled"]
+    assert "cursor:tokenwhack" in dry["enabled"]
     assert "cursor:github" in dry["disabled"]
     # File unchanged in dry-run
     assert "disabled" not in json.loads(mcp_path.read_text(encoding="utf-8"))["mcpServers"]["github"]
@@ -134,8 +134,8 @@ def test_rtk_proxy_detection_and_gain_env(tmp_path):
             return MagicMock(returncode=0, stdout="rtk llm-proxy: running on :9090\n", stderr="")
         return MagicMock(returncode=1, stdout="", stderr="")
 
-    with patch("tokencraft.doctor.shutil.which", return_value="/opt/homebrew/bin/rtk"), \
-         patch("tokencraft.doctor.subprocess.run", side_effect=fake_run):
+    with patch("tokenwhack.doctor.shutil.which", return_value="/opt/homebrew/bin/rtk"), \
+         patch("tokenwhack.doctor.subprocess.run", side_effect=fake_run):
         res = check_competing_proxies(home_dir=str(tmp_path), env={})
     assert res["rtk_proxy_active"] is True
     assert "rtk_proxy" in res["detected"]
@@ -143,8 +143,8 @@ def test_rtk_proxy_detection_and_gain_env(tmp_path):
     fake_json = json.dumps(
         {"summary": {"total_commands": 10, "total_input": 5000, "total_output": 1000, "total_saved": 4000, "avg_savings_pct": 80.0, "proxy_local_tokens": 500}}
     )
-    with patch("tokencraft.audit.shutil.which", return_value="/opt/homebrew/bin/rtk"), \
-         patch("tokencraft.audit.subprocess.check_output", return_value=fake_json) as mock_out:
+    with patch("tokenwhack.audit.shutil.which", return_value="/opt/homebrew/bin/rtk"), \
+         patch("tokenwhack.audit.subprocess.check_output", return_value=fake_json) as mock_out:
         rtk = get_rtk_telemetry(since_utc=None)
     assert rtk["total_saved"] == 4000
     assert rtk["proxy_local_tokens"] == 500
@@ -153,10 +153,10 @@ def test_rtk_proxy_detection_and_gain_env(tmp_path):
     assert mock_out.call_args[1]["env"]["RTK_PRO_HINT"] == "0"
 
 
-def test_tokencraft_json_export_apply_dry_run_and_validation(tmp_path):
+def test_tokenwhack_json_export_apply_dry_run_and_validation(tmp_path):
     exp = export_workspace_profile(str(tmp_path), ram_gb=24.0)
     assert exp["ok"] is True
-    profile_file = tmp_path / "tokencraft.json"
+    profile_file = tmp_path / "tokenwhack.json"
     assert profile_file.exists()
     content = json.loads(profile_file.read_text(encoding="utf-8"))
     assert content["swarm_max_local_agents"] == 1

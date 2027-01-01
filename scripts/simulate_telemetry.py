@@ -7,10 +7,10 @@ from datetime import datetime
 import sys
 import os
 
-# Add project root to sys.path to allow importing tokencraft
+# Add project root to sys.path to allow importing tokenwhack
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from tokencraft.db import TelemetryDB
+from tokenwhack.db import TelemetryDB
 
 def simulate_usage(duration_seconds=60, interval=5):
     """

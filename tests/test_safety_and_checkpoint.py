@@ -1,9 +1,9 @@
 import subprocess
 
-from tokencraft.init_project import init_project
-from tokencraft.routing_profiles import ROUTING_START_MARKER
-from tokencraft.safety_hook import check_command_safety
-from tokencraft.setup_env import create_git_checkpoint
+from tokenwhack.init_project import init_project
+from tokenwhack.routing_profiles import ROUTING_START_MARKER
+from tokenwhack.safety_hook import check_command_safety
+from tokenwhack.setup_env import create_git_checkpoint
 
 
 def test_safety_hook_blocks_destructive_commands():
@@ -36,7 +36,7 @@ def test_create_git_checkpoint_dirty_and_clean(tmp_path):
     assert created["ok"] is True
     assert created["status"] == "created"
     assert created["commit"]
-    assert created["ref"].startswith("refs/tokencraft/checkpoints/")
+    assert created["ref"].startswith("refs/tokenwhack/checkpoints/")
 
     # Detached checkpoint must not pollute git log or stash stack
     log = subprocess.run(["git", "-C", str(tmp_path), "log", "--oneline"], capture_output=True, text=True)
@@ -68,7 +68,7 @@ def test_init_project_appends_claude_md_idempotently(tmp_path):
 
 
 def test_checkpoint_not_git_and_init_git_repo(tmp_path):
-    from tokencraft.setup_env import init_git_repo
+    from tokenwhack.setup_env import init_git_repo
 
     missing = create_git_checkpoint(str(tmp_path))
     assert missing["ok"] is False
@@ -86,7 +86,7 @@ def test_checkpoint_not_git_and_init_git_repo(tmp_path):
 
 def test_check_startup_context_tax_lean_and_heavy(tmp_path):
     import json
-    from tokencraft.doctor import check_startup_context_tax
+    from tokenwhack.doctor import check_startup_context_tax
 
     lean = check_startup_context_tax(home_dir=str(tmp_path))
     assert lean["status"] == "lean"
@@ -108,7 +108,7 @@ def test_check_startup_context_tax_lean_and_heavy(tmp_path):
 
 
 def test_inspect_setup_targets_includes_safety_guard_and_context_mode():
-    from tokencraft.setup_env import inspect_setup_targets
+    from tokenwhack.setup_env import inspect_setup_targets
 
     report = inspect_setup_targets()
     by_id = {t["id"]: t for t in report["targets"]}
@@ -119,7 +119,7 @@ def test_inspect_setup_targets_includes_safety_guard_and_context_mode():
 def test_apply_setup_context_mode_preserves_existing_servers(tmp_path):
     import json
     from unittest.mock import patch
-    from tokencraft.setup_env import apply_setup
+    from tokenwhack.setup_env import apply_setup
 
     zed_cfg = tmp_path / "settings.json"
     zed_cfg.write_text(json.dumps({"context_servers": {"graphify": {"command": "graphify-mcp"}}}), encoding="utf-8")
@@ -130,8 +130,8 @@ def test_apply_setup_context_mode_preserves_existing_servers(tmp_path):
         ("Zed", str(zed_cfg), "context_servers"),
         ("VS Code", str(vscode_cfg), "servers"),
     ]
-    with patch("tokencraft.setup_env._CONTEXT_MODE_TARGETS", fake_targets), \
-         patch("tokencraft.setup_env.shutil.which", return_value="/opt/homebrew/bin/npx"):
+    with patch("tokenwhack.setup_env._CONTEXT_MODE_TARGETS", fake_targets), \
+         patch("tokenwhack.setup_env.shutil.which", return_value="/opt/homebrew/bin/npx"):
         res = apply_setup(["context_mode"], dry_run=False)
 
     assert len(res["applied"]) == 1

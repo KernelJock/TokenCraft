@@ -1,13 +1,13 @@
-"""Unit tests for TokenCraft v0.6.3 (competing proxies, telemetry parsers, escalation waste, TCC, py3.9)."""
+"""Unit tests for TokenWhack v0.6.3 (competing proxies, telemetry parsers, escalation waste, TCC, py3.9)."""
 
 import glob
 import json
 import os
 from unittest.mock import MagicMock, patch
 
-from tokencraft.audit import _accumulate_transcript
-from tokencraft.doctor import check_competing_proxies, check_telemetry_parsers
-from tokencraft.setup_env import scan_local_repos
+from tokenwhack.audit import _accumulate_transcript
+from tokenwhack.doctor import check_competing_proxies, check_telemetry_parsers
+from tokenwhack.setup_env import scan_local_repos
 
 
 def test_check_competing_proxies_detects_all_common_proxies(tmp_path):
@@ -25,7 +25,7 @@ def test_check_competing_proxies_detects_all_common_proxies(tmp_path):
         "HTTP_PROXY": "http://proxy.corp:8080",
         "NO_PROXY": "",
     }
-    with patch("tokencraft.doctor.subprocess.run", return_value=MagicMock(returncode=1, stdout="")):
+    with patch("tokenwhack.doctor.subprocess.run", return_value=MagicMock(returncode=1, stdout="")):
         res = check_competing_proxies(home_dir=str(tmp_path), env=env)
 
     assert res["rtk_proxy_active"] is True
@@ -106,14 +106,14 @@ def test_scan_local_repos_warns_for_tcc_protected_folder(tmp_path):
             return str(tmp_path / "Downloads")
         return real_expanduser(p)
 
-    with patch("tokencraft.setup_env.os.path.expanduser", side_effect=fake_expand):
+    with patch("tokenwhack.setup_env.os.path.expanduser", side_effect=fake_expand):
         scan = scan_local_repos(roots=[str(fake_docs)])
 
     assert len(scan["tcc_warnings"]) == 1
     assert "TCC" in scan["tcc_warnings"][0]
 
 
-def test_all_tokencraft_modules_have_future_annotations():
-    for path in sorted(glob.glob(os.path.join("tokencraft", "*.py"))):
+def test_all_tokenwhack_modules_have_future_annotations():
+    for path in sorted(glob.glob(os.path.join("tokenwhack", "*.py"))):
         txt = open(path, "r", encoding="utf-8").read()
         assert "from __future__ import annotations" in txt, f"Missing future annotations in {path}"

@@ -1,4 +1,4 @@
-# TokenCraft Workspace Rules
+# TokenWhack Workspace Rules
 
 ## Local-First Routing (Antigravity)
 

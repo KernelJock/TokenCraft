@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TokenCraft Stack Guide &amp; Docs</title>
-  <meta name="description" content="Plain-English guide to every tool TokenCraft sets up on Apple Silicon: RTK, Graphify, context-mode, llmfit, ast-grep, Ollama, Apple MLX, Local Embeddings, and Craft Anything." />
+  <title>TokenWhack Stack Guide &amp; Docs</title>
+  <meta name="description" content="Plain-English guide to every tool TokenWhack sets up on Apple Silicon: RTK, Graphify, context-mode, llmfit, ast-grep, Ollama, Apple MLX, Local Embeddings, and Craft Anything." />
   <link rel="stylesheet" href="../styles.css" />
 </head>
 <body>
@@ -12,14 +12,14 @@
     <div class="container nav-inner">
       <a class="brand" href="../">
         <span class="brand-badge">⚡</span>
-        <span>TokenCraft</span>
+        <span>TokenWhack</span>
       </a>
       <nav class="nav-links">
         <a class="hide-mobile" href="../">Home</a>
         <a class="hide-mobile" href="#stack">Stack Guide</a>
         <a class="hide-mobile" href="#craft-anything">Craft Anything</a>
         <a class="hide-mobile" href="#faq">FAQ</a>
-        <a href="https://github.com/TheronSmash/TokenCraft">GitHub</a>
+        <a href="https://github.com/TheronSmash/TokenWhack">GitHub</a>
         <a href="https://github.com/sponsors/TheronSmash" style="color:#f9a8d4;">Sponsor</a>
       </nav>
     </div>
@@ -29,10 +29,10 @@
     <section class="hero" style="padding:56px 0 32px;">
       <div class="container">
         <div class="pill">Offline-Friendly Reference · Powered by tools_catalog.json</div>
-        <h1 style="font-size:clamp(1.9rem,4vw,2.9rem);">TokenCraft <span class="gradient-text">Stack Guide &amp; Docs</span></h1>
+        <h1 style="font-size:clamp(1.9rem,4vw,2.9rem);">TokenWhack <span class="gradient-text">Stack Guide &amp; Docs</span></h1>
         <p style="max-width:700px;">
-          Wondering why TokenCraft installs or checks tools like <strong>RTK</strong>, <strong>Graphify</strong>, <strong>llmfit</strong>, or <strong>Craft Anything</strong>?
-          Here is what each one does in plain English, why it saves tokens or RAM, and exactly what TokenCraft edits on your Mac.
+          Wondering why TokenWhack installs or checks tools like <strong>RTK</strong>, <strong>Graphify</strong>, <strong>llmfit</strong>, or <strong>Craft Anything</strong>?
+          Here is what each one does in plain English, why it saves tokens or RAM, and exactly what TokenWhack edits on your Mac.
         </p>
       </div>
     </section>
@@ -46,7 +46,7 @@
                 <th>Tool</th>
                 <th>Plain-English Role</th>
                 <th>Token / Speed Benefit</th>
-                <th>What TokenCraft Configures</th>
+                <th>What TokenWhack Configures</th>
               </tr>
             </thead>
             <tbody>
@@ -106,13 +106,13 @@
           <article class="card" id="rtk">
             <div class="eyebrow">CLI Compression</div>
             <h3>RTK (Rust Token Killer)</h3>
-            <p>Filters repetitive terminal logs (<code>git</code>, <code>cargo</code>, <code>pytest</code>, <code>swift build</code>) while keeping errors intact. Across 542 real commands measured locally via <code>rtk gain</code>, RTK cut input from <strong>217.0K</strong> to <strong>59.9K</strong> tokens (<strong>−72.8%</strong>). If RTK v0.30+ runs its own <code>rtk-proxy</code>, TokenCraft detects it via <code>rtk llm-proxy status</code>, passes <code>RTK_PRO_HINT=0</code> on every <code>rtk gain --all --format json</code> call (no interactive TUI hang), and deduplicates proxy-routed local tokens.</p>
+            <p>Filters repetitive terminal logs (<code>git</code>, <code>cargo</code>, <code>pytest</code>, <code>swift build</code>) while keeping errors intact. Across 542 real commands measured locally via <code>rtk gain</code>, RTK cut input from <strong>217.0K</strong> to <strong>59.9K</strong> tokens (<strong>−72.8%</strong>). If RTK v0.30+ runs its own <code>rtk-proxy</code>, TokenWhack detects it via <code>rtk llm-proxy status</code>, passes <code>RTK_PRO_HINT=0</code> on every <code>rtk gain --all --format json</code> call (no interactive TUI hang), and deduplicates proxy-routed local tokens.</p>
           </article>
 
           <article class="card" id="graphify">
             <div class="eyebrow">Codebase Maps</div>
             <h3>Graphify Code Graph MCP</h3>
-            <p>Builds a deterministic structural map of symbols, callers, and imports. TokenCraft wires <code>graphify-mcp</code> across supported editors and attaches non-blocking <code>post-commit</code> / <code>post-checkout</code> Git hooks to keep the map current automatically.</p>
+            <p>Builds a deterministic structural map of symbols, callers, and imports. TokenWhack wires <code>graphify-mcp</code> across supported editors and attaches non-blocking <code>post-commit</code> / <code>post-checkout</code> Git hooks to keep the map current automatically.</p>
           </article>
 
           <article class="card" id="context-mode">
@@ -136,13 +136,13 @@
           <article class="card" id="ollama-mlx">
             <div class="eyebrow">Local GPU Engines</div>
             <h3>Ollama &amp; Apple MLX</h3>
-            <p>Configures FlashAttention, <code>q8_0</code> KV cache, and calibrated <code>16K / 24K / 32K</code> context presets. For MLX, TokenCraft auto-caps <code>--prompt-cache-bytes</code> to ~28% of free Metal RAM after weights and notes that <code>--kv-bits</code> disables request batching on upstream <code>mlx_lm.server</code> (use <code>--profile omlx</code> for multi-request caching).</p>
+            <p>Configures FlashAttention, <code>q8_0</code> KV cache, and calibrated <code>16K / 24K / 32K</code> context presets. For MLX, TokenWhack auto-caps <code>--prompt-cache-bytes</code> to ~28% of free Metal RAM after weights and notes that <code>--kv-bits</code> disables request batching on upstream <code>mlx_lm.server</code> (use <code>--profile omlx</code> for multi-request caching).</p>
           </article>
 
           <article class="card" id="local-embeddings">
             <div class="eyebrow">Zero-Cost Indexing</div>
             <h3>Local Embeddings (nomic-embed-text)</h3>
-            <p>Pins a tiny ~275 MB embedding model alongside your main coding LLM (<code>OLLAMA_MAX_LOADED_MODELS=2</code>) so Continue.dev and OpenCode index locally without ever evicting your main model. Override with <code>TOKENCRAFT_EMBED_MODEL=snowflake-arctic-embed2</code> or <code>bge-m3</code>.</p>
+            <p>Pins a tiny ~275 MB embedding model alongside your main coding LLM (<code>OLLAMA_MAX_LOADED_MODELS=2</code>) so Continue.dev and OpenCode index locally without ever evicting your main model. Override with <code>TOKENWHACK_EMBED_MODEL=snowflake-arctic-embed2</code> or <code>bge-m3</code>.</p>
           </article>
 
           <article class="card" id="craft-anything">
@@ -154,19 +154,19 @@
           <article class="card" id="routing-rules">
             <div class="eyebrow">Safe Edits</div>
             <h3>Routing Rules &amp; Safety Guard</h3>
-            <p><strong>Idempotent &amp; Reversible:</strong> Wraps injected rules in <code>tokencraft:start/end</code> markers, snapshots every modified config to <code>~/.tokencraft/backups/</code> (<code>tokencraft restore --latest</code>), and stores Git checkpoints in hidden <code>refs/tokencraft/checkpoints/*</code> without touching <code>HEAD</code>, <code>git stash</code>, or pre-commit hooks. Includes a <strong>2-attempt local circuit breaker</strong> so stuck local retries escalate cleanly to cloud without bloating context, plus the optional Safety Guard hook blocking <code>rm -rf ~</code>, <code>git push --force</code>, and <code>git reset --hard</code>.</p>
+            <p><strong>Idempotent &amp; Reversible:</strong> Wraps injected rules in <code>tokenwhack:start/end</code> markers, snapshots every modified config to <code>~/.tokenwhack/backups/</code> (<code>tokenwhack restore --latest</code>), and stores Git checkpoints in hidden <code>refs/tokenwhack/checkpoints/*</code> without touching <code>HEAD</code>, <code>git stash</code>, or pre-commit hooks. Includes a <strong>2-attempt local circuit breaker</strong> so stuck local retries escalate cleanly to cloud without bloating context, plus the optional Safety Guard hook blocking <code>rm -rf ~</code>, <code>git push --force</code>, and <code>git reset --hard</code>.</p>
           </article>
 
           <article class="card" id="swarm-guard">
             <div class="eyebrow">Multi-Agent Protection</div>
             <h3>Swarm Concurrency Guard &amp; MCP Profiles</h3>
-            <p>Explicitly calibrates <code>OLLAMA_NUM_PARALLEL</code> (<code>1</code> on 16–24 GB, <code>2</code> on 36–48 GB, <code>4</code> on 64 GB+) and lowers <code>OLLAMA_MAX_QUEUE</code> (<code>4–8</code>) to bound scheduling backlog. Alerts in the menu bar when local agents queue on Metal (recommending <code>oMLX</code> / LM Studio 0.4.2+ continuous batching) while keeping cheap cloud overflow strictly opt-in (<code>OFF</code> by default). Also distinguishes deferred Claude Code Tool Search MCP servers from eager editors and provides 1-click <code>minimal</code>, <code>dev</code>, <code>debug</code>, and <code>browser</code> MCP profiles plus shareable <code>tokencraft.json</code> (<code>export</code> / <code>apply</code>).</p>
+            <p>Explicitly calibrates <code>OLLAMA_NUM_PARALLEL</code> (<code>1</code> on 16–24 GB, <code>2</code> on 36–48 GB, <code>4</code> on 64 GB+) and lowers <code>OLLAMA_MAX_QUEUE</code> (<code>4–8</code>) to bound scheduling backlog. Alerts in the menu bar when local agents queue on Metal (recommending <code>oMLX</code> / LM Studio 0.4.2+ continuous batching) while keeping cheap cloud overflow strictly opt-in (<code>OFF</code> by default). Also distinguishes deferred Claude Code Tool Search MCP servers from eager editors and provides 1-click <code>minimal</code>, <code>dev</code>, <code>debug</code>, and <code>browser</code> MCP profiles plus shareable <code>tokenwhack.json</code> (<code>export</code> / <code>apply</code>).</p>
           </article>
 
           <article class="card" id="kv-cache-privacy">
             <div class="eyebrow">Privacy &amp; SSD Health</div>
             <h3>Local KV Cache Cleanup, Disk Cap &amp; Reload Tax</h3>
-            <p>On-disk prompt/KV caches (<code>oMLX</code>, <code>mlx_lm</code>, <code>llama-server</code>) can retain serialized repo code and secrets from prior sessions. Run <code>tokencraft clean-cache --dry-run</code> (or use <strong>Models → Advanced → Clear Local KV Caches</strong>) to wipe caches safely while preserving <code>.gguf</code> model weights. Set an NVMe cap via <code>tokencraft mlx-serve --profile omlx --disk-cache-gb 8</code>, calibrate RAM-tier <code>OLLAMA_KEEP_ALIVE</code> (<code>5m</code> on 16–24 GB, <code>15m</code> on 36 GB+, <code>30m</code> on 64 GB+), and track <strong>Cold-Reload Time (s)</strong> in <code>tokencraft benchmark</code>. Speculative decoding toggles are intentionally excluded because benchmarks show they degrade 4-bit local throughput on Apple Silicon.</p>
+            <p>On-disk prompt/KV caches (<code>oMLX</code>, <code>mlx_lm</code>, <code>llama-server</code>) can retain serialized repo code and secrets from prior sessions. Run <code>tokenwhack clean-cache --dry-run</code> (or use <strong>Models → Advanced → Clear Local KV Caches</strong>) to wipe caches safely while preserving <code>.gguf</code> model weights. Set an NVMe cap via <code>tokenwhack mlx-serve --profile omlx --disk-cache-gb 8</code>, calibrate RAM-tier <code>OLLAMA_KEEP_ALIVE</code> (<code>5m</code> on 16–24 GB, <code>15m</code> on 36 GB+, <code>30m</code> on 64 GB+), and track <strong>Cold-Reload Time (s)</strong> in <code>tokenwhack benchmark</code>. Speculative decoding toggles are intentionally excluded because benchmarks show they degrade 4-bit local throughput on Apple Silicon.</p>
           </article>
 
           <article class="card" id="openrouter-server-tools">
@@ -178,19 +178,19 @@
           <article class="card" id="battery-guard">
             <div class="eyebrow">Mobile Apple Silicon</div>
             <h3>Battery Guard &amp; Drift Check (<code>doctor --json</code>)</h3>
-            <p>Monitors macOS <code>pmset -g batt</code> and Low Power Mode to warn when heavy local Metal inference runs on battery <code>&lt;30%</code> or in Low Power Mode, with an opt-in <strong>Battery Guard</strong> (<code>tokencraft set-battery-guard on</code>) that steps down local routing aggressiveness by one tier until plugged in. Run <code>tokencraft doctor --json</code> (schema <code>0.8.1</code>) for machine-readable checks covering hardware tier, runtime status, <code>rtk-proxy</code> coexistence, MCP deferral, KV cache disk usage, battery guard, local OTel, watchdog status, and editor config drift.</p>
+            <p>Monitors macOS <code>pmset -g batt</code> and Low Power Mode to warn when heavy local Metal inference runs on battery <code>&lt;30%</code> or in Low Power Mode, with an opt-in <strong>Battery Guard</strong> (<code>tokenwhack set-battery-guard on</code>) that steps down local routing aggressiveness by one tier until plugged in. Run <code>tokenwhack doctor --json</code> (schema <code>0.8.1</code>) for machine-readable checks covering hardware tier, runtime status, <code>rtk-proxy</code> coexistence, MCP deferral, KV cache disk usage, battery guard, local OTel, watchdog status, and editor config drift.</p>
           </article>
 
           <article class="card" id="local-otel">
             <div class="eyebrow">Reliable Telemetry</div>
             <h3>Live Usage Tracking (OpenTelemetry · <code>127.0.0.1</code>)</h3>
-            <p>Zero-dependency stdlib OTLP/HTTP JSON receiver bound strictly to <code>127.0.0.1:4318</code> (auto-falls back to <code>14318</code> if busy). Accepts <code>/v1/traces</code>, <code>/v1/metrics</code>, and <code>/v1/logs</code> with <code>OTEL_LOG_USER_PROMPTS=0</code>—prompt and completion text are never emitted or stored. Captures orchestrator vs. subagent spend and deduplicates against JSONL scrapers when active. Enable via <strong>Setup → Live Usage Tracking (OpenTelemetry)</strong> or <code>tokencraft otel enable --dry-run</code> (preserves existing custom OTel endpoints; toggleable anytime in <strong>Models → Advanced</strong>). Remote cloud-sandboxed agents (Codex Cloud, Claude Code Cloud) are outside local scope.</p>
+            <p>Zero-dependency stdlib OTLP/HTTP JSON receiver bound strictly to <code>127.0.0.1:4318</code> (auto-falls back to <code>14318</code> if busy). Accepts <code>/v1/traces</code>, <code>/v1/metrics</code>, and <code>/v1/logs</code> with <code>OTEL_LOG_USER_PROMPTS=0</code>—prompt and completion text are never emitted or stored. Captures orchestrator vs. subagent spend and deduplicates against JSONL scrapers when active. Enable via <strong>Setup → Live Usage Tracking (OpenTelemetry)</strong> or <code>tokenwhack otel enable --dry-run</code> (preserves existing custom OTel endpoints; toggleable anytime in <strong>Models → Advanced</strong>). Remote cloud-sandboxed agents (Codex Cloud, Claude Code Cloud) are outside local scope.</p>
           </article>
 
           <article class="card" id="watchdog">
             <div class="eyebrow">Spend Protection</div>
             <h3>Runaway Loop &amp; Stall Watchdog</h3>
-            <p>Watches active sessions on a rolling 5-minute window and flags runaway loops when uncached token burn hits <code>150K+</code> (or <code>12+</code> turns) with <strong>zero Git progress</strong> (unchanged <code>HEAD</code> and status/diff hash), plus gentle <strong>3× compaction-fatigue</strong> nudges. Includes cooldown suppression, <strong>Snooze 15m</strong>, <strong>Dismiss</strong>, and 1-click hidden <strong>Create Checkpoint</strong> actions. Inspect with <code>tokencraft watchdog status</code> or test with <code>tokencraft watchdog test</code>.</p>
+            <p>Watches active sessions on a rolling 5-minute window and flags runaway loops when uncached token burn hits <code>150K+</code> (or <code>12+</code> turns) with <strong>zero Git progress</strong> (unchanged <code>HEAD</code> and status/diff hash), plus gentle <strong>3× compaction-fatigue</strong> nudges. Includes cooldown suppression, <strong>Snooze 15m</strong>, <strong>Dismiss</strong>, and 1-click hidden <strong>Create Checkpoint</strong> actions. Inspect with <code>tokenwhack watchdog status</code> or test with <code>tokenwhack watchdog test</code>.</p>
           </article>
 
           <article class="card" id="ide-wiring">
@@ -205,7 +205,7 @@
     <section class="section" id="telemetry-sources" style="padding-top:16px;">
       <div class="container">
         <div class="section-header" style="margin-bottom:24px;">
-          <h2>How TokenCraft Measures Without a Cloud Proxy</h2>
+          <h2>How TokenWhack Measures Without a Cloud Proxy</h2>
           <p>Exact local log sources read on your Mac—and which editors are Setup-Only.</p>
         </div>
         <div class="docs-table-wrap">
@@ -221,9 +221,9 @@
               <tr><td><strong>Antigravity</strong></td><td>Full Token Telemetry</td><td><code>~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl</code></td></tr>
               <tr><td><strong>Claude Code</strong></td><td>Full Token Telemetry</td><td><code>~/.claude/projects/*/*.jsonl</code></td></tr>
               <tr><td><strong>Codex CLI</strong></td><td>Full Token Telemetry</td><td><code>~/.codex/sessions/*/*.jsonl</code></td></tr>
-              <tr><td><strong>OpenCode</strong></td><td>Full Token Telemetry</td><td><code>~/.tokencraft/telemetry.db</code> (via local plugin)</td></tr>
+              <tr><td><strong>OpenCode</strong></td><td>Full Token Telemetry</td><td><code>~/.tokenwhack/telemetry.db</code> (via local plugin)</td></tr>
               <tr><td><strong>RTK CLI</strong></td><td>Compression Ledger</td><td><code>rtk gain --all --format json</code></td></tr>
-              <tr><td><strong>Xcode, Cursor, Windsurf, Claude Desktop, Continue.dev</strong></td><td><strong>Setup-Only</strong> (No Token Telemetry)</td><td>Do not expose local token logs to disk; TokenCraft wires rules/MCP without faking gauges.</td></tr>
+              <tr><td><strong>Xcode, Cursor, Windsurf, Claude Desktop, Continue.dev</strong></td><td><strong>Setup-Only</strong> (No Token Telemetry)</td><td>Do not expose local token logs to disk; TokenWhack wires rules/MCP without faking gauges.</td></tr>
             </tbody>
           </table>
         </div>
@@ -234,11 +234,11 @@
       <div class="container">
         <div class="section-header" style="margin-bottom:28px;">
           <h2>Troubleshooting FAQ</h2>
-          <p>Quick answers to the three most common questions from TokenCraft users.</p>
+          <p>Quick answers to the most common questions from TokenWhack users.</p>
         </div>
         <div class="faq-list">
           <details class="faq-item" open>
-            <summary>Why did TokenCraft unload Ollama when I started MLX?</summary>
+            <summary>Why did TokenWhack unload Ollama when I started MLX?</summary>
             <p>On Apple Silicon, Ollama, LM Studio, MLX, and oMLX share the same Unified Memory pool. Leaving two large models loaded at once causes macOS to spill into SSD swap and slow down dramatically. <strong>Auto-Free GPU Memory</strong> unloads competing local AI apps automatically before launching the new one—you can toggle it off anytime in the <strong>Models</strong> tab.</p>
           </details>
           <details class="faq-item">
@@ -247,7 +247,11 @@
           </details>
           <details class="faq-item">
             <summary>Do any of my prompts or code leave my Mac?</summary>
-            <p>No. TokenCraft has no cloud backend, no proxy server, no account signup, and zero telemetry. All metrics live strictly inside <code>~/.tokencraft/telemetry.db</code> on your Mac.</p>
+            <p>No. TokenWhack has no cloud backend, no proxy server, no account signup, and zero telemetry. All metrics live strictly inside <code>~/.tokenwhack/telemetry.db</code> on your Mac.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Upgrading from TokenCraft — will I lose my telemetry, checkpoints, or repo rules?</summary>
+            <p>No. On first launch, TokenWhack automatically migrates <code>~/.tokencraft/</code> to <code>~/.tokenwhack/</code> (carrying over <code>telemetry.db</code>, <code>backups/</code>, and <code>config.json</code> while honoring <code>--dry-run</code> and never overwriting if both exist). Re-running <code>tokenwhack init</code> upgrades legacy rule markers in-place with zero duplicates and replaces <code>.cursor/rules/tokencraft.mdc</code> with <code>.cursor/rules/tokenwhack.mdc</code> after snapshotting it. Legacy <code>tokencraft.json</code> profiles, <code>refs/tokencraft/checkpoints/*</code> Git refs, and <code>TOKENCRAFT_*</code> environment variables remain readable for smooth backwards compatibility.</p>
           </details>
         </div>
       </div>
@@ -256,12 +260,12 @@
 
   <footer class="footer">
     <div class="container footer-inner">
-      <div>TokenCraft · MIT License · 100% local, zero cloud telemetry.</div>
+      <div>TokenWhack · MIT License · 100% local, zero cloud telemetry.</div>
       <div class="footer-links">
         <a href="../">Home</a>
-        <a href="https://github.com/TheronSmash/TokenCraft/releases/latest">Releases</a>
-        <a href="https://github.com/TheronSmash/TokenCraft/blob/master/SECURITY.md">Security</a>
-        <a href="https://github.com/TheronSmash/TokenCraft/discussions">Discussions</a>
+        <a href="https://github.com/TheronSmash/TokenWhack/releases/latest">Releases</a>
+        <a href="https://github.com/TheronSmash/TokenWhack/blob/master/SECURITY.md">Security</a>
+        <a href="https://github.com/TheronSmash/TokenWhack/discussions">Discussions</a>
         <a href="https://github.com/sponsors/TheronSmash">Sponsor</a>
       </div>
     </div>

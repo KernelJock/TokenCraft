@@ -1,16 +1,16 @@
-"""Unit tests for TokenCraft v0.6.2 (atomic backups, detached git checkpoints, marker fences)."""
+"""Unit tests for TokenWhack v0.6.2 (atomic backups, detached git checkpoints, marker fences)."""
 
 import subprocess
 
-from tokencraft.backup import list_backups, restore_backup, snapshot_file
-from tokencraft.init_project import (
+from tokenwhack.backup import list_backups, restore_backup, snapshot_file
+from tokenwhack.init_project import (
     CRAFT_END_MARKER,
     CRAFT_START_MARKER,
     HYGIENE_END_MARKER,
     HYGIENE_START_MARKER,
     init_project,
 )
-from tokencraft.setup_env import (
+from tokenwhack.setup_env import (
     create_git_checkpoint,
     list_git_checkpoints,
     restore_git_checkpoint,
@@ -64,7 +64,7 @@ def test_detached_git_checkpoint_list_and_restore(tmp_path):
     f.write_text("print('v2-checkpoint')\n", encoding="utf-8")
     cp = create_git_checkpoint(str(tmp_path), message="before big prompt")
     assert cp["ok"] is True
-    assert cp["ref"].startswith("refs/tokencraft/checkpoints/")
+    assert cp["ref"].startswith("refs/tokenwhack/checkpoints/")
 
     # HEAD & stash remain untouched
     head_after = subprocess.run(

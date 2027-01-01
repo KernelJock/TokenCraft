@@ -8,9 +8,9 @@ import subprocess
 import time
 from typing import Any, Dict, List, Optional
 
-from tokencraft.routing_profiles import load_config, save_config
+from tokenwhack.routing_profiles import load_config, save_config
 
-WATCHDOG_STATE_PATH = os.path.expanduser("~/.tokencraft/watchdog_state.json")
+WATCHDOG_STATE_PATH = os.path.expanduser("~/.tokenwhack/watchdog_state.json")
 
 DEFAULT_WATCHDOG_CONFIG: Dict[str, Any] = {
     "enabled": True,
@@ -223,7 +223,7 @@ def dismiss_watchdog_alert(alert_id: Optional[str] = None, state_path: Optional[
 
 
 def simulate_watchdog_alert(workspace: str = "demo-repo", uncached_tokens: int = 185_000) -> Dict[str, Any]:
-    """Dry-run simulated watchdog alert for `tokencraft watchdog test`."""
+    """Dry-run simulated watchdog alert for `tokenwhack watchdog test`."""
     return {
         "ok": True,
         "dry_run": True,

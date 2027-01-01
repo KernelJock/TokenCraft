@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TokenCraft — One-Click Hybrid AI Environment Setup for macOS</title>
+  <title>TokenWhack — One-Click Hybrid AI Environment Setup for macOS</title>
   <meta name="description" content="Configure RTK, Graphify MCP, calibrated Apple Silicon GPU settings, and multi-IDE routing rules in one click — then verify your savings live from the macOS menu bar." />
-  <meta property="og:title" content="TokenCraft — One-Click Hybrid AI Environment Setup for macOS" />
+  <meta property="og:title" content="TokenWhack — One-Click Hybrid AI Environment Setup for macOS" />
   <meta property="og:description" content="Automate RTK, Graphify MCP, Apple Silicon GPU calibration, and multi-IDE routing rules. 100% local, zero telemetry." />
   <meta property="og:image" content="assets/setup.png" />
   <link rel="stylesheet" href="styles.css" />
@@ -15,7 +15,7 @@
     <div class="container nav-inner">
       <a class="brand" href="#">
         <span class="brand-badge">⚡</span>
-        <span>TokenCraft</span>
+        <span>TokenWhack</span>
       </a>
       <nav class="nav-links">
         <a class="hide-mobile" href="#setup">Setup</a>
@@ -23,7 +23,7 @@
         <a class="hide-mobile" href="#metrics">Metrics</a>
         <a class="hide-mobile" href="#cli">CLI</a>
         <a class="hide-mobile" href="docs/">Docs</a>
-        <a href="https://github.com/TheronSmash/TokenCraft">GitHub</a>
+        <a href="https://github.com/TheronSmash/TokenWhack">GitHub</a>
         <a href="https://github.com/sponsors/TheronSmash" style="color:#f9a8d4;">Sponsor</a>
       </nav>
     </div>
@@ -36,11 +36,11 @@
         <h1>Configure a fast, token-efficient <span class="gradient-text">AI dev stack</span> in minutes</h1>
         <p>
           Stop manually wiring <strong>RTK</strong>, <strong>Graphify MCP</strong>, <strong>llmfit</strong>, <strong>ast-grep / rg / fd</strong>, and <strong>Ollama / Apple MLX</strong> settings across every editor.
-          TokenCraft audits what’s missing, configures your 100% open-source local stack in one click, and tracks real token savings from your menu bar.
+          TokenWhack audits what’s missing, configures your 100% open-source local stack in one click, and tracks real token savings from your menu bar.
         </p>
         <div class="cta-row">
-          <a class="btn btn-primary" href="https://github.com/TheronSmash/TokenCraft/releases/latest">Download v0.8.1 (.dmg)</a>
-          <a class="btn btn-secondary" href="https://github.com/TheronSmash/TokenCraft">View on GitHub</a>
+          <a class="btn btn-primary" href="https://github.com/TheronSmash/TokenWhack/releases/latest">Download v0.8.1 (.dmg)</a>
+          <a class="btn btn-secondary" href="https://github.com/TheronSmash/TokenWhack">View on GitHub</a>
           <a class="btn btn-sponsor" href="https://github.com/sponsors/TheronSmash">♥ Sponsor</a>
         </div>
         <div class="trust-strip">
@@ -61,12 +61,12 @@
           <div class="card">
             <div class="card-icon">🧩</div>
             <h3>One Glue Layer for Fragmented CLIs</h3>
-            <p>RTK, Graphify, <code>llmfit</code>, <code>ast-grep</code>, Ollama, and Apple MLX are built by different authors. TokenCraft wires them across <strong>12 editors &amp; AI clients</strong> via a declarative registry.</p>
+            <p>RTK, Graphify, <code>llmfit</code>, <code>ast-grep</code>, Ollama, and Apple MLX are built by different authors. TokenWhack wires them across <strong>12 editors &amp; AI clients</strong> via a declarative registry.</p>
           </div>
           <div class="card">
             <div class="card-icon">🔒</div>
             <h3>Zero Cloud Proxy or API Keys</h3>
-            <p>Unlike SaaS trackers that intercept your prompts and charge per seat, TokenCraft runs 100% locally on your Mac—no accounts, no proxy, zero telemetry.</p>
+            <p>Unlike SaaS trackers that intercept your prompts and charge per seat, TokenWhack runs 100% locally on your Mac—no accounts, no proxy, zero telemetry.</p>
           </div>
           <div class="card">
             <div class="card-icon">🧠</div>
@@ -107,7 +107,7 @@
             <h3>Wire RTK, Graphify, GPU &amp; IDEs in one click</h3>
             <p>
               Most AI quota waste comes from an uncalibrated environment—noisy terminal logs, missing code graphs, and models spilling onto CPU swap.
-              TokenCraft flags every tool as <strong>OK</strong> or <strong>MISSING</strong> and deploys the fixes with dry-run previews.
+              TokenWhack flags every tool as <strong>OK</strong> or <strong>MISSING</strong> and deploys the fixes with dry-run previews.
             </p>
             <ul class="feature-list">
               <li><strong>RTK Shell Token Trimmer</strong> hooked into supported editors automatically.</li>
@@ -119,11 +119,11 @@
               <li><strong>Craft Anything (ArtCraft-gated) &amp; Proxy Coexistence:</strong> Only appears when ArtCraft / Craft Anything is installed on your Mac—auto-symlinks the bundled <code>craft-anything-cli</code> into <code>~/.local/bin</code>, detects <code>craft.json</code> workspaces, and audits Deep mode (<code>--all-tools</code>) startup tax. Also detects <code>rtk-proxy</code> (RTK v0.30+), LiteLLM (<code>:4000</code>), Claude Code Router (<code>ccr</code>), and custom gateways.</li>
               <li><strong>Live Usage Tracking (OpenTelemetry · <code>127.0.0.1</code>):</strong> Zero-dependency local OTLP/HTTP JSON receiver (<code>4318 → 14318</code> fallback) with <code>OTEL_LOG_USER_PROMPTS=0</code> so prompts are never stored. Tracks orchestrator vs. subagent spend and deduplicates against JSONL logs without breaking after editor updates.</li>
               <li><strong>Client-Aware MCP Profiles &amp; OpenRouter Tool Search:</strong> Distinguishes deferred Claude Code and OpenRouter <code>Tool search</code> servers from eager-loading editors (Cursor, Zed, OpenCode, Windsurf), pins opt-in OpenRouter overflow to a single low-cost model, and adds 1-click <code>minimal</code>, <code>dev</code>, <code>debug</code>, and <code>browser</code> MCP profiles.</li>
-              <li><strong>Zero-Mutation First Run &amp; Atomic Backups:</strong> First launch runs a read-only audit before asking to modify any file, and snapshots every edited config to <code>~/.tokencraft/backups/</code> (<code>tokencraft restore --latest</code>).</li>
+              <li><strong>Zero-Mutation First Run &amp; Atomic Backups:</strong> First launch runs a read-only audit before asking to modify any file, and snapshots every edited config to <code>~/.tokenwhack/backups/</code> (<code>tokenwhack restore --latest</code>).</li>
             </ul>
           </div>
           <div class="showcase-media">
-            <img class="shot" src="assets/setup.png" alt="TokenCraft Setup tab showing RTK, Graphify MCP, Ollama Metal calibration, and Multi-IDE Routing Rules" />
+            <img class="shot" src="assets/setup.png" alt="TokenWhack Setup tab showing RTK, Graphify MCP, Ollama Metal calibration, and Multi-IDE Routing Rules" />
           </div>
         </div>
 
@@ -132,7 +132,7 @@
             <div class="eyebrow">Step 2 · Models &amp; Local Runtimes</div>
             <h3>Pick coding models that actually fit your Mac</h3>
             <p>
-              TokenCraft’s dedicated <strong>Models</strong> tab pairs your Mac’s Unified Memory and safe Metal GPU ceiling with live <code>llmfit</code> coding recommendations (or an offline fallback catalog)—plus live status across every local runtime.
+              TokenWhack’s dedicated <strong>Models</strong> tab pairs your Mac’s Unified Memory and safe Metal GPU ceiling with live <code>llmfit</code> coding recommendations (or an offline fallback catalog)—plus live status across every local runtime.
             </p>
             <ul class="feature-list">
               <li>Live runtime pills for <strong>Ollama</strong>, <strong>LM Studio</strong>, <strong>MLX / llama-server</strong>, and <strong>Docker Model Runner</strong>.</li>
@@ -146,7 +146,7 @@
             </ul>
           </div>
           <div class="showcase-media">
-            <img class="shot" src="assets/models.png" alt="TokenCraft Models tab showing Apple Silicon memory, runtime pills, llmfit coding model recommendations, and context controls" />
+            <img class="shot" src="assets/models.png" alt="TokenWhack Models tab showing Apple Silicon memory, runtime pills, llmfit coding model recommendations, and context controls" />
           </div>
         </div>
 
@@ -185,22 +185,22 @@
             <div class="eyebrow">Step 3 · Per-Repo Routing &amp; Graphs</div>
             <h3>Scan local Git repos and deploy smart rules</h3>
             <p>
-              Stop copying dotfiles between repositories. TokenCraft scans your developer folders, identifies repos missing routing rules or structural maps, and configures them in seconds.
+              Stop copying dotfiles between repositories. TokenWhack scans your developer folders, identifies repos missing routing rules or structural maps, and configures them in seconds.
             </p>
             <ul class="feature-list">
-              <li>Deploys <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursor/rules/tokencraft.mdc</code>, <code>.windsurfrules</code>, and ignore files.</li>
+              <li>Deploys <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>GEMINI.md</code>, <code>.cursor/rules/tokenwhack.mdc</code>, <code>.windsurfrules</code>, and ignore files.</li>
               <li><strong>1-click Checkpoint &amp; Initialize Git:</strong> Works with any Git host or purely local folders—save rollback snapshots before big AI prompts.</li>
               <li><strong>3-tier Routing Aggressiveness</strong> (<code>Conservative ≤2</code>, <code>Balanced ≤3</code>, <code>Aggressive ≤6</code>) auto-recommended from your Mac RAM, model size, and Metal health.</li>
               <li>1-click <strong>Graph</strong> button builds or updates each repository’s Graphify code map.</li>
               <li>Detects Rust projects and optionally adds a dedicated <code>rust-fixer</code> subagent.</li>
               <li>Keeps simple single-file edits local and reserves cloud quota for complex architecture.</li>
               <li><strong>2-Attempt Local Circuit Breaker:</strong> Routes <code>≤2–6</code> file edits locally with an automatic 2-failure escalation rule (plus <strong>Local Escalation Waste</strong> tracking in Metrics) so stuck local retries never bloat cloud context.</li>
-              <li><strong>Idempotent &amp; Reversible:</strong> Wraps injected rules in <code>tokencraft:start/end</code> markers, snapshots every modified config to <code>~/.tokencraft/backups/</code>, and stores Git checkpoints in hidden <code>refs/tokencraft/checkpoints/*</code> without touching <code>HEAD</code>, <code>git stash</code>, or pre-commit hooks.</li>
-              <li><strong>Shareable Workspace Profiles (<code>tokencraft.json</code>):</strong> Commit a zero-secret, zero-absolute-path <code>tokencraft.json</code> via <code>tokencraft export</code> and apply team defaults with <code>tokencraft apply --dry-run</code>.</li>
+              <li><strong>Idempotent &amp; Reversible:</strong> Wraps injected rules in <code>tokenwhack:start/end</code> markers, snapshots every modified config to <code>~/.tokenwhack/backups/</code>, and stores Git checkpoints in hidden <code>refs/tokenwhack/checkpoints/*</code> without touching <code>HEAD</code>, <code>git stash</code>, or pre-commit hooks.</li>
+              <li><strong>Shareable Workspace Profiles (<code>tokenwhack.json</code>):</strong> Commit a zero-secret, zero-absolute-path <code>tokenwhack.json</code> via <code>tokenwhack export</code> and apply team defaults with <code>tokenwhack apply --dry-run</code>.</li>
             </ul>
           </div>
           <div class="showcase-media">
-            <img class="shot" src="assets/agent-rules.png" alt="TokenCraft Agent Rules tab showing local Git repository scan with Graphify node counts and applied rules" />
+            <img class="shot" src="assets/agent-rules.png" alt="TokenWhack Agent Rules tab showing local Git repository scan with Graphify node counts and applied rules" />
           </div>
         </div>
 
@@ -209,7 +209,7 @@
             <div class="eyebrow">Step 4 · Verify the Payoff</div>
             <h3>Live telemetry right in your macOS menu bar</h3>
             <p>
-              Once your environment is tuned, TokenCraft stays quietly in the toolbar to prove what your setup is saving—stored strictly in local SQLite (<code>~/.tokencraft/telemetry.db</code>).
+              Once your environment is tuned, TokenWhack stays quietly in the toolbar to prove what your setup is saving—stored strictly in local SQLite (<code>~/.tokenwhack/telemetry.db</code>).
             </p>
             <ul class="feature-list">
               <li>Circular gauges for <strong>Cache Hit</strong>, <strong>Local Offload</strong>, and <strong>Local + RTK</strong> across <code>Session</code>, <code>Today</code>, <code>7d</code>, <code>30d</code>, and <code>All</code>.</li>
@@ -221,13 +221,13 @@
             </ul>
           </div>
           <div class="showcase-media">
-            <img class="shot" src="assets/metrics.png" alt="TokenCraft Metrics tab showing Cache Hit, Local Offload, Local + RTK gauges, usage trend chart, and Apple Silicon GPU bar" />
+            <img class="shot" src="assets/metrics.png" alt="TokenWhack Metrics tab showing Cache Hit, Local Offload, Local + RTK gauges, usage trend chart, and Apple Silicon GPU bar" />
           </div>
         </div>
 
-        <div class="compare-card" aria-label="Verified local measurements from rtk gain and tokencraft audit">
+        <div class="compare-card" aria-label="Verified local measurements from rtk gain and tokenwhack audit">
           <div class="compare-header">
-            <h4>Verified Local Measurements (Real <code>rtk gain</code> &amp; <code>tokencraft audit</code> Data)</h4>
+            <h4>Verified Local Measurements (Real <code>rtk gain</code> &amp; <code>tokenwhack audit</code> Data)</h4>
             <span class="compare-note">Measured directly on Apple Silicon · 542 RTK commands &amp; 35 coding sessions (5,128 turns) · No estimated A/B pricing claims</span>
           </div>
           <div class="compare-grid">
@@ -264,35 +264,40 @@
         </div>
         <div class="cli-box">
 <pre><span class="cli-comment"># Install CLI symlink</span>
-ln -sf "$(pwd)/bin/tokencraft" ~/.local/bin/tokencraft
+ln -sf "$(pwd)/bin/tokenwhack" ~/.local/bin/tokenwhack
 
 <span class="cli-comment"># Audit hardware, Metal ceiling, RTK, Graphify, and editors</span>
-tokencraft doctor
+tokenwhack doctor
 
 <span class="cli-comment"># Preview or deploy missing setup targets</span>
-tokencraft setup --dry-run
+tokenwhack setup --dry-run
 
 <span class="cli-comment"># Scan Git repos and build a Graphify structural code map</span>
-tokencraft scan-repos
-tokencraft build-graph .
+tokenwhack scan-repos
+tokenwhack build-graph .
 
 <span class="cli-comment"># Free competing GPU runtimes or generate calibrated MLX server flags</span>
-tokencraft preempt --target mlx
-tokencraft mlx-serve --dry-run
+tokenwhack preempt --target mlx
+tokenwhack mlx-serve --dry-run
 
 <span class="cli-comment"># Disable a noisy MCP server without deleting its config</span>
-tokencraft toggle-mcp --editor cursor --server heavy-docs --disable
+tokenwhack toggle-mcp --editor cursor --server heavy-docs --disable
 
-<span class="cli-comment"># Switch MCP profiles or share team config via tokencraft.json</span>
-tokencraft mcp-profile minimal
-tokencraft export . &amp;&amp; tokencraft apply . --dry-run
+<span class="cli-comment"># Switch MCP profiles or share team config via tokenwhack.json</span>
+tokenwhack mcp-profile minimal
+tokenwhack export . &amp;&amp; tokenwhack apply . --dry-run
 
-<span class="cli-comment"># Manage detached checkpoints &amp; atomic config backups</span>
-tokencraft checkpoint . --list
-tokencraft restore --latest
+<span class="cli-comment"># Manage detached checkpoints, KV cache privacy &amp; atomic config backups</span>
+tokenwhack checkpoint . --list
+tokenwhack clean-cache --dry-run
+tokenwhack restore --latest
+
+<span class="cli-comment"># Enable localhost-only OpenTelemetry &amp; check runaway loop watchdog</span>
+tokenwhack otel enable --dry-run
+tokenwhack watchdog status
 
 <span class="cli-comment"># Verify live savings across cloud, local GPU, and RTK</span>
-tokencraft audit --window today</pre>
+tokenwhack audit --window today</pre>
         </div>
       </div>
     </section>
@@ -300,13 +305,13 @@ tokencraft audit --window today</pre>
 
   <footer class="footer">
     <div class="container footer-inner">
-      <div>TokenCraft · MIT License · 100% local, zero cloud telemetry.</div>
+      <div>TokenWhack · MIT License · 100% local, zero cloud telemetry.</div>
       <div class="footer-links">
         <a href="docs/">Docs</a>
-        <a href="https://github.com/TheronSmash/TokenCraft/releases/latest">Releases</a>
-        <a href="https://github.com/TheronSmash/TokenCraft/blob/master/SECURITY.md">Security</a>
-        <a href="https://github.com/TheronSmash/TokenCraft/blob/master/CONTRIBUTING.md">Contributing</a>
-        <a href="https://github.com/TheronSmash/TokenCraft/discussions">Discussions</a>
+        <a href="https://github.com/TheronSmash/TokenWhack/releases/latest">Releases</a>
+        <a href="https://github.com/TheronSmash/TokenWhack/blob/master/SECURITY.md">Security</a>
+        <a href="https://github.com/TheronSmash/TokenWhack/blob/master/CONTRIBUTING.md">Contributing</a>
+        <a href="https://github.com/TheronSmash/TokenWhack/discussions">Discussions</a>
         <a href="https://github.com/sponsors/TheronSmash">Sponsor</a>
       </div>
     </div>

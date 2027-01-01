@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SetupTabView: View {
-    @ObservedObject var service: TokenCraftService
+    @ObservedObject var service: TokenWhackService
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -227,7 +227,7 @@ private struct SetupTargetRow: View {
                                     .foregroundStyle(isHelpExpanded ? .blue : .secondary)
                             }
                             .buttonStyle(.plain)
-                            .help("Why TokenCraft configures this")
+                            .help("Why TokenWhack configures this")
                         }
                     }
                     Text(target.description)

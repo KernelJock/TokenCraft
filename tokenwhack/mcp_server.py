@@ -1,4 +1,4 @@
-"""TokenCraft MCP Server: Model Context Protocol Server with Native MCP App UI for Antigravity."""
+"""TokenWhack MCP Server: Model Context Protocol Server with Native MCP App UI for Antigravity."""
 from __future__ import annotations
 
 
@@ -11,15 +11,15 @@ project_root = os.path.dirname(real_bin_dir)
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from tokencraft.doctor import check_hardware, check_ollama, check_agy_local, check_hybrid_stack
-from tokencraft.audit import collect_audit, find_transcript, parse_transcript
-from tokencraft.dashboard import generate_dashboard_html
+from tokenwhack.doctor import check_hardware, check_ollama, check_agy_local, check_hybrid_stack
+from tokenwhack.audit import collect_audit, find_transcript, parse_transcript
+from tokenwhack.dashboard import generate_dashboard_html
 
-APP_URI = "ui://tokencraft/app.html"
+APP_URI = "ui://tokenwhack/app.html"
 
 TOOLS = [
     {
-        "name": "tokencraft_doctor",
+        "name": "tokenwhack_doctor",
         "description": "Diagnose Apple Silicon hardware, Metal GPU limits, Ollama status, and context calibration.",
         "inputSchema": {
             "type": "object",
@@ -28,7 +28,7 @@ TOOLS = [
         }
     },
     {
-        "name": "tokencraft_audit",
+        "name": "tokenwhack_audit",
         "description": "Audit real-time AI token usage across Google Cloud and local Apple Silicon Ollama.",
         "inputSchema": {
             "type": "object",
@@ -47,8 +47,8 @@ TOOLS = [
         }
     },
     {
-        "name": "tokencraft_render_dashboard",
-        "description": "Render the interactive TokenCraft SVG gauge dashboard in the side pane or inline.",
+        "name": "tokenwhack_render_dashboard",
+        "description": "Render the interactive TokenWhack SVG gauge dashboard in the side pane or inline.",
         "_meta": {
             "ui": {
                 "resourceUri": APP_URI
@@ -57,11 +57,11 @@ TOOLS = [
                 "entrypoints": [
                     {
                         "type": "aux_pane",
-                        "title": "TokenCraft"
+                        "title": "TokenWhack"
                     },
                     {
                         "type": "global",
-                        "title": "TokenCraft"
+                        "title": "TokenWhack"
                     }
                 ]
             }
@@ -87,7 +87,7 @@ TOOLS = [
 RESOURCES = [
     {
         "uri": APP_URI,
-        "name": "TokenCraft Dashboard",
+        "name": "TokenWhack Dashboard",
         "description": "Interactive local vs cloud AI token telemetry cockpit with circular SVG gauges.",
         "mimeType": "text/html;profile=mcp-app",
         "_meta": {
@@ -124,7 +124,7 @@ def handle_request(req):
                     "resources": {}
                 },
                 "serverInfo": {
-                    "name": "tokencraft-mcp",
+                    "name": "tokenwhack-mcp",
                     "version": "0.1.0"
                 }
             }
@@ -182,7 +182,7 @@ def handle_request(req):
         tool_name = params.get("name")
         args = params.get("arguments", {})
 
-        if tool_name == "tokencraft_doctor":
+        if tool_name == "tokenwhack_doctor":
             hw = check_hardware()
             ol = check_ollama()
             agy = check_agy_local()
@@ -207,7 +207,7 @@ def handle_request(req):
                 }
             }
 
-        elif tool_name == "tokencraft_audit":
+        elif tool_name == "tokenwhack_audit":
             session = args.get("session_id")
             window = args.get("window") or "session"
             if window != "session" and not session:
@@ -237,7 +237,7 @@ def handle_request(req):
                 }
             }
 
-        elif tool_name == "tokencraft_render_dashboard":
+        elif tool_name == "tokenwhack_render_dashboard":
             session = args.get("session_id")
             window = args.get("window") or "session"
             if window != "session" and not session:
@@ -256,7 +256,7 @@ def handle_request(req):
                 }
             slug = window if window != "session" else data.get("session_id", "unknown")
             out_path = os.path.expanduser(
-                f"~/.gemini/antigravity/brain/{slug}/tokencraft_dashboard.html"
+                f"~/.gemini/antigravity/brain/{slug}/tokenwhack_dashboard.html"
             )
             generate_dashboard_html(data, output_path=out_path)
             embed_tag = f'<agent-embed src="file://{out_path}"></agent-embed>'
@@ -267,7 +267,7 @@ def handle_request(req):
                     "content": [
                         {
                             "type": "text",
-                            "text": f"TokenCraft Dashboard generated at: {out_path}\nEmbed Tag:\n{embed_tag}"
+                            "text": f"TokenWhack Dashboard generated at: {out_path}\nEmbed Tag:\n{embed_tag}"
                         }
                     ],
                     "structuredContent": data

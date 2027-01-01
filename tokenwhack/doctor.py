@@ -1,4 +1,4 @@
-"""TokenCraft Doctor: System & Environment Calibration Diagnostics."""
+"""TokenWhack Doctor: System & Environment Calibration Diagnostics."""
 from __future__ import annotations
 
 
@@ -401,7 +401,7 @@ def check_competing_proxies(home_dir: Optional[str] = None, env: Optional[dict] 
     if rtk_proxy_active:
         detected.append("rtk_proxy")
         warnings.append(
-            "RTK proxy is active — TokenCraft will read RTK's native JSON ledger (rtk gain --all --format json) and avoid competing at the proxy layer."
+            "RTK proxy is active — TokenWhack will read RTK's native JSON ledger (rtk gain --all --format json) and avoid competing at the proxy layer."
         )
 
     # 2. LiteLLM proxy (:4000 or running process)
@@ -428,7 +428,7 @@ def check_competing_proxies(home_dir: Optional[str] = None, env: Optional[dict] 
     for label, url in (("ANTHROPIC_BASE_URL", anthropic_url), ("OPENAI_BASE_URL", openai_url)):
         if url and not any(k in url for k in known_local):
             detected.append("custom_gateway")
-            warnings.append(f"Custom gateway set via {label}={url} — verify provider billing logs match TokenCraft.")
+            warnings.append(f"Custom gateway set via {label}={url} — verify provider billing logs match TokenWhack.")
             break
 
     # 5. Corporate/system HTTP(S)_PROXY missing NO_PROXY for localhost
@@ -458,7 +458,7 @@ def check_telemetry_parsers(home_dir: Optional[str] = None) -> dict:
         ("Antigravity", os.path.join(home, ".gemini", "antigravity", "brain", "*", ".system_generated", "logs", "transcript.jsonl")),
         ("Claude Code", os.path.join(home, ".claude", "projects", "*", "*.jsonl")),
         ("Codex CLI", os.path.join(home, ".codex", "sessions", "*", "*.jsonl")),
-        ("OpenCode", os.path.join(home, ".tokencraft", "telemetry.db")),
+        ("OpenCode", os.path.join(home, ".tokenwhack", "telemetry.db")),
     ]
     now = time.time()
     for client, pattern in specs:
@@ -490,7 +490,7 @@ def check_telemetry_parsers(home_dir: Optional[str] = None) -> dict:
     return {
         "sources": sources,
         "setup_only_clients": setup_only,
-        "note": "Editors marked Setup-Only do not expose local token logs to disk; TokenCraft wires rules/MCP for them without tracking their token gauges.",
+        "note": "Editors marked Setup-Only do not expose local token logs to disk; TokenWhack wires rules/MCP for them without tracking their token gauges.",
     }
 
 
@@ -521,7 +521,7 @@ _HEAVY_MCP_WEIGHTS = {
     "slack": (2400, "Loads messaging & channel tools into every chat"),
     "jira": (2800, "Loads project-tracking tools into every chat"),
     "aws": (3500, "Loads cloud API tools into every chat"),
-    "tokencraft": (450, "Lightweight local telemetry tool"),
+    "tokenwhack": (450, "Lightweight local telemetry tool"),
     "graphify": (500, "Lightweight local code-map tool"),
     "context-mode": (550, "Lightweight local tool-output trimmer"),
     "craft-anything": (1400, "Craft Anything MCP server"),
@@ -586,7 +586,7 @@ def check_swarm_concurrency(
     active_agents_override: Optional[int] = None,
 ) -> dict:
     """Checks hardware-backed OLLAMA_NUM_PARALLEL/OLLAMA_MAX_QUEUE caps and live agy-local queue pressure."""
-    from tokencraft.routing_profiles import get_cloud_overflow, recommended_ollama_concurrency
+    from tokenwhack.routing_profiles import get_cloud_overflow, recommended_ollama_concurrency
 
     mem_gb = float(ram_gb if ram_gb is not None else (check_hardware().get("ram_gb") or 24.0))
     rec = recommended_ollama_concurrency(mem_gb)
@@ -711,7 +711,7 @@ def parse_pmset_battery(pmset_output: str, low_power_mode: Optional[bool] = None
 
 def check_battery_guard(config_path: Optional[str] = None) -> dict:
     """Checks macOS battery <30% or Low Power Mode to protect laptop battery during local Metal runs."""
-    from tokencraft.routing_profiles import (
+    from tokenwhack.routing_profiles import (
         get_active_routing_profile,
         get_battery_step_down,
         step_down_routing_profile,
@@ -782,8 +782,9 @@ def check_editor_config_drift(
     ram_gb: Optional[float] = None,
 ) -> dict:
     """Produces a machine-readable drift report for routing rules, hooks, MCP, and Ollama tuning."""
-    from tokencraft.routing_profiles import (
+    from tokenwhack.routing_profiles import (
         ROUTING_START_MARKER,
+        has_legacy_routing_markers,
         recommended_ollama_concurrency,
         recommended_ollama_keep_alive,
     )
@@ -807,8 +808,10 @@ def check_editor_config_drift(
                 txt = open(fpath, "r", encoding="utf-8", errors="ignore").read()
                 if ROUTING_START_MARKER in txt:
                     items.append({"target": label, "status": "ok", "detail": "Marker block present"})
+                elif has_legacy_routing_markers(txt):
+                    items.append({"target": label, "status": "drifted", "detail": "Legacy routing markers found; run tokenwhack setup --targets global_rules"})
                 else:
-                    items.append({"target": label, "status": "drifted", "detail": "Missing tokencraft routing markers"})
+                    items.append({"target": label, "status": "drifted", "detail": "Missing tokenwhack routing markers"})
             except OSError:
                 items.append({"target": label, "status": "unknown", "detail": "Unreadable"})
 
@@ -1061,8 +1064,9 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     ]
     ollama_env = {k: _get_env_var(k) for k in env_keys}
     hw_for_conc = check_hardware()
-    from tokencraft.kv_cache import discover_kv_cache_dirs
-    from tokencraft.routing_profiles import (
+    from tokenwhack.kv_cache import discover_kv_cache_dirs
+    from tokenwhack.migration import check_legacy_state_dir, get_env_with_legacy
+    from tokenwhack.routing_profiles import (
         get_cloud_overflow_config,
         recommended_ollama_concurrency,
         recommended_ollama_keep_alive,
@@ -1177,7 +1181,7 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     opencode_path = shutil.which("opencode")
     oc_cfg = _read_json(os.path.expanduser("~/.config/opencode/opencode.json")) or {}
     oc_ollama = ((oc_cfg.get("provider") or {}).get("ollama") or {})
-    oc_plugin_path = os.path.expanduser("~/.config/opencode/plugins/opencode-tokencraft.js")
+    oc_plugin_path = os.path.expanduser("~/.config/opencode/plugins/opencode-tokenwhack.js")
     oc_model = oc_cfg.get("model")
     if isinstance(oc_model, dict):
         oc_model_str = f"{oc_model.get('providerID', '')}/{oc_model.get('model', '')}".strip("/")
@@ -1196,7 +1200,7 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     if not opencode["installed"]:
         warnings.append("opencode binary not found in PATH.")
     elif not opencode["telemetry_plugin"]:
-        warnings.append("OpenCode TokenCraft telemetry plugin missing.")
+        warnings.append("OpenCode TokenWhack telemetry plugin missing.")
 
     # 5. Zed
     zed_default = ((zed_cfg.get("agent") or {}).get("default_model") or {})
@@ -1210,7 +1214,10 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     }
 
     # 6. Unified Telemetry DB
-    db_path = os.path.expanduser(os.environ.get("TOKENCRAFT_DB_PATH", "~/.tokencraft/telemetry.db"))
+    db_path = os.path.expanduser(
+        get_env_with_legacy("TOKENWHACK_DB_PATH", "TOKENCRAFT_DB_PATH", "~/.tokenwhack/telemetry.db")
+        or "~/.tokenwhack/telemetry.db"
+    )
     db_exists = os.path.exists(db_path)
     has_events_table = False
     event_count = 0
@@ -1276,9 +1283,13 @@ def check_hybrid_stack(include_mem_sample: bool = True):
     else:
         status = "READY"
 
-    from tokencraft.otel_receiver import REMOTE_SCOPE_NOTE, get_otel_status
-    from tokencraft.routing_profiles import get_auto_preempt
-    from tokencraft.watchdog import get_watchdog_status
+    from tokenwhack.otel_receiver import REMOTE_SCOPE_NOTE, get_otel_status
+    from tokenwhack.routing_profiles import get_auto_preempt
+    from tokenwhack.watchdog import get_watchdog_status
+
+    state_migration = check_legacy_state_dir()
+    if state_migration.get("status") == "both_exist" and state_migration.get("notice"):
+        warnings.append(state_migration["notice"])
 
     otel_status = get_otel_status()
     watchdog_status = get_watchdog_status()
@@ -1291,6 +1302,13 @@ def check_hybrid_stack(include_mem_sample: bool = True):
             f"Watchdog: {len(watchdog_status['active_alerts'])} active stall/loop alert(s)."
         )
 
+    if issues:
+        status = "NEEDS_SETUP"
+    elif warnings:
+        status = "DEGRADED"
+    else:
+        status = "READY"
+
     return {
         "ollama_env": ollama_env,
         "recommended_keep_alive": keep_alive_rec,
@@ -1299,6 +1317,7 @@ def check_hybrid_stack(include_mem_sample: bool = True):
         "opencode": opencode,
         "zed": zed,
         "telemetry_db": telemetry_db,
+        "state_migration": state_migration,
         "memory_thrashing": mem,
         "search_tools": check_search_tools(),
         "mlx_lm": check_mlx_lm(),
@@ -1325,7 +1344,7 @@ def check_hybrid_stack(include_mem_sample: bool = True):
 
 def run_doctor(json_output: bool = False):
     """Runs all checks and prints an actionable diagnosis report."""
-    from tokencraft.routing_profiles import (
+    from tokenwhack.routing_profiles import (
         ROUTING_PROFILES,
         detect_llmfit,
         get_active_routing_profile,
@@ -1378,7 +1397,7 @@ def run_doctor(json_output: bool = False):
         return
 
     print("=" * 60)
-    print("🩺 TokenCraft Doctor: Hybrid Environment Health Check")
+    print("🩺 TokenWhack Doctor: Hybrid Environment Health Check")
     print("=" * 60)
 
     # 1. Hardware
@@ -1512,13 +1531,16 @@ def run_doctor(json_output: bool = False):
         print(f"  {t_icon} Startup context tax: ~{tax.get('total_estimated_tokens', 0):,} tok/turn ({tax.get('mcp_server_count', 0)} MCP servers, {tax.get('rules_estimated_tokens', 0):,} rule tok) [{tax.get('status')}]")
     kv = hybrid.get("kv_cache") or {}
     if kv.get("has_cache"):
-        print(f"  🧹 On-disk KV caches:   {kv.get('total_mb', 0):.2f} MB ({kv.get('file_count', 0)} files) — `tokencraft clean-cache --dry-run`")
+        print(f"  🧹 On-disk KV caches:   {kv.get('total_mb', 0):.2f} MB ({kv.get('file_count', 0)} files) — `tokenwhack clean-cache --dry-run`")
     bg = hybrid.get("battery_guard") or {}
     if bg.get("guard_triggered"):
         print(f"  🔋 Battery guard:       {bg.get('warning')}")
     ed = hybrid.get("editor_drift") or {}
     if ed.get("drifted"):
-        print(f"  📐 Config drift:        {ed.get('drift_count', 0)} item(s) drifted (see `tokencraft doctor --json`)")
+        print(f"  📐 Config drift:        {ed.get('drift_count', 0)} item(s) drifted (see `tokenwhack doctor --json`)")
+    sm = hybrid.get("state_migration") or {}
+    if sm.get("notice"):
+        print(f"  ℹ️  State migration:     {sm['notice']}")
     otel = hybrid.get("otel_receiver") or {}
     if otel:
         o_state = "listening" if otel.get("listening") else ("enabled (stopped)" if otel.get("enabled") else "off")
@@ -1541,7 +1563,7 @@ def run_doctor(json_output: bool = False):
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="TokenCraft Doctor")
+    parser = argparse.ArgumentParser(description="TokenWhack Doctor")
     parser.add_argument("--json", action="store_true", help="Output JSON diagnosis")
     args = parser.parse_args()
     run_doctor(json_output=args.json)

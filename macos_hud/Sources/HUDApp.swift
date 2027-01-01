@@ -11,7 +11,7 @@ enum HUDTab: String, CaseIterable, Identifiable {
 
 @main
 struct HUDApp: App {
-    @StateObject private var service = TokenCraftService()
+    @StateObject private var service = TokenWhackService()
 
     init() {
         let args = CommandLine.arguments
@@ -49,7 +49,7 @@ struct HUDApp: App {
 }
 
 struct HUDPopoverView: View {
-    @ObservedObject var service: TokenCraftService
+    @ObservedObject var service: TokenWhackService
     var boundedScroll: Bool = true
 
     var body: some View {
@@ -60,7 +60,7 @@ struct HUDPopoverView: View {
                     .font(.title2)
                     .foregroundStyle(.blue)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("TokenCraft")
+                    Text("TokenWhack")
                         .font(.headline)
                     Text("Local-First AI Telemetry & Setup")
                         .font(.system(size: 11.5))
@@ -82,7 +82,7 @@ struct HUDPopoverView: View {
                     .tint(.green)
                     .controlSize(.mini)
                     .disabled(service.isDownloadingUpdate)
-                    .help("Download and open TokenCraft v\(updateVer)")
+                    .help("Download and open TokenWhack v\(updateVer)")
                 }
 
                 Button {
@@ -94,7 +94,7 @@ struct HUDPopoverView: View {
                 .buttonStyle(.bordered)
                 .tint(.pink)
                 .controlSize(.mini)
-                .help("Support TokenCraft development")
+                .help("Support TokenWhack development")
 
                 Button {
                     NSApplication.shared.terminate(nil)
@@ -103,7 +103,7 @@ struct HUDPopoverView: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
-                .help("Quit TokenCraft")
+                .help("Quit TokenWhack")
             }
 
             // Fresh-Mac Python3 Guard
@@ -111,7 +111,7 @@ struct HUDPopoverView: View {
                 HStack(spacing: 8) {
                     Image(systemName: "wrench.and.screwdriver.fill")
                         .foregroundStyle(.orange)
-                    Text("Python 3 is required. Install Apple Command Line Tools to enable TokenCraft.")
+                    Text("Python 3 is required. Install Apple Command Line Tools to enable TokenWhack.")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -130,7 +130,7 @@ struct HUDPopoverView: View {
             if service.showOnboarding {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Label("Welcome to TokenCraft", systemImage: "sparkles")
+                        Label("Welcome to TokenWhack", systemImage: "sparkles")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.blue)
                         Spacer()
@@ -151,7 +151,7 @@ struct HUDPopoverView: View {
                         .buttonStyle(.plain)
                     }
 
-                    Text("Read-only scan complete — TokenCraft has not modified any files yet. Every change creates an automatic backup (`tokencraft restore --latest`).")
+                    Text("Read-only scan complete — TokenWhack has not modified any files yet. Every change creates an automatic backup (`tokenwhack restore --latest`).")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
 
@@ -337,7 +337,7 @@ struct HUDPopoverView: View {
                 .foregroundStyle(.secondary)
 
                 Button("Docs") {
-                    if let docsURL = URL(string: "https://theronsmash.github.io/TokenCraft/docs/") {
+                    if let docsURL = URL(string: "https://theronsmash.github.io/TokenWhack/docs/") {
                         NSWorkspace.shared.open(docsURL)
                     }
                 }

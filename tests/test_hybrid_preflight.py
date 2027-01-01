@@ -1,7 +1,7 @@
 import os
 from unittest.mock import patch
-from tokencraft.doctor import check_hybrid_stack, check_memory_thrashing
-from tokencraft.init_project import init_project
+from tokenwhack.doctor import check_hybrid_stack, check_memory_thrashing
+from tokenwhack.init_project import init_project
 
 
 def test_check_hybrid_stack_keys():

@@ -3,12 +3,12 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
-APP_BUNDLE="$DIST_DIR/TokenCraft.app"
+APP_BUNDLE="$DIST_DIR/TokenWhack.app"
 VERSION="0.8.1"
 ARCH="$(uname -m)"
-DMG_PATH="$DIST_DIR/TokenCraft-${VERSION}-${ARCH}.dmg"
-TMP_DMG="/tmp/TokenCraft-${VERSION}-${ARCH}.dmg"
-STAGE_DIR="/tmp/tokencraft-dmg-stage"
+DMG_PATH="$DIST_DIR/TokenWhack-${VERSION}-${ARCH}.dmg"
+TMP_DMG="/tmp/TokenWhack-${VERSION}-${ARCH}.dmg"
+STAGE_DIR="/tmp/tokenwhack-dmg-stage"
 
 if [[ ! -d "$APP_BUNDLE" ]]; then
   "$ROOT_DIR/scripts/build_app.sh"
@@ -17,12 +17,12 @@ fi
 echo "💿 Creating $DMG_PATH..."
 rm -rf "$STAGE_DIR" "$TMP_DMG" "$DMG_PATH"
 mkdir -p "$STAGE_DIR"
-ditto --norsrc --noextattr "$APP_BUNDLE" "$STAGE_DIR/TokenCraft.app"
-xattr -cr "$STAGE_DIR/TokenCraft.app"
+ditto --norsrc --noextattr "$APP_BUNDLE" "$STAGE_DIR/TokenWhack.app"
+xattr -cr "$STAGE_DIR/TokenWhack.app"
 ln -s /Applications "$STAGE_DIR/Applications"
 
 hdiutil create \
-  -volname "TokenCraft" \
+  -volname "TokenWhack" \
   -srcfolder "$STAGE_DIR" \
   -ov \
   -format UDZO \
@@ -42,8 +42,8 @@ if [[ -n "$SIGN_ID" ]]; then
     echo "✅ Notarized and stapled $DMG_PATH"
   else
     echo "ℹ️  Signed DMG. To notarize, store credentials once and re-run with NOTARY_PROFILE:"
-    echo "   xcrun notarytool store-credentials \"tokencraft-notary\" --apple-id <email> --team-id <TEAM_ID> --password <app-specific-password>"
-    echo "   NOTARY_PROFILE=tokencraft-notary ./scripts/package_dmg.sh"
+    echo "   xcrun notarytool store-credentials \"tokenwhack-notary\" --apple-id <email> --team-id <TEAM_ID> --password <app-specific-password>"
+    echo "   NOTARY_PROFILE=tokenwhack-notary ./scripts/package_dmg.sh"
   fi
 fi
 

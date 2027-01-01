@@ -18,8 +18,12 @@ SCOPED_READ_GUARD = (
     "specific line range (offset/limit) needed, or locate line numbers with grep first. "
     "Make the minimal edit and verify.\n\n"
 )
-LEDGER_PATH = os.path.expanduser("~/.tokencraft/local_telemetry.jsonl")
-DB_PATH = os.path.expanduser(os.environ.get("TOKENCRAFT_DB_PATH", "~/.tokencraft/telemetry.db"))
+LEDGER_PATH = os.path.expanduser("~/.tokenwhack/local_telemetry.jsonl")
+DB_PATH = os.path.expanduser(
+    os.environ.get("TOKENWHACK_DB_PATH")
+    or os.environ.get("TOKENCRAFT_DB_PATH")
+    or "~/.tokenwhack/telemetry.db"
+)
 
 try:
     from google.antigravity import LocalOpenAIAgentConfig, CompactionConfig, Agent
@@ -28,7 +32,7 @@ except ImportError:
     HAS_SDK = False
 
 def log_local_run(model: str, prompt_eval_count: int, eval_count: int, duration_s: float, target_dir: str):
-    """Appends local token telemetry to the TokenCraft SQLite DB and JSONL ledger."""
+    """Appends local token telemetry to the TokenWhack SQLite DB and JSONL ledger."""
     tok_s = round(eval_count / duration_s, 1) if duration_s > 0 else 0
     total_tokens = prompt_eval_count + eval_count
     try:

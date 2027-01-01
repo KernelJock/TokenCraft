@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TokenCraft: Local-First AI Telemetry Cockpit & Hardware Calibration CLI."""
+"""TokenWhack: Local-First AI Telemetry Cockpit & Hardware Calibration CLI."""
 
 import argparse
 import sys
@@ -13,14 +13,15 @@ real_bin_dir = os.path.dirname(os.path.realpath(__file__))
 project_root = os.path.dirname(real_bin_dir)
 sys.path.insert(0, project_root)
 
-from tokencraft.doctor import run_doctor
-from tokencraft.init_project import init_project, print_init_report
-from tokencraft.setup_env import apply_setup, inspect_setup_targets, scan_local_repos
+from tokenwhack.doctor import run_doctor
+from tokenwhack.init_project import init_project, print_init_report
+from tokenwhack.migration import migrate_legacy_state_dir
+from tokenwhack.setup_env import apply_setup, inspect_setup_targets, scan_local_repos
 
 def main():
     parser = argparse.ArgumentParser(
-        prog="tokencraft",
-        description="TokenCraft: Local-First AI Telemetry Cockpit & Environment Calibration"
+        prog="tokenwhack",
+        description="TokenWhack: Local-First AI Telemetry Cockpit & Environment Calibration"
     )
     subparsers = parser.add_subparsers(dest="command", help="Available subcommands")
 
@@ -147,13 +148,13 @@ def main():
     sub_wd.add_argument("--enabled", choices=["on", "off"], default=None)
     sub_wd.add_argument("--json", action="store_true")
 
-    # export / apply shareable tokencraft.json
-    sub_exp = subparsers.add_parser("export", help="Export a shareable zero-secret tokencraft.json workspace profile")
+    # export / apply shareable tokenwhack.json
+    sub_exp = subparsers.add_parser("export", help="Export a shareable zero-secret tokenwhack.json workspace profile")
     sub_exp.add_argument("path", nargs="?", default=".")
     sub_exp.add_argument("--out", type=str, default=None)
     sub_exp.add_argument("--json", action="store_true")
 
-    sub_app = subparsers.add_parser("apply", help="Apply a shareable tokencraft.json workspace profile")
+    sub_app = subparsers.add_parser("apply", help="Apply a shareable tokenwhack.json workspace profile")
     sub_app.add_argument("path", nargs="?", default=".")
     sub_app.add_argument("--file", type=str, default=None)
     sub_app.add_argument("--dry-run", action="store_true")
@@ -175,7 +176,7 @@ def main():
     sub_models.add_argument("--json", action="store_true")
 
     # update-tools
-    sub_update = subparsers.add_parser("update-tools", help="Refresh registries and upgrade installed TokenCraft-managed CLI tools")
+    sub_update = subparsers.add_parser("update-tools", help="Refresh registries and upgrade installed TokenWhack-managed CLI tools")
     sub_update.add_argument("--dry-run", action="store_true", help="Refresh registries and print upgrade commands without running them")
     sub_update.add_argument("--json", action="store_true")
 
@@ -183,7 +184,7 @@ def main():
     sub_cp = subparsers.add_parser("checkpoint", help="Create, list, or restore detached git checkpoints (zero log/stash pollution)")
     sub_cp.add_argument("path", nargs="?", default=".", help="Repository path (default: current directory)")
     sub_cp.add_argument("--message", type=str, default=None, help="Optional checkpoint message")
-    sub_cp.add_argument("--list", action="store_true", help="List detached TokenCraft checkpoints")
+    sub_cp.add_argument("--list", action="store_true", help="List detached TokenWhack checkpoints")
     sub_cp.add_argument("--restore", nargs="?", const="latest", default=None, help="Restore latest or named checkpoint ref")
     sub_cp.add_argument("--json", action="store_true")
 
@@ -213,6 +214,10 @@ def main():
 
     args = parser.parse_args()
 
+    migration = migrate_legacy_state_dir(dry_run=bool(getattr(args, "dry_run", False)))
+    if migration.get("notice") and not getattr(args, "json", False):
+        print(f"ℹ️  {migration['notice']}", file=sys.stderr)
+
     if args.command == "doctor":
         run_doctor(json_output=args.json)
     elif args.command == "init":
@@ -230,7 +235,7 @@ def main():
             print_init_report(report)
     elif args.command == "audit":
         import json
-        from tokencraft.audit import collect_audit, print_audit_report
+        from tokenwhack.audit import collect_audit, print_audit_report
         data = collect_audit(window=args.window, session_id=args.session, explicit_path=args.path)
         if not data:
             if args.json:
@@ -243,15 +248,15 @@ def main():
         else:
             print_audit_report(data)
     elif args.command == "dashboard":
-        from tokencraft.audit import collect_audit
-        from tokencraft.dashboard import generate_dashboard_html
+        from tokenwhack.audit import collect_audit
+        from tokenwhack.dashboard import generate_dashboard_html
         data = collect_audit(window=args.window, session_id=args.session)
         if not data:
             print("❌ Error: No transcript found. Provide --session.")
             sys.exit(1)
         slug = data.get("window", "session") if data.get("window") != "session" else data.get("session_id", "unknown")
         out_path = args.out or os.path.expanduser(
-            f"~/.gemini/antigravity/brain/{slug}/tokencraft_dashboard.html"
+            f"~/.gemini/antigravity/brain/{slug}/tokenwhack_dashboard.html"
         )
         generate_dashboard_html(data, output_path=out_path)
         print(f"✅ Dashboard generated at: {out_path}")
@@ -272,15 +277,15 @@ def main():
         print(json.dumps(res, indent=2))
     elif args.command == "benchmark":
         import json
-        from tokencraft.benchmark import run_benchmark
+        from tokenwhack.benchmark import run_benchmark
         print(json.dumps(run_benchmark(model=args.model, num_ctx=args.ctx), indent=2))
     elif args.command == "unload":
         import json
-        from tokencraft.benchmark import unload_active_model
+        from tokenwhack.benchmark import unload_active_model
         print(json.dumps(unload_active_model(), indent=2))
     elif args.command == "preempt":
         import json
-        from tokencraft.benchmark import preempt_competing_runtimes
+        from tokenwhack.benchmark import preempt_competing_runtimes
         res = preempt_competing_runtimes(target=args.target, dry_run=args.dry_run)
         if args.json:
             print(json.dumps(res, indent=2))
@@ -288,19 +293,19 @@ def main():
             print(res.get("message", "Done."))
     elif args.command == "set-preempt":
         import json
-        from tokencraft.routing_profiles import set_auto_preempt
+        from tokenwhack.routing_profiles import set_auto_preempt
         res = set_auto_preempt(args.state == "on")
         print(json.dumps(res, indent=2))
     elif args.command == "mlx-serve":
         import json
-        from tokencraft.benchmark import (
+        from tokenwhack.benchmark import (
             build_mlx_serve_command,
             control_mlx_service,
             preempt_competing_runtimes,
             write_mlx_launchd_plist,
         )
-        from tokencraft.doctor import check_hardware
-        from tokencraft.routing_profiles import get_auto_preempt
+        from tokenwhack.doctor import check_hardware
+        from tokenwhack.routing_profiles import get_auto_preempt
         hw = check_hardware()
         if args.service:
             svc_res = control_mlx_service(args.service, ram_gb=float(hw.get("ram_gb") or 24.0))
@@ -346,7 +351,7 @@ def main():
                     print(f"Wrote LaunchAgent plist: {plan['plist']['plist_path']}")
     elif args.command == "toggle-mcp":
         import json
-        from tokencraft.setup_env import toggle_mcp_server
+        from tokenwhack.setup_env import toggle_mcp_server
         res = toggle_mcp_server(args.editor, args.server, disabled=args.disable)
         if args.json:
             print(json.dumps(res, indent=2))
@@ -359,7 +364,7 @@ def main():
                 sys.exit(1)
     elif args.command == "mcp-profile":
         import json
-        from tokencraft.setup_env import apply_mcp_profile
+        from tokenwhack.setup_env import apply_mcp_profile
         res = apply_mcp_profile(args.profile, editor=args.editor, dry_run=args.dry_run)
         if args.json:
             print(json.dumps(res, indent=2))
@@ -368,7 +373,7 @@ def main():
             print(f"{verb} MCP profile '{res['profile']}' ({len(res.get('enabled', []))} enabled, {len(res.get('disabled', []))} disabled)")
     elif args.command == "clean-cache":
         import json
-        from tokencraft.kv_cache import clean_kv_caches
+        from tokenwhack.kv_cache import clean_kv_caches
         res = clean_kv_caches(dry_run=args.dry_run)
         if args.json:
             print(json.dumps(res, indent=2))
@@ -376,15 +381,15 @@ def main():
             print(res.get("message", "Done."))
     elif args.command == "set-cloud-overflow":
         import json
-        from tokencraft.routing_profiles import set_cloud_overflow
+        from tokenwhack.routing_profiles import set_cloud_overflow
         print(json.dumps(set_cloud_overflow(args.state == "on", overflow_model=args.model, provider=args.provider), indent=2))
     elif args.command == "set-battery-guard":
         import json
-        from tokencraft.routing_profiles import set_battery_step_down
+        from tokenwhack.routing_profiles import set_battery_step_down
         print(json.dumps(set_battery_step_down(args.state == "on"), indent=2))
     elif args.command == "otel":
         import json
-        from tokencraft.otel_receiver import disable_otel, enable_otel, get_otel_status, start_otel_server
+        from tokenwhack.otel_receiver import disable_otel, enable_otel, get_otel_status, start_otel_server
         if args.action == "enable":
             res = enable_otel(dry_run=args.dry_run, force=args.force, port=args.port)
             print(json.dumps(res, indent=2))
@@ -404,7 +409,7 @@ def main():
                 print(f"  Events (24h): {st['otel_events_24h']} OTel / {st['fallback_events_24h']} fallback")
     elif args.command == "watchdog":
         import json
-        from tokencraft.watchdog import (
+        from tokenwhack.watchdog import (
             configure_watchdog,
             dismiss_watchdog_alert,
             get_watchdog_status,
@@ -432,8 +437,8 @@ def main():
             print(json.dumps(get_watchdog_status(), indent=2))
     elif args.command == "export":
         import json
-        from tokencraft.doctor import check_hardware
-        from tokencraft.workspace_profile import export_workspace_profile
+        from tokenwhack.doctor import check_hardware
+        from tokenwhack.workspace_profile import export_workspace_profile
         hw = check_hardware()
         res = export_workspace_profile(args.path, out_path=args.out, ram_gb=float(hw.get("ram_gb") or 24.0))
         if args.json:
@@ -445,11 +450,13 @@ def main():
             sys.exit(1)
     elif args.command == "apply":
         import json
-        from tokencraft.workspace_profile import apply_workspace_profile
+        from tokenwhack.workspace_profile import apply_workspace_profile
         res = apply_workspace_profile(args.path, profile_path=args.file, dry_run=args.dry_run)
         if args.json:
             print(json.dumps(res, indent=2))
         elif res.get("ok"):
+            if res.get("deprecation_note"):
+                print(f"⚠️  {res['deprecation_note']}", file=sys.stderr)
             for line in res.get("actions", []):
                 print(f"  • {line}")
         else:
@@ -459,17 +466,17 @@ def main():
             sys.exit(1)
     elif args.command == "set-ctx":
         import json
-        from tokencraft.benchmark import set_context_preset
+        from tokenwhack.benchmark import set_context_preset
         print(json.dumps(set_context_preset(args.preset), indent=2))
     elif args.command == "set-routing":
         import json
-        from tokencraft.setup_env import set_routing_profile
+        from tokenwhack.setup_env import set_routing_profile
         res = set_routing_profile(args.profile)
         print(json.dumps(res, indent=2))
     elif args.command == "models":
         import json
-        from tokencraft.doctor import check_agy_local, check_hardware, check_ollama
-        from tokencraft.routing_profiles import get_model_recommendations, recommend_routing_profile
+        from tokenwhack.doctor import check_agy_local, check_hardware, check_ollama
+        from tokenwhack.routing_profiles import get_model_recommendations, recommend_routing_profile
         hw = check_hardware()
         ollama = check_ollama()
         agy = check_agy_local()
@@ -501,7 +508,7 @@ def main():
             print(f"\nRecommended routing: {routing_rec['profile']} (<={routing_rec['max_files']} files) — {routing_rec['reason']}")
     elif args.command == "update-tools":
         import json
-        from tokencraft.setup_env import update_tools
+        from tokenwhack.setup_env import update_tools
         res = update_tools(dry_run=args.dry_run)
         if args.json:
             print(json.dumps(res, indent=2))
@@ -515,13 +522,13 @@ def main():
                 print("No brew/uv managed tools found to upgrade.")
     elif args.command == "checkpoint":
         import json
-        from tokencraft.setup_env import create_git_checkpoint, list_git_checkpoints, restore_git_checkpoint
+        from tokenwhack.setup_env import create_git_checkpoint, list_git_checkpoints, restore_git_checkpoint
         if args.list:
             cps = list_git_checkpoints(args.path)
             if args.json:
                 print(json.dumps({"checkpoints": cps}, indent=2))
             elif not cps:
-                print("No detached TokenCraft checkpoints found.")
+                print("No detached TokenWhack checkpoints found.")
             else:
                 for cp in cps:
                     print(f"  • {cp['commit']}  {cp['ref']}  {cp['message']}")
@@ -549,13 +556,13 @@ def main():
                     sys.exit(1)
     elif args.command == "restore":
         import json
-        from tokencraft.backup import list_backups, restore_backup
+        from tokenwhack.backup import list_backups, restore_backup
         if args.list:
             snaps = list_backups()
             if args.json:
                 print(json.dumps({"backups": snaps}, indent=2))
             elif not snaps:
-                print("No TokenCraft backup snapshots found.")
+                print("No TokenWhack backup snapshots found.")
             else:
                 for s in snaps:
                     print(f"  • {s['id']}  ({s['file_count']} file(s))")
@@ -574,7 +581,7 @@ def main():
                 sys.exit(1)
     elif args.command == "git-init":
         import json
-        from tokencraft.setup_env import init_git_repo
+        from tokenwhack.setup_env import init_git_repo
         res = init_git_repo(args.path)
         if args.json:
             print(json.dumps(res, indent=2))
@@ -588,7 +595,7 @@ def main():
                 sys.exit(1)
     elif args.command == "db-maint":
         import json
-        from tokencraft.db import TelemetryDB
+        from tokenwhack.db import TelemetryDB
         db = TelemetryDB()
         out = {}
         if args.export:

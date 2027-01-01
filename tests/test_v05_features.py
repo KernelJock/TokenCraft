@@ -1,18 +1,18 @@
-"""Unit tests for TokenCraft v0.5.0 features (no HTTP proxy)."""
+"""Unit tests for TokenWhack v0.5.0 features (no HTTP proxy)."""
 
 import json
 import os
 import plistlib
 from unittest.mock import MagicMock, patch
 
-from tokencraft.benchmark import (
+from tokenwhack.benchmark import (
     build_mlx_serve_command,
     preempt_competing_runtimes,
     write_mlx_launchd_plist,
 )
-from tokencraft.doctor import check_startup_context_tax
-from tokencraft.routing_profiles import get_auto_preempt, set_auto_preempt
-from tokencraft.setup_env import apply_setup, inspect_setup_targets, toggle_mcp_server
+from tokenwhack.doctor import check_startup_context_tax
+from tokenwhack.routing_profiles import get_auto_preempt, set_auto_preempt
+from tokenwhack.setup_env import apply_setup, inspect_setup_targets, toggle_mcp_server
 
 
 def test_auto_preempt_config_roundtrip(tmp_path):
@@ -28,7 +28,7 @@ def test_auto_preempt_config_roundtrip(tmp_path):
 
 def test_preempt_competing_runtimes_dry_run():
     fake_ollama = {"running": True, "active_model": "gemma4-26b-24k:latest", "models": []}
-    with patch("tokencraft.benchmark.check_ollama", return_value=fake_ollama):
+    with patch("tokenwhack.benchmark.check_ollama", return_value=fake_ollama):
         res = preempt_competing_runtimes(target="mlx", dry_run=True)
     assert res["ok"] is True
     assert res["dry_run"] is True
@@ -45,10 +45,10 @@ def test_preempt_competing_runtimes_unloads_ollama_and_stops_mlx():
 
     fake_pgrep = MagicMock(returncode=0, stdout="12345\n")
 
-    with patch("tokencraft.benchmark.check_ollama", return_value=fake_ollama), \
-         patch("tokencraft.benchmark._find_lms_cli", return_value=None), \
-         patch("tokencraft.benchmark.urllib.request.urlopen", return_value=fake_resp) as mock_open, \
-         patch("tokencraft.benchmark.subprocess.run", side_effect=[fake_pgrep, MagicMock(returncode=0), MagicMock(returncode=1, stdout="")]) as mock_run:
+    with patch("tokenwhack.benchmark.check_ollama", return_value=fake_ollama), \
+         patch("tokenwhack.benchmark._find_lms_cli", return_value=None), \
+         patch("tokenwhack.benchmark.urllib.request.urlopen", return_value=fake_resp) as mock_open, \
+         patch("tokenwhack.benchmark.subprocess.run", side_effect=[fake_pgrep, MagicMock(returncode=0), MagicMock(returncode=1, stdout="")]) as mock_run:
         res = preempt_competing_runtimes(target="all", dry_run=False)
 
     assert res["ok"] is True
@@ -79,7 +79,7 @@ def test_build_mlx_serve_command_tiers():
 
 
 def test_write_mlx_launchd_plist(tmp_path):
-    plist_file = tmp_path / "com.tokencraft.mlx.plist"
+    plist_file = tmp_path / "com.tokenwhack.mlx.plist"
     res = write_mlx_launchd_plist(
         model="mlx-community/Qwen2.5-Coder-14B-Instruct-4bit",
         num_ctx=24576,
@@ -91,7 +91,7 @@ def test_write_mlx_launchd_plist(tmp_path):
     assert plist_file.exists()
     with open(plist_file, "rb") as f:
         data = plistlib.load(f)
-    assert data["Label"] == "com.tokencraft.mlx"
+    assert data["Label"] == "com.tokenwhack.mlx"
     assert "--max-kv-size" in data["ProgramArguments"]
     assert "24576" in data["ProgramArguments"]
     assert data["RunAtLoad"] is False
@@ -102,7 +102,7 @@ def test_local_embeddings_target_and_dry_run():
     ids = [t["id"] for t in inspected["targets"]]
     assert "local_embeddings" in ids
 
-    with patch("tokencraft.setup_env.shutil.which", return_value="/opt/homebrew/bin/ollama"):
+    with patch("tokenwhack.setup_env.shutil.which", return_value="/opt/homebrew/bin/ollama"):
         res = apply_setup(["local_embeddings"], dry_run=True)
     assert res["dry_run"] is True
     assert any(item["target"] == "local_embeddings" for item in res["applied"])

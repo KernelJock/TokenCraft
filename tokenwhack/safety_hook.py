@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TokenCraft Destructive-Command Safety Guard (`PreToolUse` hook).
+"""TokenWhack Destructive-Command Safety Guard (`PreToolUse` hook).
 
 Reads a tool-call JSON payload on stdin and blocks catastrophic shell commands
 (e.g., `rm -rf ~`, `rm -rf /`, `git push --force`, `git reset --hard`,
@@ -28,7 +28,7 @@ _BLOCK_RULES = [
     ),
     (
         re.compile(r"\bgit\s+reset\s+--hard\b"),
-        "Blocked `git reset --hard` to protect uncommitted work. Create a TokenCraft Checkpoint first.",
+        "Blocked `git reset --hard` to protect uncommitted work. Create a TokenWhack Checkpoint first.",
     ),
     (
         re.compile(r"\bgit\s+clean\s+-(?:[a-zA-Z]*f[a-zA-Z]*[dx]|[a-zA-Z]*[dx][a-zA-Z]*f)\b"),

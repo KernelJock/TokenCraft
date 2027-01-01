@@ -15,17 +15,19 @@ import threading
 from typing import Any, Dict, List, Optional, Tuple
 import urllib.request
 
-from tokencraft.backup import snapshot_file
-from tokencraft.db import DB_PATH, TelemetryDB
-from tokencraft.routing_profiles import load_config, save_config
+from tokenwhack.backup import snapshot_file
+from tokenwhack.db import DB_PATH, TelemetryDB
+from tokenwhack.routing_profiles import load_config, save_config
 
 OTEL_HOST = "127.0.0.1"
 DEFAULT_OTEL_PORT = 4318
 FALLBACK_OTEL_PORT = 14318
-OTEL_STATE_PATH = os.path.expanduser("~/.tokencraft/otel_state.json")
-OTEL_PLIST_PATH = os.path.expanduser("~/Library/LaunchAgents/com.tokencraft.otel.plist")
-TOML_OTEL_START = "# >>> tokencraft:otel:start >>>"
-TOML_OTEL_END = "# <<< tokencraft:otel:end <<<"
+OTEL_STATE_PATH = os.path.expanduser("~/.tokenwhack/otel_state.json")
+OTEL_PLIST_PATH = os.path.expanduser("~/Library/LaunchAgents/com.tokenwhack.otel.plist")
+TOML_OTEL_START = "# >>> tokenwhack:otel:start >>>"
+TOML_OTEL_END = "# <<< tokenwhack:otel:end <<<"
+LEGACY_TOML_OTEL_START = "# >>> tokencraft:otel:start >>>"
+LEGACY_TOML_OTEL_END = "# <<< tokencraft:otel:end <<<"
 REMOTE_SCOPE_NOTE = (
     "Remote cloud-sandboxed agents (e.g., Codex Cloud, Claude Code Cloud) run off-device "
     "and are outside local telemetry scope."
@@ -56,7 +58,7 @@ def select_otel_port(
 ) -> Dict[str, Any]:
     """Selects 127.0.0.1:preferred or falls back cleanly if busy (e.g., Datadog/Langfuse/Phoenix)."""
     if host != OTEL_HOST:
-        raise ValueError("TokenCraft OTLP receiver only binds to 127.0.0.1")
+        raise ValueError("TokenWhack OTLP receiver only binds to 127.0.0.1")
     if not _is_port_busy(preferred, host=host):
         return {
             "host": OTEL_HOST,
@@ -287,7 +289,7 @@ def _make_handler(db: TelemetryDB, active_port: int):
 
         def do_GET(self) -> None:  # noqa: N802
             if self.path.split("?", 1)[0] == "/health":
-                self._send_json(200, {"ok": True, "service": "tokencraft-otel", "host": OTEL_HOST, "port": active_port})
+                self._send_json(200, {"ok": True, "service": "tokenwhack-otel", "host": OTEL_HOST, "port": active_port})
                 return
             self._send_json(404, {"error": "not found"})
 
@@ -390,10 +392,10 @@ def _is_localhost_endpoint(url: str) -> bool:
 
 
 def _write_otel_plist(port: int, plist_path: str) -> None:
-    exe = shutil.which("tokencraft") or os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "bin", "tokencraft"))
+    exe = shutil.which("tokenwhack") or os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "bin", "tokenwhack"))
     os.makedirs(os.path.dirname(plist_path), exist_ok=True)
     data = {
-        "Label": "com.tokencraft.otel",
+        "Label": "com.tokenwhack.otel",
         "ProgramArguments": [sys.executable, exe, "otel", "serve", "--port", str(int(port))],
         "RunAtLoad": True,
         "KeepAlive": False,
@@ -415,9 +417,9 @@ def enable_otel(
 ) -> Dict[str, Any]:
     """Wires detected clients to localhost OTLP/HTTP JSON with atomic backups and privacy guardrails."""
     home = home_dir or os.path.expanduser("~")
-    st_path = state_path or (os.path.join(home, ".tokencraft", "otel_state.json") if home_dir else OTEL_STATE_PATH)
-    pl_path = plist_path or (os.path.join(home, "Library", "LaunchAgents", "com.tokencraft.otel.plist") if home_dir else OTEL_PLIST_PATH)
-    cfg_path = config_path or (os.path.join(home, ".tokencraft", "config.json") if home_dir else None)
+    st_path = state_path or (os.path.join(home, ".tokenwhack", "otel_state.json") if home_dir else OTEL_STATE_PATH)
+    pl_path = plist_path or (os.path.join(home, "Library", "LaunchAgents", "com.tokenwhack.otel.plist") if home_dir else OTEL_PLIST_PATH)
+    cfg_path = config_path or (os.path.join(home, ".tokenwhack", "config.json") if home_dir else None)
 
     port_info = select_otel_port(preferred=port)
     active_port = port_info["port"]
@@ -462,7 +464,12 @@ def enable_otel(
     codex_toml = os.path.join(codex_dir, "config.toml")
     if os.path.isdir(codex_dir) or os.path.exists(codex_toml):
         existing_txt = open(codex_toml, "r", encoding="utf-8").read() if os.path.exists(codex_toml) else ""
-        has_custom = ("otel" in existing_txt.lower() and TOML_OTEL_START not in existing_txt and "127.0.0.1" not in existing_txt)
+        has_custom = (
+            "otel" in existing_txt.lower()
+            and TOML_OTEL_START not in existing_txt
+            and LEGACY_TOML_OTEL_START not in existing_txt
+            and "127.0.0.1" not in existing_txt
+        )
         if has_custom and not force:
             skipped.append("codex: preserving existing custom OTel configuration")
         else:
@@ -477,6 +484,9 @@ def enable_otel(
             ])
             if TOML_OTEL_START in existing_txt and TOML_OTEL_END in existing_txt:
                 pat = re.compile(re.escape(TOML_OTEL_START) + r".*?" + re.escape(TOML_OTEL_END), re.DOTALL)
+                new_txt = pat.sub(block, existing_txt, count=1)
+            elif LEGACY_TOML_OTEL_START in existing_txt and LEGACY_TOML_OTEL_END in existing_txt:
+                pat = re.compile(re.escape(LEGACY_TOML_OTEL_START) + r".*?" + re.escape(LEGACY_TOML_OTEL_END), re.DOTALL)
                 new_txt = pat.sub(block, existing_txt, count=1)
             elif existing_txt.strip():
                 new_txt = existing_txt.rstrip() + "\n\n" + block + "\n"
@@ -505,7 +515,7 @@ def enable_otel(
             skipped.append(f"opencode: preserving existing OTel endpoint ({existing_oc_ep})")
         else:
             oc_data["otel"] = {
-                "_managed_by": "tokencraft",
+                "_managed_by": "tokenwhack",
                 "enabled": True,
                 "protocol": "http/json",
                 "endpoint": endpoint,
@@ -564,10 +574,10 @@ def disable_otel(
     config_path: Optional[str] = None,
     plist_path: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Removes only TokenCraft-managed OTel keys/blocks and stops the local receiver LaunchAgent."""
+    """Removes only TokenWhack-managed OTel keys/blocks and stops the local receiver LaunchAgent."""
     home = home_dir or os.path.expanduser("~")
-    pl_path = plist_path or (os.path.join(home, "Library", "LaunchAgents", "com.tokencraft.otel.plist") if home_dir else OTEL_PLIST_PATH)
-    cfg_path = config_path or (os.path.join(home, ".tokencraft", "config.json") if home_dir else None)
+    pl_path = plist_path or (os.path.join(home, "Library", "LaunchAgents", "com.tokenwhack.otel.plist") if home_dir else OTEL_PLIST_PATH)
+    cfg_path = config_path or (os.path.join(home, ".tokenwhack", "config.json") if home_dir else None)
     updated: List[str] = []
 
     claude_settings = os.path.join(home, ".claude", "settings.json")
@@ -599,15 +609,17 @@ def disable_otel(
     if os.path.exists(codex_toml):
         try:
             txt = open(codex_toml, "r", encoding="utf-8").read()
-            if TOML_OTEL_START in txt and TOML_OTEL_END in txt:
-                pat = re.compile(r"\n?" + re.escape(TOML_OTEL_START) + r".*?" + re.escape(TOML_OTEL_END) + r"\n?", re.DOTALL)
-                new_txt = pat.sub("\n", txt).strip()
-                new_txt = (new_txt + "\n") if new_txt else ""
-                if not dry_run:
-                    snapshot_file(codex_toml, backup_root=backup_root)
-                    with open(codex_toml, "w", encoding="utf-8") as f:
-                        f.write(new_txt)
-                updated.append(codex_toml)
+            for start_m, end_m in ((TOML_OTEL_START, TOML_OTEL_END), (LEGACY_TOML_OTEL_START, LEGACY_TOML_OTEL_END)):
+                if start_m in txt and end_m in txt:
+                    pat = re.compile(r"\n?" + re.escape(start_m) + r".*?" + re.escape(end_m) + r"\n?", re.DOTALL)
+                    new_txt = pat.sub("\n", txt).strip()
+                    new_txt = (new_txt + "\n") if new_txt else ""
+                    if not dry_run:
+                        snapshot_file(codex_toml, backup_root=backup_root)
+                        with open(codex_toml, "w", encoding="utf-8") as f:
+                            f.write(new_txt)
+                    updated.append(codex_toml)
+                    break
         except Exception:
             pass
 
@@ -616,7 +628,7 @@ def disable_otel(
         try:
             oc_data = json.loads(open(oc_cfg, "r", encoding="utf-8").read() or "{}")
             otel_block = oc_data.get("otel")
-            if isinstance(otel_block, dict) and otel_block.get("_managed_by") == "tokencraft":
+            if isinstance(otel_block, dict) and otel_block.get("_managed_by") in ("tokenwhack", "tokencraft"):
                 oc_data.pop("otel", None)
                 if not dry_run:
                     snapshot_file(oc_cfg, backup_root=backup_root)

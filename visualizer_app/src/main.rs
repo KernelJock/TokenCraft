@@ -54,7 +54,7 @@ impl App {
     fn fetch_events(&self, _db_path: &PathBuf) -> Result<Vec<TelemetryEvent>, rusqlite::Error> {
         // Expand ~ to the actual home directory
         let home = std::env::var("HOME").expect("Could not find HOME directory");
-        let full_path = PathBuf::from(home).join(".tokencraft/telemetry.db");
+        let full_path = PathBuf::from(home).join(".tokenwhack/telemetry.db");
 
         let conn = Connection::open(full_path)?;
 
@@ -217,7 +217,7 @@ fn ui(f: &mut Frame, app: &App) {
         .split(f.size());
 
     // Title
-    let title = Paragraph::new(" TokenCraft Telemetry Monitor (Press 'q' to quit) ")
+    let title = Paragraph::new(" TokenWhack Telemetry Monitor (Press 'q' to quit) ")
         .style(
             Style::default()
                 .fg(Color::Cyan)

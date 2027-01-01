@@ -4,15 +4,15 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HUD_DIR="$ROOT_DIR/macos_hud"
 DIST_DIR="$ROOT_DIR/dist"
-APP_BUNDLE="$DIST_DIR/TokenCraft.app"
-STAGE_APP="/tmp/tokencraft-app-stage/TokenCraft.app"
+APP_BUNDLE="$DIST_DIR/TokenWhack.app"
+STAGE_APP="/tmp/tokenwhack-app-stage/TokenWhack.app"
 
-echo "🔨 Building TokenCraftHUD (release)..."
+echo "🔨 Building TokenWhackHUD (release)..."
 cd "$HUD_DIR"
-SCRATCH_DIR="/tmp/tokencraft-hud-build"
+SCRATCH_DIR="/tmp/tokenwhack-hud-build"
 swift build -c release --build-system native --scratch-path "$SCRATCH_DIR"
 
-BIN_PATH="$(swift build -c release --build-system native --scratch-path "$SCRATCH_DIR" --show-bin-path)/TokenCraftHUD"
+BIN_PATH="$(swift build -c release --build-system native --scratch-path "$SCRATCH_DIR" --show-bin-path)/TokenWhackHUD"
 if [[ ! -f "$BIN_PATH" ]]; then
   echo "❌ Build succeeded but binary not found at $BIN_PATH"
   exit 1
@@ -21,10 +21,10 @@ fi
 echo "📦 Packaging $APP_BUNDLE (staging in /tmp)..."
 rm -rf "$STAGE_APP"
 mkdir -p "$STAGE_APP/Contents/MacOS"
-mkdir -p "$STAGE_APP/Contents/Resources/tokencraft_cli/bin"
+mkdir -p "$STAGE_APP/Contents/Resources/tokenwhack_cli/bin"
 
-cp "$BIN_PATH" "$STAGE_APP/Contents/MacOS/TokenCraft"
-chmod +x "$STAGE_APP/Contents/MacOS/TokenCraft"
+cp "$BIN_PATH" "$STAGE_APP/Contents/MacOS/TokenWhack"
+chmod +x "$STAGE_APP/Contents/MacOS/TokenWhack"
 
 # Copy AppIcon.icns if present
 if [[ -f "$HUD_DIR/AppIcon.icns" ]]; then
@@ -32,11 +32,11 @@ if [[ -f "$HUD_DIR/AppIcon.icns" ]]; then
 fi
 
 # Bundle Python CLI + package so the app works standalone for general users
-cp "$ROOT_DIR/bin/tokencraft" "$STAGE_APP/Contents/Resources/tokencraft_cli/bin/tokencraft"
-chmod +x "$STAGE_APP/Contents/Resources/tokencraft_cli/bin/tokencraft"
-cp -R "$ROOT_DIR/tokencraft" "$STAGE_APP/Contents/Resources/tokencraft_cli/tokencraft"
-cp -R "$ROOT_DIR/templates" "$STAGE_APP/Contents/Resources/tokencraft_cli/templates"
-find "$STAGE_APP/Contents/Resources/tokencraft_cli" -name "__pycache__" -type d -exec rm -rf {} +
+cp "$ROOT_DIR/bin/tokenwhack" "$STAGE_APP/Contents/Resources/tokenwhack_cli/bin/tokenwhack"
+chmod +x "$STAGE_APP/Contents/Resources/tokenwhack_cli/bin/tokenwhack"
+cp -R "$ROOT_DIR/tokenwhack" "$STAGE_APP/Contents/Resources/tokenwhack_cli/tokenwhack"
+cp -R "$ROOT_DIR/templates" "$STAGE_APP/Contents/Resources/tokenwhack_cli/templates"
+find "$STAGE_APP/Contents/Resources/tokenwhack_cli" -name "__pycache__" -type d -exec rm -rf {} +
 
 cat > "$STAGE_APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -46,17 +46,17 @@ cat > "$STAGE_APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleExecutable</key>
-  <string>TokenCraft</string>
+  <string>TokenWhack</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
-  <string>com.tokencraft.hud</string>
+  <string>com.tokenwhack.hud</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>TokenCraft</string>
+  <string>TokenWhack</string>
   <key>CFBundleDisplayName</key>
-  <string>TokenCraft</string>
+  <string>TokenWhack</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -68,7 +68,7 @@ cat > "$STAGE_APP/Contents/Info.plist" <<'PLIST'
   <key>LSUIElement</key>
   <true/>
   <key>NSDocumentsFolderUsageDescription</key>
-  <string>TokenCraft scans local Git repositories in Documents to check and configure agent routing rules.</string>
+  <string>TokenWhack scans local Git repositories in Documents to check and configure agent routing rules.</string>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>

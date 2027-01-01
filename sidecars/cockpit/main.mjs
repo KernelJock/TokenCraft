@@ -1,8 +1,8 @@
 /**
- * TokenCraft Sidecar Service
+ * TokenWhack Sidecar Service
  *
- * Hosts local Web UI for Antigravity's auxiliary side pane (sidecar://tokencraft/cockpit/).
- * Interfaces with TokenCraft audit and doctor engines.
+ * Hosts local Web UI for Antigravity's auxiliary side pane (sidecar://tokenwhack/cockpit/).
+ * Interfaces with TokenWhack audit and doctor engines.
  */
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -16,7 +16,7 @@ const app = new SidecarApp();
 
 function getTelemetryJson() {
   try {
-    const stdout = execFileSync('python3', ['-m', 'tokencraft.audit', '--json'], {
+    const stdout = execFileSync('python3', ['-m', 'tokenwhack.audit', '--json'], {
       cwd: projectRoot,
       encoding: 'utf-8',
       timeout: 5000,
@@ -29,7 +29,7 @@ function getTelemetryJson() {
 
 function getDoctorJson() {
   try {
-    const stdout = execFileSync('python3', ['-m', 'tokencraft.doctor', '--json'], {
+    const stdout = execFileSync('python3', ['-m', 'tokenwhack.doctor', '--json'], {
       cwd: projectRoot,
       encoding: 'utf-8',
       timeout: 5000,
@@ -43,8 +43,8 @@ function getDoctorJson() {
 function getDashboardHtml() {
   try {
     const stdout = execFileSync('python3', ['-c', `
-from tokencraft.audit import find_transcript, parse_transcript
-from tokencraft.dashboard import generate_dashboard_html
+from tokenwhack.audit import find_transcript, parse_transcript
+from tokenwhack.dashboard import generate_dashboard_html
 import os
 tpath = find_transcript()
 data = parse_transcript(tpath) if tpath else {}
@@ -59,7 +59,7 @@ if out and os.path.exists(out):
     });
     return stdout;
   } catch (err) {
-    return `<html><body><h3>Error loading TokenCraft dashboard: ${err}</h3></body></html>`;
+    return `<html><body><h3>Error loading TokenWhack dashboard: ${err}</h3></body></html>`;
   }
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TokenCraft Antigravity Hook: nudges local delegation on failed build/test loops."""
+"""TokenWhack Antigravity Hook: nudges local delegation on failed build/test loops."""
 from __future__ import annotations
 
 
@@ -37,7 +37,7 @@ def main():
                 "hookSpecificOutput": {
                     "hookEventName": "PostToolUse",
                     "additionalContext": (
-                        "TokenCraft Routing Nudge: A build/test command failed. "
+                        "TokenWhack Routing Nudge: A build/test command failed. "
                         "With RTK + Graphify, fixes spanning <=3 files fit cleanly in 24K local context — "
                         "delegate the repair loop to `~/.local/bin/agy-local --dir <repo> \"<task>\"` or `local-coder`."
                     ),

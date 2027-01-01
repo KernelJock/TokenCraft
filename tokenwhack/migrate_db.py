@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import json
 from datetime import datetime
-from tokencraft.db import TelemetryDB
+from tokenwhack.db import TelemetryDB
 
 def migrate_jsonl_to_sqlite(jsonl_path: str, db_path: str):
     """
@@ -55,9 +55,9 @@ def migrate_jsonl_to_sqlite(jsonl_path: str, db_path: str):
 
 if __name__ == "__main__":
     import argparse
-    parser = argparse.ArgumentParser(description="Migrate TokenCraft legacy JSONL to SQLite")
-    parser.add_argument("--jsonl", default=os.path.expanduser("~/.tokencraft/local_telemetry.jsonl"), help="Path to JSONL file")
-    parser.add_argument("--db", default=os.path.expanduser("~/.tokencraft/telemetry.db"), help="Path to target SQLite DB")
+    parser = argparse.ArgumentParser(description="Migrate TokenWhack legacy JSONL to SQLite")
+    parser.add_argument("--jsonl", default=os.path.expanduser("~/.tokenwhack/local_telemetry.jsonl"), help="Path to JSONL file")
+    parser.add_argument("--db", default=os.path.expanduser("~/.tokenwhack/telemetry.db"), help="Path to target SQLite DB")
     
     args = parser.parse_args()
     migrate_jsonl_to_sqlite(args.jsonl, args.db)

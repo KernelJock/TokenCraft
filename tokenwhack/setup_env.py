@@ -1,19 +1,20 @@
-"""TokenCraft Environment Setup & Local GitHub Repo Scanner."""
+"""TokenWhack Environment Setup & Local GitHub Repo Scanner."""
 from __future__ import annotations
 
 
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import tempfile
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from tokencraft.backup import snapshot_file
+from tokenwhack.backup import snapshot_file
 
-from tokencraft.doctor import (
+from tokenwhack.doctor import (
     check_agy_local,
     check_craft_anything,
     check_hardware,
@@ -22,7 +23,8 @@ from tokencraft.doctor import (
     check_ollama,
     check_search_tools,
 )
-from tokencraft.routing_profiles import (
+from tokenwhack.migration import get_env_with_legacy
+from tokenwhack.routing_profiles import (
     ROUTING_PROFILES,
     detect_llmfit,
     load_config,
@@ -37,13 +39,13 @@ TOOLS_CATALOG_PATH = os.path.join(os.path.dirname(os.path.realpath(__file__)), "
 def load_tools_catalog() -> Dict[str, Any]:
     """Loads the declarative end-user help catalog (tools_catalog.json)."""
     if not os.path.exists(TOOLS_CATALOG_PATH):
-        return {"docs_base_url": "https://theronsmash.github.io/TokenCraft/docs/", "tools": {}}
+        return {"docs_base_url": "https://theronsmash.github.io/TokenWhack/docs/", "tools": {}}
     try:
         with open(TOOLS_CATALOG_PATH, "r", encoding="utf-8") as f:
             data = json.load(f)
-            return data if isinstance(data, dict) else {"docs_base_url": "https://theronsmash.github.io/TokenCraft/docs/", "tools": {}}
+            return data if isinstance(data, dict) else {"docs_base_url": "https://theronsmash.github.io/TokenWhack/docs/", "tools": {}}
     except Exception:
-        return {"docs_base_url": "https://theronsmash.github.io/TokenCraft/docs/", "tools": {}}
+        return {"docs_base_url": "https://theronsmash.github.io/TokenWhack/docs/", "tools": {}}
 
 DEFAULT_SCAN_ROOTS = [
     os.path.expanduser("~/Documents/Developer"),
@@ -68,8 +70,13 @@ SKIP_DIRS = {
     "Pods",
 }
 
-OLLAMA_ENV_BLOCK_START = "# >>> TokenCraft Ollama Metal Optimization >>>"
-OLLAMA_ENV_BLOCK_END = "# <<< TokenCraft Ollama Metal Optimization <<<"
+OLLAMA_ENV_BLOCK_START = "# >>> TokenWhack Ollama Metal Optimization >>>"
+OLLAMA_ENV_BLOCK_END = "# <<< TokenWhack Ollama Metal Optimization <<<"
+LEGACY_OLLAMA_ENV_BLOCK_START = "# >>> TokenCraft Ollama Metal Optimization >>>"
+LEGACY_OLLAMA_ENV_BLOCK_END = "# <<< TokenCraft Ollama Metal Optimization <<<"
+
+CHECKPOINT_REF_PREFIX = "refs/tokenwhack/checkpoints/"
+LEGACY_CHECKPOINT_REF_PREFIX = "refs/tokencraft/checkpoints/"
 
 
 _EMBEDDING_MODEL_PREFIXES = ("nomic-embed-text", "snowflake-arctic-embed", "bge-m3")
@@ -83,10 +90,10 @@ _MCP_EDITOR_TARGETS = {
 }
 
 MCP_PROFILES: Dict[str, List[str]] = {
-    "minimal": ["tokencraft", "graphify", "context-mode"],
-    "dev": ["tokencraft", "graphify", "context-mode", "github", "linear", "supabase", "cloudflare"],
-    "debug": ["tokencraft", "graphify", "context-mode", "chrome-devtools", "playwright", "sentry"],
-    "browser": ["tokencraft", "graphify", "context-mode", "chrome-devtools", "playwright", "figma"],
+    "minimal": ["tokenwhack", "graphify", "context-mode"],
+    "dev": ["tokenwhack", "graphify", "context-mode", "github", "linear", "supabase", "cloudflare"],
+    "debug": ["tokenwhack", "graphify", "context-mode", "chrome-devtools", "playwright", "sentry"],
+    "browser": ["tokenwhack", "graphify", "context-mode", "chrome-devtools", "playwright", "figma"],
 }
 
 
@@ -144,7 +151,7 @@ def apply_mcp_profile(
             updated_configs.append(cfg_path)
 
     if not dry_run:
-        cfg_path_override = os.path.join(home, ".tokencraft", "config.json") if home_dir else None
+        cfg_path_override = os.path.join(home, ".tokenwhack", "config.json") if home_dir else None
         cfg = load_config(config_path=cfg_path_override)
         cfg["active_mcp_profile"] = pid
         save_config(cfg, config_path=cfg_path_override)
@@ -229,16 +236,16 @@ def inspect_setup_targets() -> Dict[str, Any]:
         and ollama_env.get("OLLAMA_KV_CACHE_TYPE") == "q8_0"
     )
 
-    # 2. agy-local + tokencraft CLI
-    cli_link = os.path.expanduser("~/.local/bin/tokencraft")
+    # 2. agy-local + tokenwhack CLI
+    cli_link = os.path.expanduser("~/.local/bin/tokenwhack")
     cli_ok = agy.get("exists") and agy.get("executable") and os.path.exists(cli_link)
 
     # 3. Antigravity plugin
-    agy_plugin_dir = os.path.expanduser("~/.gemini/config/plugins/tokencraft")
+    agy_plugin_dir = os.path.expanduser("~/.gemini/config/plugins/tokenwhack")
     agy_ok = (
         os.path.exists(os.path.join(agy_plugin_dir, "plugin.json"))
         and os.path.exists(os.path.join(agy_plugin_dir, "mcp_config.json"))
-        and os.path.exists(os.path.join(agy_plugin_dir, "skills", "tokencraft", "SKILL.md"))
+        and os.path.exists(os.path.join(agy_plugin_dir, "skills", "tokenwhack", "SKILL.md"))
     )
 
     # 4. OpenCode plugin + config
@@ -253,7 +260,7 @@ def inspect_setup_targets() -> Dict[str, Any]:
     vscode_ext_dir = os.path.expanduser("~/.vscode/extensions")
     vscode_installed = False
     if os.path.isdir(vscode_ext_dir):
-        vscode_installed = any("tokencraft" in name.lower() for name in os.listdir(vscode_ext_dir))
+        vscode_installed = any("tokenwhack" in name.lower() for name in os.listdir(vscode_ext_dir))
     vscode_cli = shutil.which("code") is not None
 
     # 7. RTK
@@ -281,21 +288,21 @@ def inspect_setup_targets() -> Dict[str, Any]:
     if os.path.exists(global_gemini):
         try:
             with open(global_gemini, "r", encoding="utf-8", errors="ignore") as f:
-                global_rules_ok = "TokenCraft Local-First Routing" in f.read()
+                global_rules_ok = "TokenWhack Local-First Routing" in f.read()
         except OSError:
             pass
 
     # 11. Claude Code MCP (~/.claude.json)
     claude_json = _load_json_dict(os.path.expanduser("~/.claude.json"))
-    claude_mcp_ok = "tokencraft" in (claude_json.get("mcpServers") or {})
+    claude_mcp_ok = "tokenwhack" in (claude_json.get("mcpServers") or {})
 
     # 12. Cursor & Windsurf MCP
     cursor_mcp = _load_json_dict(os.path.expanduser("~/.cursor/mcp.json"))
     ws_mcp = _load_json_dict(os.path.expanduser("~/.codeium/windsurf/mcp_config.json"))
     has_cursor = os.path.isdir("/Applications/Cursor.app") or os.path.isdir(os.path.expanduser("~/.cursor"))
     has_windsurf = os.path.isdir("/Applications/Windsurf.app") or os.path.isdir(os.path.expanduser("~/.codeium/windsurf"))
-    cursor_ws_ok = (not has_cursor or "tokencraft" in (cursor_mcp.get("mcpServers") or {})) and (
-        not has_windsurf or "tokencraft" in (ws_mcp.get("mcpServers") or {})
+    cursor_ws_ok = (not has_cursor or "tokenwhack" in (cursor_mcp.get("mcpServers") or {})) and (
+        not has_windsurf or "tokenwhack" in (ws_mcp.get("mcpServers") or {})
     ) and (has_cursor or has_windsurf)
 
     # 13. Continue.dev (JetBrains & VS Code local Ollama)
@@ -323,8 +330,8 @@ def inspect_setup_targets() -> Dict[str, Any]:
         },
         {
             "id": "cli_tools",
-            "title": "TokenCraft CLI & agy-local",
-            "description": "Installs ~/.local/bin/agy-local runner & links ~/.local/bin/tokencraft",
+            "title": "TokenWhack CLI & agy-local",
+            "description": "Installs ~/.local/bin/agy-local runner & links ~/.local/bin/tokenwhack",
             "configured": bool(cli_ok),
             "recommended": True,
             "can_auto_deploy": True,
@@ -333,7 +340,7 @@ def inspect_setup_targets() -> Dict[str, Any]:
         {
             "id": "antigravity",
             "title": "Antigravity Plugin & MCP",
-            "description": "Deploys ~/.gemini/config/plugins/tokencraft (plugin, MCP server, /tokencraft skill)",
+            "description": "Deploys ~/.gemini/config/plugins/tokenwhack (plugin, MCP server, /tokenwhack skill)",
             "configured": agy_ok,
             "recommended": True,
             "can_auto_deploy": True,
@@ -342,7 +349,7 @@ def inspect_setup_targets() -> Dict[str, Any]:
         {
             "id": "opencode",
             "title": "OpenCode Local + Telemetry",
-            "description": "Links opencode-tokencraft.js plugin & configures local Ollama in ~/.config/opencode/opencode.json",
+            "description": "Links opencode-tokenwhack.js plugin & configures local Ollama in ~/.config/opencode/opencode.json",
             "configured": oc_ok,
             "recommended": bool(oc.get("installed")),
             "can_auto_deploy": True,
@@ -360,7 +367,7 @@ def inspect_setup_targets() -> Dict[str, Any]:
         {
             "id": "vscode",
             "title": "VS Code Extension",
-            "description": "Symlinks/installs extensions/vscode into ~/.vscode/extensions/tokencraft",
+            "description": "Symlinks/installs extensions/vscode into ~/.vscode/extensions/tokenwhack",
             "configured": vscode_installed,
             "recommended": vscode_cli or os.path.isdir(os.path.expanduser("~/.vscode")),
             "can_auto_deploy": True,
@@ -396,7 +403,7 @@ def inspect_setup_targets() -> Dict[str, Any]:
         {
             "id": "claude_code",
             "title": "Claude Code MCP Server",
-            "description": "Registers tokencraft MCP server in ~/.claude.json for Claude Code",
+            "description": "Registers tokenwhack MCP server in ~/.claude.json for Claude Code",
             "configured": claude_mcp_ok,
             "recommended": os.path.isdir(os.path.expanduser("~/.claude")) or shutil.which("claude") is not None,
             "can_auto_deploy": True,
@@ -405,7 +412,7 @@ def inspect_setup_targets() -> Dict[str, Any]:
         {
             "id": "cursor_windsurf",
             "title": "Cursor & Windsurf MCP",
-            "description": "Registers tokencraft MCP in ~/.cursor/mcp.json & ~/.codeium/windsurf/mcp_config.json",
+            "description": "Registers tokenwhack MCP in ~/.cursor/mcp.json & ~/.codeium/windsurf/mcp_config.json",
             "configured": cursor_ws_ok,
             "recommended": has_cursor or has_windsurf,
             "can_auto_deploy": True,
@@ -516,7 +523,7 @@ def inspect_setup_targets() -> Dict[str, Any]:
         })
 
     catalog = load_tools_catalog()
-    docs_base = str(catalog.get("docs_base_url") or "https://theronsmash.github.io/TokenCraft/docs/")
+    docs_base = str(catalog.get("docs_base_url") or "https://theronsmash.github.io/TokenWhack/docs/")
     tools_meta = catalog.get("tools") if isinstance(catalog.get("tools"), dict) else {}
     for t in targets:
         meta = tools_meta.get(t["id"])
@@ -567,7 +574,7 @@ def _write_json_dict(path: str, data: Dict[str, Any]):
 
 
 def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
-    """Deploys selected TokenCraft integrations and environment settings."""
+    """Deploys selected TokenWhack integrations and environment settings."""
     hw = check_hardware()
     profile = _recommended_profile(hw.get("ram_gb", 24.0))
     applied: List[Dict[str, str]] = []
@@ -576,7 +583,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
 
     for target in targets:
         if target == "ollama_env":
-            from tokencraft.routing_profiles import recommended_ollama_concurrency, recommended_ollama_keep_alive
+            from tokenwhack.routing_profiles import recommended_ollama_concurrency, recommended_ollama_keep_alive
             ram_gb = float(hw.get("ram_gb") or 24.0)
             conc = recommended_ollama_concurrency(ram_gb)
             keep_alive = recommended_ollama_keep_alive(ram_gb)["keep_alive"]
@@ -599,13 +606,22 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 if os.path.exists(zshrc):
                     with open(zshrc, "r", encoding="utf-8") as f:
                         existing = f.read()
-                if OLLAMA_ENV_BLOCK_START not in existing:
-                    block = "\n" + OLLAMA_ENV_BLOCK_START + "\n"
-                    for k, v in env_vars.items():
-                        block += f'export {k}="{v}"\n'
-                    block += OLLAMA_ENV_BLOCK_END + "\n"
+                block_body = OLLAMA_ENV_BLOCK_START + "\n"
+                for k, v in env_vars.items():
+                    block_body += f'export {k}="{v}"\n'
+                block_body += OLLAMA_ENV_BLOCK_END
+                if LEGACY_OLLAMA_ENV_BLOCK_START in existing and LEGACY_OLLAMA_ENV_BLOCK_END in existing:
+                    _backup_file(zshrc)
+                    pat = re.compile(
+                        re.escape(LEGACY_OLLAMA_ENV_BLOCK_START) + r".*?" + re.escape(LEGACY_OLLAMA_ENV_BLOCK_END),
+                        re.DOTALL,
+                    )
+                    updated_zshrc = pat.sub(block_body, existing, count=1)
+                    with open(zshrc, "w", encoding="utf-8") as f:
+                        f.write(updated_zshrc)
+                elif OLLAMA_ENV_BLOCK_START not in existing:
                     with open(zshrc, "a", encoding="utf-8") as f:
-                        f.write(block)
+                        f.write("\n" + block_body + "\n")
             applied.append({
                 "target": "ollama_env",
                 "detail": (
@@ -641,8 +657,8 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
 
         elif target == "cli_tools":
             local_bin = os.path.expanduser("~/.local/bin")
-            cli_src = os.path.join(REPO_ROOT, "bin", "tokencraft")
-            cli_dst = os.path.join(local_bin, "tokencraft")
+            cli_src = os.path.join(REPO_ROOT, "bin", "tokenwhack")
+            cli_dst = os.path.join(local_bin, "tokenwhack")
             agy_src = os.path.join(REPO_ROOT, "templates", "agy-local")
             agy_dst = os.path.join(local_bin, "agy-local")
             if not dry_run:
@@ -660,24 +676,24 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
             applied.append({"target": "cli_tools", "detail": f"Installed {agy_dst} & linked {cli_dst}"})
 
         elif target == "antigravity":
-            plugin_dir = os.path.expanduser("~/.gemini/config/plugins/tokencraft")
-            skill_dir = os.path.join(plugin_dir, "skills", "tokencraft")
+            plugin_dir = os.path.expanduser("~/.gemini/config/plugins/tokenwhack")
+            skill_dir = os.path.join(plugin_dir, "skills", "tokenwhack")
             if not dry_run:
                 os.makedirs(skill_dir, exist_ok=True)
                 plugin_json = {
-                    "name": "tokencraft",
-                    "displayName": "TokenCraft",
+                    "name": "tokenwhack",
+                    "displayName": "TokenWhack",
                     "version": "0.8.1",
                     "description": "Local-first AI token telemetry cockpit, gauge dashboard, and hardware calibration doctor.",
-                    "author": "TokenCraft",
-                    "skills": ["skills/tokencraft"],
-                    "mcpServers": ["tokencraft"],
+                    "author": "TokenWhack",
+                    "skills": ["skills/tokenwhack"],
+                    "mcpServers": ["tokenwhack"],
                 }
                 mcp_cfg = {
                     "mcpServers": {
-                        "tokencraft": {
+                        "tokenwhack": {
                             "command": "python3",
-                            "args": [os.path.join(REPO_ROOT, "tokencraft", "mcp_server.py")],
+                            "args": [os.path.join(REPO_ROOT, "tokenwhack", "mcp_server.py")],
                         }
                     }
                 }
@@ -686,7 +702,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 with open(os.path.join(plugin_dir, "mcp_config.json"), "w", encoding="utf-8") as f:
                     json.dump(mcp_cfg, f, indent=2)
                 hooks_cfg = {
-                    "tokencraft-local-routing": {
+                    "tokenwhack-local-routing": {
                         "enabled": True,
                         "PostToolUse": [
                             {
@@ -694,7 +710,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                                 "hooks": [
                                     {
                                         "type": "command",
-                                        "command": f"python3 {os.path.join(REPO_ROOT, 'tokencraft', 'routing_hook.py')}",
+                                        "command": f"python3 {os.path.join(REPO_ROOT, 'tokenwhack', 'routing_hook.py')}",
                                         "timeout": 5,
                                     }
                                 ],
@@ -708,17 +724,17 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 if not os.path.exists(skill_md_path):
                     with open(skill_md_path, "w", encoding="utf-8") as f:
                         f.write(
-                            "---\nname: tokencraft\n"
-                            "description: Audit AI token usage, inspect context cache efficiency, render interactive SVG gauge dashboards, and diagnose local hardware limits with tokencraft doctor.\n"
-                            "---\n\nRun `tokencraft audit` or call `tokencraft_render_dashboard`.\n"
+                            "---\nname: tokenwhack\n"
+                            "description: Audit AI token usage, inspect context cache efficiency, render interactive SVG gauge dashboards, and diagnose local hardware limits with tokenwhack doctor.\n"
+                            "---\n\nRun `tokenwhack audit` or call `tokenwhack_render_dashboard`.\n"
                         )
             applied.append({"target": "antigravity", "detail": f"Deployed Antigravity plugin to {plugin_dir}"})
 
         elif target == "opencode":
             oc_dir = os.path.expanduser("~/.config/opencode")
             plugins_dir = os.path.join(oc_dir, "plugins")
-            src_plugin = os.path.join(REPO_ROOT, "integrations", "opencode-tokencraft", "index.js")
-            dst_plugin = os.path.join(plugins_dir, "opencode-tokencraft.js")
+            src_plugin = os.path.join(REPO_ROOT, "integrations", "opencode-tokenwhack", "index.js")
+            dst_plugin = os.path.join(plugins_dir, "opencode-tokenwhack.js")
             oc_json_path = os.path.join(oc_dir, "opencode.json")
             if not dry_run:
                 os.makedirs(plugins_dir, exist_ok=True)
@@ -736,7 +752,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                     }
                 cfg.setdefault("model", f"ollama/{profile['model']}")
                 _write_json_dict(oc_json_path, cfg)
-            applied.append({"target": "opencode", "detail": "Wired opencode-tokencraft.js and local Ollama in opencode.json"})
+            applied.append({"target": "opencode", "detail": "Wired opencode-tokenwhack.js and local Ollama in opencode.json"})
 
         elif target == "zed":
             zed_path = os.path.expanduser("~/.config/zed/settings.json")
@@ -756,7 +772,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
 
         elif target == "vscode":
             ext_src = os.path.join(REPO_ROOT, "extensions", "vscode")
-            ext_dst = os.path.expanduser("~/.vscode/extensions/tokencraft-vscode")
+            ext_dst = os.path.expanduser("~/.vscode/extensions/tokenwhack-vscode")
             if os.path.isdir(ext_src):
                 if not dry_run:
                     os.makedirs(os.path.dirname(ext_dst), exist_ok=True)
@@ -812,13 +828,16 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 manual_commands.append('uv tool install "graphifyy[mcp]"')
 
         elif target == "global_rules":
-            marker = "# >>> TokenCraft Local-First Routing >>>"
-            block = (
-                f"\n{marker}\n"
-                "## Local-First Routing (TokenCraft)\n"
+            marker = "# >>> TokenWhack Local-First Routing >>>"
+            end_marker = "# <<< TokenWhack Local-First Routing <<<"
+            legacy_marker = "# >>> TokenCraft Local-First Routing >>>"
+            legacy_end_marker = "# <<< TokenCraft Local-First Routing <<<"
+            block_core = (
+                f"{marker}\n"
+                "## Local-First Routing (TokenWhack)\n"
                 "- Delegate single-module edits, compiler/borrow-checker fixes, lint cleanup, and unit test loops (<=3 files with RTK + Graphify) to `~/.local/bin/agy-local --dir <target_dir> \"<scoped_task>\"`.\n"
                 "- Never read `target/`, `node_modules/`, `Cargo.lock`, or `package-lock.json` in full; grep first and read narrow line ranges.\n"
-                "# <<< TokenCraft Local-First Routing <<<\n"
+                f"{end_marker}"
             )
             updated_files = []
             for path in (os.path.expanduser("~/.gemini/GEMINI.md"), os.path.expanduser("~/.claude/CLAUDE.md")):
@@ -828,9 +847,16 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                     if os.path.exists(path):
                         with open(path, "r", encoding="utf-8", errors="ignore") as f:
                             existing = f.read()
-                    if marker not in existing:
+                    if legacy_marker in existing and legacy_end_marker in existing:
+                        _backup_file(path)
+                        pat = re.compile(re.escape(legacy_marker) + r".*?" + re.escape(legacy_end_marker), re.DOTALL)
+                        new_txt = pat.sub(block_core, existing, count=1)
+                        with open(path, "w", encoding="utf-8") as f:
+                            f.write(new_txt)
+                        updated_files.append(os.path.basename(path))
+                    elif marker not in existing:
                         with open(path, "a", encoding="utf-8") as f:
-                            f.write(block)
+                            f.write("\n" + block_core + "\n")
                         updated_files.append(os.path.basename(path))
                 else:
                     updated_files.append(os.path.basename(path))
@@ -845,17 +871,17 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 cfg = _load_json_dict(c_path)
                 servers = cfg.setdefault("mcpServers", {})
                 if isinstance(servers, dict):
-                    servers["tokencraft"] = {
+                    servers["tokenwhack"] = {
                         "command": "python3",
-                        "args": [os.path.join(REPO_ROOT, "tokencraft", "mcp_server.py")],
+                        "args": [os.path.join(REPO_ROOT, "tokenwhack", "mcp_server.py")],
                     }
                 _write_json_dict(c_path, cfg)
-            applied.append({"target": "claude_code", "detail": f"Registered tokencraft MCP in {c_path}"})
+            applied.append({"target": "claude_code", "detail": f"Registered tokenwhack MCP in {c_path}"})
 
         elif target == "cursor_windsurf":
             mcp_entry = {
                 "command": "python3",
-                "args": [os.path.join(REPO_ROOT, "tokencraft", "mcp_server.py")],
+                "args": [os.path.join(REPO_ROOT, "tokenwhack", "mcp_server.py")],
             }
             paths = [
                 os.path.expanduser("~/.cursor/mcp.json"),
@@ -866,9 +892,9 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                     cfg = _load_json_dict(p)
                     servers = cfg.setdefault("mcpServers", {})
                     if isinstance(servers, dict):
-                        servers["tokencraft"] = mcp_entry
+                        servers["tokenwhack"] = mcp_entry
                     _write_json_dict(p, cfg)
-            applied.append({"target": "cursor_windsurf", "detail": "Registered tokencraft MCP for Cursor & Windsurf"})
+            applied.append({"target": "cursor_windsurf", "detail": "Registered tokenwhack MCP for Cursor & Windsurf"})
 
         elif target == "continue_dev":
             cont_path = os.path.expanduser("~/.continue/config.yaml")
@@ -881,19 +907,19 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 if "ollama" not in existing.lower():
                     snippet = (
                         f"\nmodels:\n"
-                        f"  - name: {profile['model']} (TokenCraft Local)\n"
+                        f"  - name: {profile['model']} (TokenWhack Local)\n"
                         f"    provider: ollama\n"
                         f"    model: {profile['model']}\n"
                         f"    apiBase: http://127.0.0.1:11434\n"
                     )
                     with open(cont_path, "a" if existing else "w", encoding="utf-8") as f:
                         if not existing:
-                            f.write("name: TokenCraft Hybrid\nversion: 0.0.1\nschema: v1\n")
+                            f.write("name: TokenWhack Hybrid\nversion: 0.0.1\nschema: v1\n")
                         f.write(snippet)
             applied.append({"target": "continue_dev", "detail": f"Configured local Ollama in {cont_path}"})
 
         elif target == "safety_guard":
-            hook_script = os.path.join(REPO_ROOT, "tokencraft", "safety_hook.py")
+            hook_script = os.path.join(REPO_ROOT, "tokenwhack", "safety_hook.py")
             hook_cmd = f"python3 {hook_script}"
             wired_hosts: List[str] = []
             if not dry_run:
@@ -911,7 +937,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                     _write_json_dict(claude_settings, cfg)
                     wired_hosts.append("Claude Code")
                 # 2. Antigravity plugin hooks.json if plugin directory exists
-                agy_hooks = os.path.expanduser("~/.gemini/config/plugins/tokencraft/hooks/hooks.json")
+                agy_hooks = os.path.expanduser("~/.gemini/config/plugins/tokenwhack/hooks/hooks.json")
                 if os.path.isdir(os.path.dirname(os.path.dirname(agy_hooks))):
                     hcfg = _load_json_dict(agy_hooks)
                     ahooks = hcfg.setdefault("hooks", {})
@@ -954,7 +980,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
         elif target == "local_embeddings":
             ollama_bin = shutil.which("ollama")
             allowed_embed = ("nomic-embed-text", "snowflake-arctic-embed2", "bge-m3")
-            embed_model = os.environ.get("TOKENCRAFT_EMBED_MODEL", "nomic-embed-text").strip()
+            embed_model = (get_env_with_legacy("TOKENWHACK_EMBED_MODEL", "TOKENCRAFT_EMBED_MODEL", "nomic-embed-text") or "nomic-embed-text").strip()
             if embed_model not in allowed_embed:
                 embed_model = "nomic-embed-text"
             if not ollama_bin:
@@ -977,11 +1003,11 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                         if embed_model not in ctext:
                             _backup_file(continue_yaml)
                             embed_block = (
-                                "\n# >>> TokenCraft Local Embeddings >>>\n"
+                                "\n# >>> TokenWhack Local Embeddings >>>\n"
                                 "embeddingsProvider:\n"
                                 "  provider: ollama\n"
                                 f"  model: {embed_model}\n"
-                                "# <<< TokenCraft Local Embeddings <<<\n"
+                                "# <<< TokenWhack Local Embeddings <<<\n"
                             )
                             with open(continue_yaml, "a", encoding="utf-8") as cf:
                                 cf.write(embed_block)
@@ -1034,7 +1060,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 manual_commands.append(hint)
 
         elif target == "otel_receiver":
-            from tokencraft.otel_receiver import enable_otel
+            from tokenwhack.otel_receiver import enable_otel
             res = enable_otel(dry_run=dry_run)
             verb = "Would enable" if dry_run else "Enabled"
             detail = f"{verb} local OpenTelemetry listener on {res['endpoint']}"
@@ -1053,7 +1079,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
 
 
 def scan_local_repos(roots: Optional[List[str]] = None, max_depth: int = 3) -> Dict[str, Any]:
-    """Scans local developer directories for Git repositories and checks TokenCraft routing status."""
+    """Scans local developer directories for Git repositories and checks TokenWhack routing status."""
     search_roots = [os.path.expanduser(r) for r in (roots or DEFAULT_SCAN_ROOTS)]
     seen = set()
     repos: List[Dict[str, Any]] = []
@@ -1235,7 +1261,7 @@ def _is_context_mode_configured() -> bool:
 def _is_safety_guard_configured() -> bool:
     for p in (
         os.path.expanduser("~/.claude/settings.json"),
-        os.path.expanduser("~/.gemini/config/plugins/tokencraft/hooks/hooks.json"),
+        os.path.expanduser("~/.gemini/config/plugins/tokenwhack/hooks/hooks.json"),
     ):
         if os.path.exists(p):
             try:
@@ -1269,7 +1295,7 @@ def init_git_repo(repo_path: str) -> Dict[str, Any]:
 
 
 def create_git_checkpoint(repo_path: str, message: Optional[str] = None) -> Dict[str, Any]:
-    """Creates a detached checkpoint under refs/tokencraft/checkpoints/<ts> without touching HEAD, git log, stash, or hooks."""
+    """Creates a detached checkpoint under refs/tokenwhack/checkpoints/<ts> without touching HEAD, git log, stash, or hooks."""
     root = os.path.abspath(os.path.expanduser(repo_path))
     if not os.path.isdir(root):
         return {"ok": False, "status": "error", "error": f"Directory not found: {root}"}
@@ -1287,21 +1313,21 @@ def create_git_checkpoint(repo_path: str, message: Optional[str] = None) -> Dict
         if not st.stdout.strip():
             return {"ok": True, "status": "clean", "commit": None, "ref": None, "message": None}
 
-        commit_msg = message or "chore: tokencraft checkpoint"
+        commit_msg = message or "chore: tokenwhack checkpoint"
         env = os.environ.copy()
         # Provide fallback author/committer identity only when git user.name/email are unset
         for cfg_key, env_key, fallback in (
-            ("user.name", "GIT_AUTHOR_NAME", "TokenCraft"),
-            ("user.name", "GIT_COMMITTER_NAME", "TokenCraft"),
-            ("user.email", "GIT_AUTHOR_EMAIL", "tokencraft@local"),
-            ("user.email", "GIT_COMMITTER_EMAIL", "tokencraft@local"),
+            ("user.name", "GIT_AUTHOR_NAME", "TokenWhack"),
+            ("user.name", "GIT_COMMITTER_NAME", "TokenWhack"),
+            ("user.email", "GIT_AUTHOR_EMAIL", "tokenwhack@local"),
+            ("user.email", "GIT_COMMITTER_EMAIL", "tokenwhack@local"),
         ):
             if not env.get(env_key):
                 chk = subprocess.run(["git", "-C", root, "config", "--get", cfg_key], capture_output=True, text=True)
                 if chk.returncode != 0 or not chk.stdout.strip():
                     env[env_key] = fallback
 
-        with tempfile.TemporaryDirectory(prefix="tokencraft_idx_") as tmpdir:
+        with tempfile.TemporaryDirectory(prefix="tokenwhack_idx_") as tmpdir:
             tmp_index = os.path.join(tmpdir, "index")
             git_index = os.path.join(root, ".git", "index")
             if os.path.exists(git_index):
@@ -1334,7 +1360,7 @@ def create_git_checkpoint(repo_path: str, message: Optional[str] = None) -> Dict
         commit_sha = cm_proc.stdout.strip()
 
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
-        ref_name = f"refs/tokencraft/checkpoints/{stamp}"
+        ref_name = f"{CHECKPOINT_REF_PREFIX}{stamp}"
         subprocess.run(
             ["git", "-C", root, "update-ref", ref_name, commit_sha],
             check=True,
@@ -1353,7 +1379,7 @@ def create_git_checkpoint(repo_path: str, message: Optional[str] = None) -> Dict
 
 
 def list_git_checkpoints(repo_path: str) -> List[Dict[str, str]]:
-    """Lists hidden detached TokenCraft checkpoints newest-first."""
+    """Lists hidden detached TokenWhack checkpoints (and legacy TokenCraft checkpoints) newest-first."""
     root = os.path.abspath(os.path.expanduser(repo_path))
     if not os.path.exists(os.path.join(root, ".git")):
         return []
@@ -1365,7 +1391,8 @@ def list_git_checkpoints(repo_path: str) -> List[Dict[str, str]]:
             "for-each-ref",
             "--sort=-refname",
             "--format=%(refname) %(objectname:short) %(subject)",
-            "refs/tokencraft/checkpoints/",
+            CHECKPOINT_REF_PREFIX,
+            LEGACY_CHECKPOINT_REF_PREFIX,
         ],
         capture_output=True,
         text=True,
@@ -1382,6 +1409,7 @@ def list_git_checkpoints(repo_path: str) -> List[Dict[str, str]]:
                 "commit": parts[1],
                 "message": parts[2] if len(parts) > 2 else "",
             })
+    items.sort(key=lambda item: (item["ref"].rsplit("/", 1)[-1], item["ref"]), reverse=True)
     return items
 
 
@@ -1392,7 +1420,7 @@ def restore_git_checkpoint(repo_path: str, ref: Optional[str] = None) -> Dict[st
         return {"ok": False, "error": "Not a Git repo."}
     checkpoints = list_git_checkpoints(root)
     if not checkpoints:
-        return {"ok": False, "error": "No TokenCraft checkpoints found in this repo."}
+        return {"ok": False, "error": "No TokenWhack checkpoints found in this repo."}
     target_ref = ref or checkpoints[0]["ref"]
     proc = subprocess.run(
         ["git", "-C", root, "checkout", target_ref, "--", "."],
@@ -1406,9 +1434,9 @@ def restore_git_checkpoint(repo_path: str, ref: Optional[str] = None) -> Dict[st
 
 
 def update_tools(dry_run: bool = False) -> Dict[str, Any]:
-    """Refreshes cached registries and upgrades installed TokenCraft-managed CLI tools."""
-    from tokencraft.ide_registry import load_ide_registry
-    from tokencraft.routing_profiles import get_model_recommendations
+    """Refreshes cached registries and upgrades installed TokenWhack-managed CLI tools."""
+    from tokenwhack.ide_registry import load_ide_registry
+    from tokenwhack.routing_profiles import get_model_recommendations
 
     refreshed_registries: List[str] = []
     try:

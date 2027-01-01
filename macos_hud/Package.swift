@@ -3,16 +3,16 @@
 import PackageDescription
 
 let package = Package(
-    name: "TokenCraftHUD",
+    name: "TokenWhackHUD",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .executable(name: "TokenCraftHUD", targets: ["TokenCraftHUD"]),
+        .executable(name: "TokenWhackHUD", targets: ["TokenWhackHUD"]),
     ],
     targets: [
         .executableTarget(
-            name: "TokenCraftHUD",
+            name: "TokenWhackHUD",
             path: "Sources"
         )
     ]

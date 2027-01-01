@@ -1,7 +1,7 @@
 {
   "version": 1,
   "updated_at": "2026-12-31",
-  "note": "Offline fallback catalog for coding LLMs on Apple Silicon. When `llmfit` is installed, TokenCraft queries `llmfit recommend --json --use-case coding` instead.",
+  "note": "Offline fallback catalog for coding LLMs on Apple Silicon. When `llmfit` is installed, TokenWhack queries `llmfit recommend --json --use-case coding` instead.",
   "tiers": [
     {
       "min_ram_gb": 16,

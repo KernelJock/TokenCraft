@@ -22,11 +22,11 @@ jobs:
           python3 - <<'PY'
           import json
 
-          with open("tokencraft/models_catalog.json", "r", encoding="utf-8") as f:
+          with open("tokenwhack/models_catalog.json", "r", encoding="utf-8") as f:
               cat = json.load(f)
           assert isinstance(cat.get("tiers"), list) and len(cat["tiers"]) >= 3
 
-          with open("tokencraft/ide_registry.json", "r", encoding="utf-8") as f:
+          with open("tokenwhack/ide_registry.json", "r", encoding="utf-8") as f:
               reg = json.load(f)
           editors = reg.get("editors")
           assert isinstance(editors, list) and len(editors) >= 5

@@ -1,4 +1,4 @@
-"""Unit tests for TokenCraft v0.8.1 (local OTLP receiver, dedup, auto-wiring, watchdog)."""
+"""Unit tests for TokenWhack v0.8.1 (local OTLP receiver, dedup, auto-wiring, watchdog)."""
 from __future__ import annotations
 
 import json
@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 import pytest
 
-from tokencraft.db import TelemetryDB
-from tokencraft.otel_receiver import (
+from tokenwhack.db import TelemetryDB
+from tokenwhack.otel_receiver import (
     OTEL_HOST,
     disable_otel,
     enable_otel,
@@ -20,7 +20,7 @@ from tokencraft.otel_receiver import (
     select_otel_port,
     start_otel_server,
 )
-from tokencraft.watchdog import evaluate_session_watchdog
+from tokenwhack.watchdog import evaluate_session_watchdog
 
 
 def test_otlp_normalizers_and_privacy_hard_stop(tmp_path):
@@ -172,7 +172,7 @@ def test_select_otel_port_fallback_and_strict_localhost():
     def fake_busy(port, host="127.0.0.1"):
         return port == 4318
 
-    with patch("tokencraft.otel_receiver._is_port_busy", side_effect=fake_busy):
+    with patch("tokenwhack.otel_receiver._is_port_busy", side_effect=fake_busy):
         res = select_otel_port(preferred=4318, fallback=14318)
     assert res["port"] == 14318
     assert res["fallback_used"] is True
@@ -240,7 +240,7 @@ def test_watchdog_runaway_progress_cooldown_and_compaction_fatigue():
 
 
 def test_otel_setup_checklist_target_and_dry_run():
-    from tokencraft.setup_env import apply_setup, inspect_setup_targets
+    from tokenwhack.setup_env import apply_setup, inspect_setup_targets
     inspected = inspect_setup_targets()
     by_id = {t["id"]: t for t in inspected["targets"]}
     assert "otel_receiver" in by_id

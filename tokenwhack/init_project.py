@@ -1,4 +1,4 @@
-"""TokenCraft Project Bootstrapper: idempotent, append-only hybrid setup for repositories."""
+"""TokenWhack Project Bootstrapper: idempotent, append-only hybrid setup for repositories."""
 from __future__ import annotations
 
 
@@ -6,11 +6,12 @@ import os
 import re
 import shutil
 import subprocess
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Sequence, Tuple
 
-from tokencraft.backup import snapshot_file
-from tokencraft.routing_profiles import (
+from tokenwhack.backup import snapshot_file
+from tokenwhack.routing_profiles import (
     get_active_routing_profile,
+    has_legacy_routing_markers,
     render_routing_section,
     upsert_routing_section,
 )
@@ -48,10 +49,12 @@ GEMINI_ROUTING_SECTION = """## Local-First Routing (Antigravity)
 - Keep cross-repo architecture, schema migrations, unfamiliar crate discovery, or edits spanning more than 3 files directly in the cloud session.
 - If `agy-local` fails to resolve an issue after 2 attempts, inspect `git diff` and take over directly in the cloud session."""
 
-HYGIENE_START_MARKER = "<!-- tokencraft:hygiene:start -->"
-HYGIENE_END_MARKER = "<!-- tokencraft:hygiene:end -->"
-CRAFT_START_MARKER = "<!-- tokencraft:craft-anything:start -->"
-CRAFT_END_MARKER = "<!-- tokencraft:craft-anything:end -->"
+HYGIENE_START_MARKER = "<!-- tokenwhack:hygiene:start -->"
+HYGIENE_END_MARKER = "<!-- tokenwhack:hygiene:end -->"
+LEGACY_HYGIENE_MARKERS = (("<!-- tokencraft:hygiene:start -->", "<!-- tokencraft:hygiene:end -->"),)
+CRAFT_START_MARKER = "<!-- tokenwhack:craft-anything:start -->"
+CRAFT_END_MARKER = "<!-- tokenwhack:craft-anything:end -->"
+LEGACY_CRAFT_MARKERS = (("<!-- tokencraft:craft-anything:start -->", "<!-- tokencraft:craft-anything:end -->"),)
 
 GEMINI_HYGIENE_SECTION = f"""{HYGIENE_START_MARKER}
 ## Context Hygiene
@@ -71,10 +74,21 @@ CRAFT_ANYTHING_SECTION = f"""{CRAFT_START_MARKER}
 {CRAFT_END_MARKER}"""
 
 
-def _upsert_marked_block(existing_text: str, start_marker: str, end_marker: str, block: str, legacy_heading: str) -> str:
+def _upsert_marked_block(
+    existing_text: str,
+    start_marker: str,
+    end_marker: str,
+    block: str,
+    legacy_heading: str,
+    legacy_marker_pairs: Sequence[Tuple[str, str]] = (),
+) -> str:
     if start_marker in existing_text and end_marker in existing_text:
         pattern = re.compile(re.escape(start_marker) + r".*?" + re.escape(end_marker), re.DOTALL)
         return pattern.sub(block, existing_text, count=1)
+    for leg_start, leg_end in legacy_marker_pairs:
+        if leg_start in existing_text and leg_end in existing_text:
+            pattern = re.compile(re.escape(leg_start) + r".*?" + re.escape(leg_end), re.DOTALL)
+            return pattern.sub(block, existing_text, count=1)
     if legacy_heading in existing_text:
         return existing_text
     if not existing_text.strip():
@@ -110,8 +124,10 @@ You are a precision Rust compilation and test-repair specialist. Your job is to 
 """
 
 
-GRAPHIFY_HOOK_START = "# >>> tokencraft-graphify >>>"
-GRAPHIFY_HOOK_END = "# <<< tokencraft-graphify <<<"
+GRAPHIFY_HOOK_START = "# >>> tokenwhack-graphify >>>"
+GRAPHIFY_HOOK_END = "# <<< tokenwhack-graphify <<<"
+LEGACY_GRAPHIFY_HOOK_START = "# >>> tokencraft-graphify >>>"
+LEGACY_GRAPHIFY_HOOK_END = "# <<< tokencraft-graphify <<<"
 GRAPHIFY_HOOK_SNIPPET = f"""{GRAPHIFY_HOOK_START}
 (
   GF="$(command -v graphify || echo "$HOME/.local/bin/graphify")"
@@ -132,6 +148,24 @@ def _ensure_git_hook(hook_path: str, dry_run: bool, report: Dict[str, Any]):
 
     if GRAPHIFY_HOOK_START in existing_text:
         report["unchanged"].append(hook_path)
+        return
+
+    if existed and LEGACY_GRAPHIFY_HOOK_START in existing_text and LEGACY_GRAPHIFY_HOOK_END in existing_text:
+        pattern = re.compile(
+            re.escape(LEGACY_GRAPHIFY_HOOK_START) + r".*?" + re.escape(LEGACY_GRAPHIFY_HOOK_END) + r"\n?",
+            re.DOTALL,
+        )
+        new_text = pattern.sub(GRAPHIFY_HOOK_SNIPPET, existing_text, count=1)
+        if not dry_run:
+            try:
+                snapshot_file(hook_path)
+            except Exception:
+                pass
+            with open(hook_path, "w", encoding="utf-8") as f:
+                f.write(new_text)
+            current_mode = os.stat(hook_path).st_mode
+            os.chmod(hook_path, current_mode | 0o111)
+        report["updated"].append(hook_path)
         return
 
     if not dry_run:
@@ -208,7 +242,11 @@ def _ensure_markdown_sections(
         new_text = f"# {title}\n\n{render_routing_section(profile_id)}\n\n{GEMINI_HYGIENE_SECTION}\n"
     else:
         new_text = existing_text
-        if "## Local-First Routing" not in new_text or (routing_profile is not None):
+        if (
+            "## Local-First Routing" not in new_text
+            or (routing_profile is not None)
+            or has_legacy_routing_markers(new_text)
+        ):
             new_text = upsert_routing_section(new_text, profile_id)
         new_text = _upsert_marked_block(
             new_text,
@@ -216,6 +254,7 @@ def _ensure_markdown_sections(
             HYGIENE_END_MARKER,
             GEMINI_HYGIENE_SECTION,
             "## Context Hygiene",
+            legacy_marker_pairs=LEGACY_HYGIENE_MARKERS,
         )
 
     if existed and new_text == existing_text:
@@ -346,6 +385,7 @@ def init_project(
                 CRAFT_END_MARKER,
                 CRAFT_ANYTHING_SECTION,
                 "## Craft Anything Routing",
+                legacy_marker_pairs=LEGACY_CRAFT_MARKERS,
             )
             if new_md != existing_md:
                 if not dry_run:
@@ -362,23 +402,41 @@ def init_project(
                     report["unchanged"].remove(md_path)
                     report["updated"].append(md_path)
 
-    # 3b. Cursor (.cursor/rules/tokencraft.mdc) & Windsurf (.windsurfrules) if installed
-    if os.path.isdir("/Applications/Cursor.app") or os.path.isdir(os.path.expanduser("~/.cursor")):
-        mdc_path = os.path.join(root, ".cursor", "rules", "tokencraft.mdc")
+    # 3b. Cursor (.cursor/rules/tokenwhack.mdc) & Windsurf (.windsurfrules) if installed
+    legacy_mdc_path = os.path.join(root, ".cursor", "rules", "tokencraft.mdc")
+    has_cursor_env = (
+        os.path.isdir("/Applications/Cursor.app")
+        or os.path.isdir(os.path.expanduser("~/.cursor"))
+        or os.path.exists(legacy_mdc_path)
+    )
+    if has_cursor_env:
+        mdc_path = os.path.join(root, ".cursor", "rules", "tokenwhack.mdc")
+        mdc_content = (
+            "---\ndescription: TokenWhack local-first routing and context hygiene\nalwaysApply: true\n---\n\n"
+            f"{render_routing_section(profile_id)}\n\n{GEMINI_HYGIENE_SECTION}\n"
+        )
         if os.path.exists(mdc_path):
             report["unchanged"].append(mdc_path)
         else:
             if not dry_run:
                 os.makedirs(os.path.dirname(mdc_path), exist_ok=True)
                 with open(mdc_path, "w", encoding="utf-8") as f:
-                    f.write(f"---\ndescription: TokenCraft local-first routing and context hygiene\nalwaysApply: true\n---\n\n{render_routing_section(profile_id)}\n\n{GEMINI_HYGIENE_SECTION}\n")
+                    f.write(mdc_content)
             report["created"].append(mdc_path)
+        if os.path.exists(legacy_mdc_path):
+            if not dry_run:
+                try:
+                    snapshot_file(legacy_mdc_path)
+                except Exception:
+                    pass
+                os.remove(legacy_mdc_path)
+            report.setdefault("removed", []).append(legacy_mdc_path)
 
     if os.path.isdir("/Applications/Windsurf.app") or os.path.isdir(os.path.expanduser("~/.codeium/windsurf")):
         ws_path = os.path.join(root, ".windsurfrules")
         _ensure_markdown_sections(
             ws_path,
-            "TokenCraft Local-First Routing",
+            "TokenWhack Local-First Routing",
             dry_run,
             report,
             routing_profile=routing_profile,
@@ -437,10 +495,11 @@ def init_project(
 
 def print_init_report(report: Dict[str, Any]):
     mode = " (dry-run)" if report.get("dry_run") else ""
-    print(f"TokenCraft Init{mode}: {report['target_dir']}")
+    print(f"TokenWhack Init{mode}: {report['target_dir']}")
     for label, key in [
         ("Created", "created"),
         ("Updated", "updated"),
+        ("Removed", "removed"),
         ("Unchanged", "unchanged"),
         ("Skipped", "skipped"),
     ]:

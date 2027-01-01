@@ -13,7 +13,7 @@ enum ScreenshotRenderer {
         let darkAppearance = NSAppearance(named: .darkAqua)
         app.appearance = darkAppearance
 
-        let service = TokenCraftService(demoMode: true)
+        let service = TokenWhackService(demoMode: true)
         let tabs: [(HUDTab, String)] = [
             (.setup, "setup.png"),
             (.models, "models.png"),

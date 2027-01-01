@@ -8,10 +8,10 @@ mkdir -p "$DIST_DIR"
 
 cd "$EXT_DIR"
 if command -v npx >/dev/null 2>&1; then
-  npx --yes @vscode/vsce package --out "$DIST_DIR/tokencraft-vscode.vsix"
-  echo "✅ Built $DIST_DIR/tokencraft-vscode.vsix"
+  npx --yes @vscode/vsce package --out "$DIST_DIR/tokenwhack-vscode.vsix"
+  echo "✅ Built $DIST_DIR/tokenwhack-vscode.vsix"
   if command -v code >/dev/null 2>&1; then
-    echo "   Install with: code --install-extension \"$DIST_DIR/tokencraft-vscode.vsix\""
+    echo "   Install with: code --install-extension \"$DIST_DIR/tokenwhack-vscode.vsix\""
   fi
 else
   echo "❌ npx is required to package .vsix (install Node.js or symlink extensions/vscode)"

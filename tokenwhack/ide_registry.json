@@ -27,7 +27,7 @@
       "detect_paths": ["/Applications/Cursor.app", "~/.cursor"],
       "mcp_config_path": "~/.cursor/mcp.json",
       "mcp_key": "mcpServers",
-      "repo_rules_file": ".cursor/rules/tokencraft.mdc",
+      "repo_rules_file": ".cursor/rules/tokenwhack.mdc",
       "repo_ignore_file": ".cursorignore"
     },
     {

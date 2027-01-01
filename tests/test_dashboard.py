@@ -1,12 +1,12 @@
 import os
 import pytest
 from unittest.mock import patch, MagicMock
-from tokencraft.dashboard import generate_dashboard_html
+from tokenwhack.dashboard import generate_dashboard_html
 
 @pytest.fixture
 def mock_system_info():
-    with patch("tokencraft.dashboard.check_hardware") as mock_hw, \
-         patch("tokencraft.dashboard.check_agy_local") as mock_agy:
+    with patch("tokenwhack.dashboard.check_hardware") as mock_hw, \
+         patch("tokenwhack.dashboard.check_agy_local") as mock_agy:
         
         mock_hw.return_value = {
             "chip": "Apple M3 Max",
@@ -43,7 +43,7 @@ def test_generate_dashboard_html_with_data(tmp_path, mock_system_info):
     
     with open(out_path, "r", encoding="utf-8") as f:
         content = f.read()
-        assert "TokenCraft Cockpit" in content
+        assert "TokenWhack Cockpit" in content
         assert "test-session" in content
         assert "50%" in content # cache rate
         assert "2,000" in content # local tokens
@@ -68,13 +68,13 @@ def test_generate_dashboard_html_minimal_data(tmp_path, mock_system_info):
 def test_generate_dashboard_html_no_data(tmp_path, mock_system_info):
     # Test when no data is provided (should trigger find_transcript/parse_transcript)
     # We'll mock those to avoid real file system/transcription logic
-    with patch("tokencraft.dashboard.find_transcript", return_value="/fake/path.jsonl"), \
-         patch("tokencraft.dashboard.parse_transcript", return_value=None), \
+    with patch("tokenwhack.dashboard.find_transcript", return_value="/fake/path.jsonl"), \
+         patch("tokenwhack.dashboard.parse_transcript", return_value=None), \
          patch("os.path.exists", return_value=False):
         
         out_path = str(tmp_path / "empty_dash.html")
         html = generate_dashboard_html(data=None, output_path=out_path)
         
         # If parse_transcript returns None, it should use default empty data
-        assert "TokenCraft Cockpit" in html
+        assert "TokenWhack Cockpit" in html
         assert "0%" in html

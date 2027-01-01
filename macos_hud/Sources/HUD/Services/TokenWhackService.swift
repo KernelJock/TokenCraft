@@ -3,7 +3,7 @@ import Foundation
 import ServiceManagement
 
 @MainActor
-final class TokenCraftService: ObservableObject {
+final class TokenWhackService: ObservableObject {
     @Published var window: TimeWindow = .session {
         didSet {
             if !demoMode {
@@ -32,8 +32,8 @@ final class TokenCraftService: ObservableObject {
     @Published var isApplyingSetup = false
     @Published var repoScan: ScanReposReport?
     @Published var isScanningRepos = false
-    @Published var customScanRoot: String = UserDefaults.standard.string(forKey: "tokencraft.customScanRoot") ?? ""
-    @Published var showOnboarding: Bool = !UserDefaults.standard.bool(forKey: "tokencraft.onboardingDismissed")
+    @Published var customScanRoot: String = UserDefaults.standard.string(forKey: "tokenwhack.customScanRoot") ?? UserDefaults.standard.string(forKey: "tokencraft.customScanRoot") ?? ""
+    @Published var showOnboarding: Bool = !(UserDefaults.standard.bool(forKey: "tokenwhack.onboardingDismissed") || UserDefaults.standard.bool(forKey: "tokencraft.onboardingDismissed"))
     @Published var launchAtLogin: Bool = (SMAppService.mainApp.status == .enabled)
     @Published var pythonMissing: Bool = false
     @Published var availableUpdateVersion: String?
@@ -70,7 +70,7 @@ final class TokenCraftService: ObservableObject {
     private var notifiedWatchdogIds: Set<String> = []
 
     static let sponsorURL = URL(string: "https://github.com/sponsors/TheronSmash")!
-    static let githubReleasesAPI = URL(string: "https://api.github.com/repos/TheronSmash/TokenCraft/releases/latest")!
+    static let githubReleasesAPI = URL(string: "https://api.github.com/repos/TheronSmash/TokenWhack/releases/latest")!
 
     private let demoMode: Bool
     private var timer: Timer?
@@ -81,6 +81,7 @@ final class TokenCraftService: ObservableObject {
         if demoMode {
             populateDemoData()
         } else {
+            Self.migrateLegacyStateDirIfNeeded()
             if showOnboarding {
                 selectedTab = .setup
             }
@@ -138,7 +139,7 @@ final class TokenCraftService: ObservableObject {
                 graphify: GraphifyCheck(installed: true, mcpInstalled: true, antigravityMcp: true, zedMcp: true),
                 opencode: OpenCodeCheck(installed: true, configExists: true, defaultModel: "gemma4-26b-24k", telemetryPlugin: true),
                 zed: ZedCheck(configExists: true, defaultProvider: "ollama", defaultModel: "gemma4-26b-24k", contextWindow: 24576, graphifyMcp: true),
-                telemetryDb: DbCheck(path: "~/.tokencraft/telemetry.db", exists: true, hasEventsTable: true, eventCount: 4820),
+                telemetryDb: DbCheck(path: "~/.tokenwhack/telemetry.db", exists: true, hasEventsTable: true, eventCount: 4820),
                 memoryThrashing: MemoryThrashing(
                     supported: true,
                     status: "healthy",
@@ -246,7 +247,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "CLI proxy that filters noisy terminal output before the LLM reads it.",
                         whyItSaves: "Cuts shell output tokens by 60%–90% while preserving errors and diffs.",
                         howWired: "Installs rtk and hooks shell auto-rewrite rules into supported agents.",
-                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#rtk"
+                        docsUrl: "https://theronsmash.github.io/TokenWhack/docs/#rtk"
                     )
                 ),
                 SetupTarget(
@@ -261,7 +262,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "Local AST parser that turns your repo into a queryable knowledge graph.",
                         whyItSaves: "Replaces reading dozens of whole files with targeted structure queries.",
                         howWired: "Wires graphify-mcp across editors and adds post-commit Git hooks.",
-                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#graphify"
+                        docsUrl: "https://theronsmash.github.io/TokenWhack/docs/#graphify"
                     )
                 ),
                 SetupTarget(
@@ -276,7 +277,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "Configures Ollama Metal GPU tuning with FlashAttention and 8-bit KV cache.",
                         whyItSaves: "Halves KV-cache RAM and keeps models resident on GPU without swap.",
                         howWired: "Sets launchctl env vars and appends a marked block to ~/.zshrc.",
-                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#ollama-mlx"
+                        docsUrl: "https://theronsmash.github.io/TokenWhack/docs/#ollama-mlx"
                     )
                 ),
                 SetupTarget(
@@ -291,7 +292,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "Creates a local Ollama model alias pre-sized for your Mac's memory.",
                         whyItSaves: "Offloads routine edits locally at $0.00 API cost.",
                         howWired: "Runs ollama create with a calibrated num_ctx Modelfile.",
-                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#ollama-mlx"
+                        docsUrl: "https://theronsmash.github.io/TokenWhack/docs/#ollama-mlx"
                     )
                 ),
                 SetupTarget(
@@ -306,7 +307,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "Teaches AI editors when to keep scoped edits local vs. cloud.",
                         whyItSaves: "Saves paid cloud quota for architecture and complex refactors.",
                         howWired: "Appends marker-wrapped blocks to GEMINI.md, CLAUDE.md, and AGENTS.md.",
-                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#routing-rules"
+                        docsUrl: "https://theronsmash.github.io/TokenWhack/docs/#routing-rules"
                     )
                 ),
                 SetupTarget(
@@ -321,7 +322,7 @@ final class TokenCraftService: ObservableObject {
                         whatItDoes: "Tiny local model pinned in Ollama for codebase indexing and RAG.",
                         whyItSaves: "Keeps indexing 100% local without evicting your main coding LLM.",
                         howWired: "Sets OLLAMA_MAX_LOADED_MODELS=2 and wires Continue.dev / OpenCode.",
-                        docsUrl: "https://theronsmash.github.io/TokenCraft/docs/#local-embeddings"
+                        docsUrl: "https://theronsmash.github.io/TokenWhack/docs/#local-embeddings"
                     )
                 ),
             ]
@@ -446,7 +447,7 @@ final class TokenCraftService: ObservableObject {
         cloudOverflowEnabled = enabled
         let state = enabled ? "on" : "off"
         Task.detached { [weak self] in
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            guard let exe = Self.resolveTokenwhackExecutable() else { return }
             let _ = Self.runProcess(executable: exe, arguments: ["set-cloud-overflow", state, "--json"])
             await MainActor.run {
                 self?.refreshDoctor()
@@ -457,7 +458,7 @@ final class TokenCraftService: ObservableObject {
     func applyMcpProfile(_ profile: String) {
         activeMcpProfile = profile
         Task.detached { [weak self] in
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            guard let exe = Self.resolveTokenwhackExecutable() else { return }
             let _ = Self.runProcess(executable: exe, arguments: ["mcp-profile", profile, "--json"])
             await MainActor.run {
                 self?.refreshDoctor()
@@ -489,7 +490,7 @@ final class TokenCraftService: ObservableObject {
         batteryStepDown = enabled
         let state = enabled ? "on" : "off"
         Task.detached { [weak self] in
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            guard let exe = Self.resolveTokenwhackExecutable() else { return }
             let _ = Self.runProcess(executable: exe, arguments: ["set-battery-guard", state, "--json"])
             await MainActor.run {
                 self?.refreshDoctor()
@@ -501,7 +502,7 @@ final class TokenCraftService: ObservableObject {
         otelEnabled = enabled
         let action = enabled ? "enable" : "disable"
         Task.detached { [weak self] in
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            guard let exe = Self.resolveTokenwhackExecutable() else { return }
             let _ = Self.runProcess(executable: exe, arguments: ["otel", action, "--json"])
             await MainActor.run {
                 self?.refreshDoctor()
@@ -512,7 +513,7 @@ final class TokenCraftService: ObservableObject {
     func snoozeWatchdog(minutes: Int = 15) {
         watchdogAlerts = []
         Task.detached { [weak self] in
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            guard let exe = Self.resolveTokenwhackExecutable() else { return }
             let _ = Self.runProcess(executable: exe, arguments: ["watchdog", "snooze", "--minutes", "\(minutes)", "--json"])
             await MainActor.run {
                 self?.refreshDoctor()
@@ -523,7 +524,7 @@ final class TokenCraftService: ObservableObject {
     func dismissWatchdogAlert(_ id: String) {
         watchdogAlerts.removeAll { $0.id == id }
         Task.detached { [weak self] in
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            guard let exe = Self.resolveTokenwhackExecutable() else { return }
             let _ = Self.runProcess(executable: exe, arguments: ["watchdog", "dismiss", "--alert-id", id, "--json"])
             await MainActor.run {
                 self?.refreshDoctor()
@@ -549,7 +550,7 @@ final class TokenCraftService: ObservableObject {
 
         isUpdatingStaleGraphs = true
         Task.detached { [weak self] in
-            if let exe = Self.resolveTokencraftExecutable() {
+            if let exe = Self.resolveTokenwhackExecutable() {
                 for path in stalePaths {
                     let _ = Self.runProcess(executable: exe, arguments: ["build-graph", path, "--json"])
                 }
@@ -563,7 +564,7 @@ final class TokenCraftService: ObservableObject {
     }
 
     var menuBarLabel: String {
-        guard let audit else { return "TokenCraft" }
+        guard let audit else { return "TokenWhack" }
         let savedPct = Int(round(audit.combinedSavingsRatio))
         return "\(savedPct)%"
     }
@@ -670,7 +671,7 @@ final class TokenCraftService: ObservableObject {
                     self.watchdogAlerts = alerts
                     for alert in alerts where !self.notifiedWatchdogIds.contains(alert.id) {
                         self.notifiedWatchdogIds.insert(alert.id)
-                        self.sendMacNotification(title: "TokenCraft Watchdog", body: alert.message)
+                        self.sendMacNotification(title: "TokenWhack Watchdog", body: alert.message)
                     }
                 case .failure(let err):
                     self.cliError = err.localizedDescription
@@ -786,7 +787,7 @@ final class TokenCraftService: ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
         if panel.runModal() == .OK, let url = panel.url {
             customScanRoot = url.path
-            UserDefaults.standard.set(url.path, forKey: "tokencraft.customScanRoot")
+            UserDefaults.standard.set(url.path, forKey: "tokenwhack.customScanRoot")
             refreshRepoScan()
         }
     }
@@ -868,7 +869,7 @@ final class TokenCraftService: ObservableObject {
 
     func dismissOnboarding() {
         showOnboarding = false
-        UserDefaults.standard.set(true, forKey: "tokencraft.onboardingDismissed")
+        UserDefaults.standard.set(true, forKey: "tokenwhack.onboardingDismissed")
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
@@ -935,7 +936,7 @@ final class TokenCraftService: ObservableObject {
 
     func unloadModel() {
         Task.detached { [weak self] in
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            guard let exe = Self.resolveTokenwhackExecutable() else { return }
             let _ = Self.runProcess(executable: exe, arguments: ["unload", "--json"])
             await MainActor.run {
                 self?.refreshDoctor()
@@ -947,7 +948,7 @@ final class TokenCraftService: ObservableObject {
         autoPreempt = enabled
         let state = enabled ? "on" : "off"
         Task.detached { [weak self] in
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            guard let exe = Self.resolveTokenwhackExecutable() else { return }
             let _ = Self.runProcess(executable: exe, arguments: ["set-preempt", state, "--json"])
             await MainActor.run {
                 self?.refreshDoctor()
@@ -1009,7 +1010,7 @@ final class TokenCraftService: ObservableObject {
     func toggleMcpServer(editor: String, server: String, disable: Bool) {
         let flag = disable ? "--disable" : "--enable"
         Task.detached { [weak self] in
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            guard let exe = Self.resolveTokenwhackExecutable() else { return }
             let _ = Self.runProcess(executable: exe, arguments: ["toggle-mcp", "--editor", editor, "--server", server, flag, "--json"])
             await MainActor.run {
                 self?.refreshDoctor()
@@ -1019,7 +1020,7 @@ final class TokenCraftService: ObservableObject {
 
     func setContextPreset(_ preset: String) {
         Task.detached { [weak self] in
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            guard let exe = Self.resolveTokenwhackExecutable() else { return }
             let _ = Self.runProcess(executable: exe, arguments: ["set-ctx", preset, "--json"])
             await MainActor.run {
                 self?.refreshDoctor()
@@ -1030,7 +1031,7 @@ final class TokenCraftService: ObservableObject {
 
     func exportTelemetryCsv() {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "tokencraft_telemetry.csv"
+        panel.nameFieldStringValue = "tokenwhack_telemetry.csv"
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let outPath = url.path
@@ -1059,7 +1060,7 @@ final class TokenCraftService: ObservableObject {
     func buildGraphForRepo(_ path: String) {
         isScanningRepos = true
         Task.detached { [weak self] in
-            guard let exe = Self.resolveTokencraftExecutable() else { return }
+            guard let exe = Self.resolveTokenwhackExecutable() else { return }
             let _ = Self.runProcess(executable: exe, arguments: ["build-graph", path, "--json"])
             await MainActor.run {
                 self?.isScanningRepos = false
@@ -1069,7 +1070,7 @@ final class TokenCraftService: ObservableObject {
     }
 
     func checkForUpdatesIfNeeded() {
-        let lastCheck = UserDefaults.standard.double(forKey: "tokencraft.lastUpdateCheck")
+        let lastCheck = UserDefaults.standard.double(forKey: "tokenwhack.lastUpdateCheck")
         let now = Date().timeIntervalSince1970
         if now - lastCheck > 86_400 {
             checkForUpdates(silent: true)
@@ -1085,7 +1086,7 @@ final class TokenCraftService: ObservableObject {
 
         Task.detached { [weak self] in
             var req = URLRequest(url: Self.githubReleasesAPI)
-            req.setValue("TokenCraft/\(currentVersion)", forHTTPHeaderField: "User-Agent")
+            req.setValue("TokenWhack/\(currentVersion)", forHTTPHeaderField: "User-Agent")
             req.timeoutInterval = 6.0
 
             do {
@@ -1108,7 +1109,7 @@ final class TokenCraftService: ObservableObject {
                 }
                 let rel = try JSONDecoder().decode(GHRelease.self, from: data)
                 let remote = rel.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
-                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "tokencraft.lastUpdateCheck")
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "tokenwhack.lastUpdateCheck")
 
                 let dmgAsset = rel.assets?.first(where: { $0.name.lowercased().hasSuffix(".dmg") })
                 let isNewer = remote.compare(currentVersion, options: .numeric) == .orderedDescending
@@ -1143,7 +1144,7 @@ final class TokenCraftService: ObservableObject {
             return
         }
         let versionLabel = availableUpdateVersion ?? "latest"
-        let filename = availableUpdateAssetName ?? "TokenCraft-\(versionLabel).dmg"
+        let filename = availableUpdateAssetName ?? "TokenWhack-\(versionLabel).dmg"
         isDownloadingUpdate = true
         updateStatusText = "Downloading v\(versionLabel)…"
 
@@ -1266,20 +1267,30 @@ final class TokenCraftService: ObservableObject {
         }
     }
 
-    nonisolated private static func resolveTokencraftExecutable() -> String? {
-        // Prefer the CLI bundled inside TokenCraft.app so macOS TCC on ~/Documents never blocks execution
+    nonisolated private static func migrateLegacyStateDirIfNeeded() {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser.path
+        let legacyDir = "\(home)/.tokencraft"
+        let newDir = "\(home)/.tokenwhack"
+        if fm.fileExists(atPath: legacyDir) && !fm.fileExists(atPath: newDir) {
+            try? fm.moveItem(atPath: legacyDir, toPath: newDir)
+        }
+    }
+
+    nonisolated private static func resolveTokenwhackExecutable() -> String? {
+        // Prefer the CLI bundled inside TokenWhack.app so macOS TCC on ~/Documents never blocks execution
         if let resourcePath = Bundle.main.resourcePath {
-            let bundled = "\(resourcePath)/tokencraft_cli/bin/tokencraft"
+            let bundled = "\(resourcePath)/tokenwhack_cli/bin/tokenwhack"
             if FileManager.default.isExecutableFile(atPath: bundled) {
                 return bundled
             }
         }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let candidates = [
-            "\(home)/.local/bin/tokencraft",
-            "\(home)/Documents/Developer/TokenCraft/bin/tokencraft",
-            "/usr/local/bin/tokencraft",
-            "/opt/homebrew/bin/tokencraft",
+            "\(home)/.local/bin/tokenwhack",
+            "\(home)/Documents/Developer/TokenWhack/bin/tokenwhack",
+            "/usr/local/bin/tokenwhack",
+            "/opt/homebrew/bin/tokenwhack",
         ]
         if let found = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
             return found
@@ -1320,11 +1331,11 @@ final class TokenCraftService: ObservableObject {
     }
 
     nonisolated private static func runCliJSON<T: Decodable>(_ arguments: [String], as type: T.Type) -> Result<T, Error> {
-        guard let exe = resolveTokencraftExecutable() else {
+        guard let exe = resolveTokenwhackExecutable() else {
             return .failure(NSError(
-                domain: "TokenCraft",
+                domain: "TokenWhack",
                 code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Could not find `tokencraft` CLI in ~/.local/bin or /opt/homebrew/bin."]
+                userInfo: [NSLocalizedDescriptionKey: "Could not find `tokenwhack` CLI in ~/.local/bin or /opt/homebrew/bin."]
             ))
         }
 
@@ -1332,7 +1343,7 @@ final class TokenCraftService: ObservableObject {
         guard status == 0 else {
             let msg = stderr.isEmpty ? stdout : stderr
             return .failure(NSError(
-                domain: "TokenCraft",
+                domain: "TokenWhack",
                 code: Int(status),
                 userInfo: [NSLocalizedDescriptionKey: msg.trimmingCharacters(in: .whitespacesAndNewlines)]
             ))
@@ -1340,9 +1351,9 @@ final class TokenCraftService: ObservableObject {
 
         guard let data = stdout.data(using: .utf8) else {
             return .failure(NSError(
-                domain: "TokenCraft",
+                domain: "TokenWhack",
                 code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "Invalid UTF-8 output from tokencraft."]
+                userInfo: [NSLocalizedDescriptionKey: "Invalid UTF-8 output from tokenwhack."]
             ))
         }
 
