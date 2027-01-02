@@ -470,6 +470,14 @@ def _normalize_llmfit_models(models: List[Dict[str, Any]]) -> List[Dict[str, Any
                 pass
         if isinstance(item.get("notes"), list):
             item["notes"] = " · ".join(str(x).strip() for x in item["notes"] if str(x).strip()) or None
+        fmt = str(item.get("format") or "").lower()
+        q_low = str(item.get("quant") or "").lower()
+        n_low = str(item["name"]).lower()
+        if fmt == "mlx" or "mlx" in q_low or "mlx" in n_low:
+            item["format"] = "mlx"
+            item["pull_command"] = f"python3 -m mlx_lm server --model {item['name']} --port 8080"
+        else:
+            item["pull_command"] = f"ollama pull {item['name']}"
         out.append(item)
     return out
 

@@ -89,7 +89,7 @@ struct ModelsTabView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(Array(recs.models.prefix(5))) { model in
-                                let pullCmd = "ollama pull \(model.name)"
+                                let pullCmd = model.resolvedPullCommand
                                 HStack(spacing: 8) {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(model.name)
@@ -107,7 +107,7 @@ struct ModelsTabView: View {
                                         }
                                     }
                                     Spacer()
-                                    Button("Pull") {
+                                    Button(model.isMlx ? "Serve" : "Pull") {
                                         service.runInTerminal(pullCmd)
                                     }
                                     .buttonStyle(.borderedProminent)

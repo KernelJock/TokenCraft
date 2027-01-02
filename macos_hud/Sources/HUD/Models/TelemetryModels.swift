@@ -339,12 +339,15 @@ struct RecommendedModel: Codable, Identifiable {
     let estimatedMemoryGb: Double?
     let estTokPerSec: String?
     let notes: String?
+    let format: String?
+    let pullCommand: String?
 
     enum CodingKeys: String, CodingKey {
-        case name, quant, quantization, ctx, context, notes
+        case name, quant, quantization, ctx, context, notes, format
         case estRamGb = "est_ram_gb"
         case estimatedMemoryGb = "estimated_memory_gb"
         case estTokPerSec = "est_tok_per_sec"
+        case pullCommand = "pull_command"
     }
 
     init(
@@ -356,7 +359,9 @@ struct RecommendedModel: Codable, Identifiable {
         estRamGb: Double?,
         estimatedMemoryGb: Double?,
         estTokPerSec: String?,
-        notes: String?
+        notes: String?,
+        format: String? = nil,
+        pullCommand: String? = nil
     ) {
         self.name = name
         self.quant = quant
@@ -367,6 +372,8 @@ struct RecommendedModel: Codable, Identifiable {
         self.estimatedMemoryGb = estimatedMemoryGb
         self.estTokPerSec = estTokPerSec
         self.notes = notes
+        self.format = format
+        self.pullCommand = pullCommand
     }
 
     init(from decoder: Decoder) throws {
@@ -379,6 +386,8 @@ struct RecommendedModel: Codable, Identifiable {
         estRamGb = try c.decodeIfPresent(Double.self, forKey: .estRamGb)
         estimatedMemoryGb = try c.decodeIfPresent(Double.self, forKey: .estimatedMemoryGb)
         estTokPerSec = try c.decodeIfPresent(String.self, forKey: .estTokPerSec)
+        format = try c.decodeIfPresent(String.self, forKey: .format)
+        pullCommand = try c.decodeIfPresent(String.self, forKey: .pullCommand)
         if let strNote = try? c.decodeIfPresent(String.self, forKey: .notes) {
             notes = strNote
         } else if let arrNote = try? c.decodeIfPresent([String].self, forKey: .notes) {
@@ -387,6 +396,20 @@ struct RecommendedModel: Codable, Identifiable {
         } else {
             notes = nil
         }
+    }
+
+    var isMlx: Bool {
+        if format?.lowercased() == "mlx" { return true }
+        if (quant ?? quantization ?? "").lowercased().contains("mlx") { return true }
+        return name.lowercased().contains("mlx")
+    }
+
+    var resolvedPullCommand: String {
+        if let cmd = pullCommand, !cmd.isEmpty { return cmd }
+        if isMlx {
+            return "python3 -m mlx_lm server --model \(name) --port 8080"
+        }
+        return "ollama pull \(name)"
     }
 
     var displaySubtitle: String {
