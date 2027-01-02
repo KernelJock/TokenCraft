@@ -86,11 +86,14 @@ def test_statusline_render_speed_and_install_remove(tmp_path):
     settings_path = str(tmp_path / "settings.json")
     backup_root = str(tmp_path / "backups")
 
+    rw_cache_path = str(tmp_path / "rw_cache.json")
+
     t0 = time.perf_counter()
     line = render_statusline(
         stdin_text=json.dumps({"context_window": {"used_percentage": 42}}),
         cache_state_path=state_path,
         config_path=cfg_path,
+        runway_cache_path=rw_cache_path,
     )
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     assert "TW · ctx 42%" in line
@@ -98,7 +101,7 @@ def test_statusline_render_speed_and_install_remove(tmp_path):
     assert elapsed_ms < 50.0
 
     # Empty stdin works gracefully
-    empty_line = render_statusline(stdin_text="", cache_state_path=state_path, config_path=cfg_path)
+    empty_line = render_statusline(stdin_text="", cache_state_path=state_path, config_path=cfg_path, runway_cache_path=rw_cache_path)
     assert empty_line.startswith("TW · ctx --")
 
     # Install + dry-run + remove

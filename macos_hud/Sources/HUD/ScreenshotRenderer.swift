@@ -19,6 +19,7 @@ enum ScreenshotRenderer {
             (.models, "models.png"),
             (.rules, "agent-rules.png"),
             (.metrics, "metrics.png"),
+            (.quotas, "quotas.png"),
         ]
 
         for (tab, filename) in tabs {

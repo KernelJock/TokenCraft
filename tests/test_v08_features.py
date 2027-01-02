@@ -215,7 +215,7 @@ def test_battery_guard_pmset_parsing_and_doctor_json_schema(tmp_path, capsys):
          patch("tokenwhack.doctor.check_hybrid_stack", return_value=fake_hybrid):
         run_doctor(json_output=True)
     out = json.loads(capsys.readouterr().out)
-    assert out["schema_version"] == "0.8.1"
+    assert out["schema_version"] == "0.8.2"
     for key in ("hardware", "ollama", "hybrid", "routing", "llmfit", "status"):
         assert key in out
     for hkey in ("kv_cache", "battery_guard", "editor_drift", "competing_proxies", "startup_context_tax"):

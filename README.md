@@ -102,7 +102,7 @@ Once your environment is tuned and wired, TokenWhack stays quietly in your menu 
 ### Download macOS App (Apple Silicon)
 Download the latest signed and notarized installer from **[GitHub Releases](https://github.com/TheronSmash/TokenWhack/releases/latest)**:
 
-1. Download **`TokenWhack-0.8.1-arm64.dmg`**.
+1. Download **`TokenWhack-0.8.2-arm64.dmg`**.
 2. Open the DMG and drag **`TokenWhack.app`** into **Applications**.
 3. Launch **TokenWhack** from Applications (macOS 14+ on Apple Silicon), open the **Setup** tab, and deploy what's marked `MISSING`.
 

@@ -444,6 +444,36 @@ def _attach_bandwidth_estimates(models: List[Dict[str, Any]], bandwidth_gbs: Opt
     return out
 
 
+def _normalize_llmfit_models(models: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Normalizes llmfit recommend --json fields to TokenWhack's RecommendedModel schema."""
+    out: List[Dict[str, Any]] = []
+    for m in models:
+        if not isinstance(m, dict) or not m.get("name"):
+            continue
+        item = dict(m)
+        if not item.get("quant"):
+            q = item.get("quantization") or item.get("best_quant")
+            if q:
+                item["quant"] = str(q)
+        if not item.get("ctx"):
+            c = item.get("context") or item.get("effective_context_length") or item.get("context_length")
+            if c:
+                item["ctx"] = int(c)
+        if not item.get("est_ram_gb"):
+            ram = item.get("estimated_memory_gb") or item.get("memory_required_gb")
+            if ram is not None:
+                item["est_ram_gb"] = round(float(ram), 1)
+        if not item.get("est_tok_per_sec") and item.get("estimated_tps") is not None:
+            try:
+                item["est_tok_per_sec"] = f"~{float(item['estimated_tps']):.1f} tok/s"
+            except (TypeError, ValueError):
+                pass
+        if isinstance(item.get("notes"), list):
+            item["notes"] = " · ".join(str(x).strip() for x in item["notes"] if str(x).strip()) or None
+        out.append(item)
+    return out
+
+
 def get_model_recommendations(
     ram_gb: float,
     allow_remote: bool = False,
@@ -463,11 +493,12 @@ def get_model_recommendations(
                 payload = json.loads(proc.stdout)
                 models = payload.get("models") if isinstance(payload, dict) else payload
                 if isinstance(models, list) and models:
+                    normalized = _normalize_llmfit_models(models[:5])
                     return {
                         "source": "llmfit",
                         "ram_gb": ram_gb,
                         "memory_bandwidth_gbs": bandwidth_gbs,
-                        "models": _attach_bandwidth_estimates(models[:5], bandwidth_gbs),
+                        "models": _attach_bandwidth_estimates(normalized, bandwidth_gbs),
                     }
         except Exception:
             pass

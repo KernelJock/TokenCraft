@@ -1,4 +1,4 @@
-"""Multi-provider 5-hour & weekly quota runway estimator + Antigravity exact adapter (stdlib only)."""
+"""Multi-provider 5-hour & weekly quota runway engine + codexbar/agy adapters (stdlib only)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -16,11 +16,12 @@ from tokenwhack.routing_profiles import load_config, save_config
 
 FIVE_HOURS_SEC = 5 * 3600
 SEVEN_DAYS_SEC = 7 * 24 * 3600
-AGY_CACHE_TTL_SEC = 60.0
+RUNWAY_CACHE_TTL_SEC = 60.0
 DEFAULT_5H_FLOOR_TOKENS = 250_000
 DEFAULT_WEEKLY_FLOOR_TOKENS = 2_000_000
 ROLLOVER_CONTEXT_THRESHOLD = 80_000
 ANTIGRAVITY_BRAIN_GLOB = os.path.expanduser("~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl")
+RUNWAY_CACHE_PATH = os.path.expanduser("~/.tokenwhack/runway_cache.json")
 
 VALID_PLAN_MODES = ("5h_weekly", "weekly_only")
 
@@ -32,11 +33,12 @@ PROVIDER_LABELS: Dict[str, str] = {
 }
 
 _AGY_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
+_CODEXBAR_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
 
 
 def _normalize_provider(source: str) -> Optional[str]:
     s = str(source or "").strip().lower()
-    if not s or s == "local" or s == "ollama" or s == "mlx":
+    if not s or s in ("local", "ollama", "mlx", "cloud", "sqlite", "otel", "unknown"):
         return None
     if "antigravity" in s:
         return "antigravity"
@@ -46,7 +48,7 @@ def _normalize_provider(source: str) -> Optional[str]:
         return "codex"
     if "opencode" in s:
         return "opencode"
-    return None
+    return s
 
 
 def _parse_utc(ts_str: Any) -> Optional[datetime]:
@@ -77,16 +79,24 @@ def _format_countdown(seconds: int) -> str:
     return f"{max(1, mins)}m"
 
 
+def compute_pace_label(used_pct: float, elapsed_pct: float) -> str:
+    """Compares % quota used vs % window elapsed -> room to spare / on pace / burning fast."""
+    diff = float(used_pct) - float(elapsed_pct)
+    if diff < -10.0:
+        return "room to spare"
+    if diff > 10.0:
+        return "burning fast"
+    return "on pace"
+
+
 def get_runway_config(config_path: Optional[str] = None) -> Dict[str, Any]:
     cfg = load_config(config_path=config_path)
     raw = cfg.get("runway") if isinstance(cfg.get("runway"), dict) else {}
-    plans = dict(raw.get("plans") or {})
-    budgets_5h = dict(raw.get("budgets_5h") or {})
-    budgets_weekly = dict(raw.get("budgets_weekly") or {})
     return {
-        "plans": plans,
-        "budgets_5h": budgets_5h,
-        "budgets_weekly": budgets_weekly,
+        "plans": dict(raw.get("plans") or {}),
+        "budgets_5h": dict(raw.get("budgets_5h") or {}),
+        "budgets_weekly": dict(raw.get("budgets_weekly") or {}),
+        "focus_cap": raw.get("focus_cap"),
     }
 
 
@@ -95,6 +105,7 @@ def configure_runway(
     plan_mode: Optional[str] = None,
     budget_5h: Optional[int] = None,
     budget_weekly: Optional[int] = None,
+    focus_cap: Optional[int] = None,
     config_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     cfg = load_config(config_path=config_path)
@@ -107,6 +118,8 @@ def configure_runway(
             rc["budgets_5h"][pid] = int(budget_5h)
         if budget_weekly is not None and int(budget_weekly) > 0:
             rc["budgets_weekly"][pid] = int(budget_weekly)
+    if focus_cap is not None:
+        rc["focus_cap"] = int(focus_cap) if int(focus_cap) > 0 else None
     cfg["runway"] = rc
     save_config(cfg, config_path=config_path)
     return {"ok": True, "runway": rc}
@@ -116,10 +129,94 @@ def _extract_pct(val: Any) -> Optional[float]:
     if val is None or isinstance(val, bool):
         return None
     try:
-        f = float(val)
-        return max(0.0, min(100.0, round(f, 1)))
+        return max(0.0, min(100.0, round(float(val), 1)))
     except (TypeError, ValueError):
         return None
+
+
+def parse_codexbar_usage_payload(payload: Any, now_utc: Optional[datetime] = None) -> Dict[str, Dict[str, Any]]:
+    """Defensively parses `codexbar usage --json` output into per-provider exact quotas."""
+    out: Dict[str, Dict[str, Any]] = {}
+    if not isinstance(payload, (list, dict)):
+        return out
+    now = now_utc or datetime.now(timezone.utc)
+    entries = payload if isinstance(payload, list) else (payload.get("providers") or payload.get("items") or [payload])
+    if not isinstance(entries, list):
+        return out
+
+    for item in entries:
+        if not isinstance(item, dict) or item.get("error"):
+            continue
+        raw_name = str(item.get("provider") or item.get("id") or item.get("name") or "").strip()
+        pid = _normalize_provider(raw_name)
+        if not pid:
+            continue
+
+        used_5h: Optional[float] = _extract_pct(item.get("five_hour_used_pct") or item.get("session_used_pct"))
+        used_wk: Optional[float] = _extract_pct(item.get("weekly_used_pct"))
+        reset_dt: Optional[datetime] = _parse_utc(item.get("reset_at") or item.get("resets_at"))
+        resets_sec: Optional[int] = None
+
+        usage = item.get("usage") if isinstance(item.get("usage"), dict) else item
+        details = usage.get("details") if isinstance(usage.get("details"), list) else []
+        for det in details:
+            if not isinstance(det, dict):
+                continue
+            label = str(det.get("label") or det.get("window") or "").lower()
+            pct = _extract_pct(det.get("used_pct") if det.get("used_pct") is not None else det.get("usedPct"))
+            if pct is None and det.get("remaining_pct") is not None:
+                rem = _extract_pct(det.get("remaining_pct"))
+                pct = round(100.0 - rem, 1) if rem is not None else None
+            if pct is None:
+                continue
+            if "week" in label or "7d" in label:
+                used_wk = pct if used_wk is None else max(used_wk, pct)
+            else:
+                used_5h = pct if used_5h is None else max(used_5h, pct)
+                r_dt = _parse_utc(det.get("reset_at") or det.get("resets_at"))
+                if r_dt is not None:
+                    reset_dt = r_dt
+
+        if used_5h is None and used_wk is None:
+            continue
+        if resets_sec is None and reset_dt is not None:
+            resets_sec = max(0, int((reset_dt - now).total_seconds()))
+        out[pid] = {
+            "id": pid,
+            "label": PROVIDER_LABELS.get(pid, raw_name or pid),
+            "source": "codexbar",
+            "source_type": "Exact",
+            "five_hour_used_pct": used_5h if used_5h is not None else 0.0,
+            "five_hour_remaining_pct": round(100.0 - (used_5h or 0.0), 1),
+            "weekly_used_pct": used_wk if used_wk is not None else 0.0,
+            "weekly_remaining_pct": round(100.0 - (used_wk or 0.0), 1),
+            "five_hour_resets_at": reset_dt.strftime("%Y-%m-%dT%H:%M:%SZ") if reset_dt else None,
+            "resets_in_seconds": resets_sec or 0,
+            "weekly_cap_overrides_5h": (used_wk is not None and used_wk > 90.0),
+        }
+    return out
+
+
+def fetch_codexbar_usage(use_cache: bool = True, now_utc: Optional[datetime] = None) -> Dict[str, Dict[str, Any]]:
+    """Polls optional `codexbar usage --json` (4s timeout, 60s cache, zero credentials in TokenWhack)."""
+    now_mono = time.monotonic()
+    if use_cache and _CODEXBAR_CACHE["data"] is not None and (now_mono - float(_CODEXBAR_CACHE["ts"])) < RUNWAY_CACHE_TTL_SEC:
+        return _CODEXBAR_CACHE["data"]
+
+    cb_bin = shutil.which("codexbar")
+    if not cb_bin:
+        return {}
+    try:
+        proc = subprocess.run([cb_bin, "usage", "--json"], capture_output=True, text=True, timeout=4)
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return {}
+        parsed = parse_codexbar_usage_payload(json.loads(proc.stdout), now_utc=now_utc)
+        if use_cache:
+            _CODEXBAR_CACHE["ts"] = now_mono
+            _CODEXBAR_CACHE["data"] = parsed
+        return parsed
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError, ValueError):
+        return {}
 
 
 def parse_agy_usage_payload(payload: Any, now_utc: Optional[datetime] = None) -> Optional[Dict[str, Any]]:
@@ -227,19 +324,14 @@ def fetch_agy_usage(
 ) -> Optional[Dict[str, Any]]:
     """Runs `agy usage --json` (timeout 3s, 60s cache) when `agy` is on PATH."""
     now_mono = time.monotonic()
-    if use_cache and _AGY_CACHE["data"] is not None and (now_mono - float(_AGY_CACHE["ts"])) < AGY_CACHE_TTL_SEC:
+    if use_cache and _AGY_CACHE["data"] is not None and (now_mono - float(_AGY_CACHE["ts"])) < RUNWAY_CACHE_TTL_SEC:
         return _AGY_CACHE["data"]
 
     agy_bin = shutil.which("agy")
     if not agy_bin:
         return None
     try:
-        proc = subprocess.run(
-            [agy_bin, "usage", "--json"],
-            capture_output=True,
-            text=True,
-            timeout=3,
-        )
+        proc = subprocess.run([agy_bin, "usage", "--json"], capture_output=True, text=True, timeout=3)
         if proc.returncode != 0 or not proc.stdout.strip():
             return None
         parsed = parse_agy_usage_payload(json.loads(proc.stdout), now_utc=now_utc)
@@ -301,8 +393,12 @@ def _detect_rollover_nudges(
     active_window_starts: Dict[str, Optional[datetime]],
     now_utc: datetime,
 ) -> List[Dict[str, Any]]:
-    nudges: List[Dict[str, Any]] = []
-    for (provider, sess_id), (last_ts, ctx_tok) in session_last_turns.items():
+    nudges_by_provider: Dict[str, Dict[str, Any]] = {}
+    for (provider, sess_id), (last_ts, ctx_tok) in sorted(
+        session_last_turns.items(), key=lambda item: item[1][0], reverse=True
+    ):
+        if provider in nudges_by_provider:
+            continue
         if ctx_tok < ROLLOVER_CONTEXT_THRESHOLD:
             continue
         age_sec = (now_utc - last_ts).total_seconds()
@@ -311,14 +407,14 @@ def _detect_rollover_nudges(
         win_start = active_window_starts.get(provider)
         crossed_boundary = (win_start is not None and last_ts < win_start) or age_sec >= FIVE_HOURS_SEC
         if crossed_boundary:
-            nudges.append({
+            nudges_by_provider[provider] = {
                 "provider": provider,
                 "provider_label": PROVIDER_LABELS.get(provider, provider),
                 "session_id": sess_id,
                 "context_tokens": ctx_tok,
                 "message": "Idle session crosses a new 5h window — start a fresh chat to avoid burning fresh quota on stale context.",
-            })
-    return nudges
+            }
+    return list(nudges_by_provider.values())
 
 
 def _collect_antigravity_transcript_rows(
@@ -337,7 +433,6 @@ def _collect_antigravity_transcript_rows(
                 continue
         except OSError:
             continue
-        # Session id is the UUID directory under ~/.gemini/antigravity/brain/<uuid>/...
         parts = tpath.split(os.sep)
         sess_id = parts[-4] if len(parts) >= 4 else os.path.basename(tpath)
         try:
@@ -371,18 +466,33 @@ def _collect_antigravity_transcript_rows(
     return rows_out, weekly_total, sess_last
 
 
+def _write_runway_cache(cache_path: Optional[str], data: Dict[str, Any]) -> None:
+    if not cache_path:
+        return
+    try:
+        os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
+        with open(cache_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+            f.write("\n")
+    except OSError:
+        pass
+
+
 def get_runway_status(
     db_path: str = DB_PATH,
     config_path: Optional[str] = None,
+    cache_path: Optional[str] = RUNWAY_CACHE_PATH,
     now_utc: Optional[datetime] = None,
     use_agy_cache: bool = True,
+    focus_cap: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Computes multi-provider 5-hour & weekly quota runway + rollover nudges."""
+    """Computes multi-provider 5-hour & weekly quota runway + pace + rollover nudges."""
     now = now_utc or datetime.now(timezone.utc)
     rc = get_runway_config(config_path=config_path)
     plans = rc["plans"]
     budgets_5h = rc["budgets_5h"]
     budgets_wk = rc["budgets_weekly"]
+    eff_focus_cap = focus_cap if focus_cap is not None else rc.get("focus_cap")
 
     provider_rows: Dict[str, List[Tuple[datetime, int]]] = {}
     session_last_turns: Dict[Tuple[str, str], Tuple[datetime, int]] = {}
@@ -431,9 +541,11 @@ def get_runway_status(
                 if prev is None or ts >= prev[0]:
                     session_last_turns[(pid, sess_id)] = (ts, ctx_tok)
 
+    codexbar_available = bool(shutil.which("codexbar"))
+    agy_available = bool(shutil.which("agy"))
+    codexbar_exact = fetch_codexbar_usage(use_cache=use_agy_cache, now_utc=now)
     agy_exact = fetch_agy_usage(use_cache=use_agy_cache, now_utc=now)
 
-    # Fallback to Antigravity local transcript.jsonl when telemetry.db has no Antigravity rows
     if "antigravity" not in provider_rows and db_path == DB_PATH:
         agy_rows, agy_wk, agy_sess = _collect_antigravity_transcript_rows(cutoff_30d, cutoff_7d)
         if agy_rows:
@@ -442,14 +554,17 @@ def get_runway_status(
             peak_weekly["antigravity"] = agy_wk
             session_last_turns.update(agy_sess)
 
-    active_pids = set(provider_rows.keys())
+    active_pids = set(provider_rows.keys()) | set(codexbar_exact.keys())
     if agy_exact is not None:
         active_pids.add("antigravity")
 
-    ordered_pids = [p for p in ("antigravity", "claude_code", "codex", "opencode") if p in active_pids]
+    known_order = ["antigravity", "claude_code", "codex", "opencode"]
+    ordered_pids = [p for p in known_order if p in active_pids] + sorted(p for p in active_pids if p not in known_order)
+
     providers_out: List[Dict[str, Any]] = []
     active_window_starts: Dict[str, Optional[datetime]] = {}
     max_used_pct = 0.0
+    total_active_5h_tokens = 0
 
     for pid in ordered_pids:
         plan_mode = str(plans.get(pid) or "5h_weekly")
@@ -458,6 +573,7 @@ def get_runway_status(
 
         win_info = _compute_5h_windows(provider_rows.get(pid, []), now)
         active_window_starts[pid] = win_info["window_start"]
+        total_active_5h_tokens += int(win_info["active_tokens"])
 
         wk_tokens = int(weekly_totals.get(pid, 0))
         b_5h = int(budgets_5h.get(pid) or max(win_info["peak_5h_tokens"], DEFAULT_5H_FLOOR_TOKENS))
@@ -465,6 +581,7 @@ def get_runway_status(
         b_wk = int(budgets_wk.get(pid) or max(auto_wk, DEFAULT_WEEKLY_FLOOR_TOKENS))
 
         if pid == "antigravity" and agy_exact is not None:
+            source = "agy"
             source_type = "Exact"
             used_5h_pct = float(agy_exact.get("five_hour_used_pct") or 0.0)
             rem_5h_pct = agy_exact.get("five_hour_remaining_pct")
@@ -473,7 +590,19 @@ def get_runway_status(
             resets_at = agy_exact.get("five_hour_resets_at")
             resets_sec = int(agy_exact.get("resets_in_seconds") or 0)
             wk_overrides = bool(agy_exact.get("weekly_cap_overrides_5h", False))
+        elif pid in codexbar_exact:
+            cb = codexbar_exact[pid]
+            source = "codexbar"
+            source_type = "Exact"
+            used_5h_pct = float(cb.get("five_hour_used_pct") or 0.0)
+            rem_5h_pct = cb.get("five_hour_remaining_pct")
+            used_wk_pct = float(cb.get("weekly_used_pct") or 0.0)
+            rem_wk_pct = cb.get("weekly_remaining_pct")
+            resets_at = cb.get("five_hour_resets_at")
+            resets_sec = int(cb.get("resets_in_seconds") or 0)
+            wk_overrides = bool(cb.get("weekly_cap_overrides_5h", False))
         else:
+            source = "telemetry.db"
             source_type = "Est."
             used_5h_pct = min(100.0, round((float(win_info["active_tokens"]) / float(max(b_5h, 1))) * 100.0, 1))
             rem_5h_pct = round(100.0 - used_5h_pct, 1)
@@ -488,10 +617,20 @@ def get_runway_status(
         max_used_pct = max(max_used_pct, eff_pct)
         alert_level = "critical" if eff_pct >= 90.0 else ("warning" if eff_pct >= 80.0 else "ok")
 
+        if plan_mode == "weekly_only":
+            elapsed_pct = 50.0
+            pace = compute_pace_label(used_wk_pct, elapsed_pct)
+        elif resets_sec > 0:
+            elapsed_pct = max(0.0, min(100.0, ((FIVE_HOURS_SEC - resets_sec) / float(FIVE_HOURS_SEC)) * 100.0))
+            pace = compute_pace_label(used_5h_pct, elapsed_pct)
+        else:
+            pace = "room to spare"
+
         providers_out.append({
             "id": pid,
             "label": PROVIDER_LABELS.get(pid, pid),
             "plan_mode": plan_mode,
+            "source": source,
             "source_type": source_type,
             "five_hour_used_pct": used_5h_pct,
             "five_hour_remaining_pct": rem_5h_pct,
@@ -505,23 +644,65 @@ def get_runway_status(
             "weekly_tokens": wk_tokens,
             "weekly_budget": b_wk,
             "weekly_cap_overrides_5h": wk_overrides,
+            "pace_label": pace,
             "alert_level": alert_level,
         })
 
     nudges = _detect_rollover_nudges(session_last_turns, active_window_starts, now)
     overall_alert = "critical" if max_used_pct >= 90.0 else ("warning" if max_used_pct >= 80.0 else "ok")
 
-    return {
+    focus_warning = False
+    focus_message = None
+    if eff_focus_cap and int(eff_focus_cap) > 0:
+        cap_val = int(eff_focus_cap)
+        pct_of_cap = (float(total_active_5h_tokens) / float(cap_val)) * 100.0
+        if pct_of_cap >= 80.0:
+            focus_warning = True
+            focus_message = f"Focus Mode cap {pct_of_cap:.0f}% reached ({total_active_5h_tokens:,} / {cap_val:,} tokens)."
+
+    result = {
         "providers": providers_out,
+        "codexbar_available": codexbar_available,
+        "agy_available": agy_available,
         "max_used_pct": round(max_used_pct, 1),
         "alert_level": overall_alert,
         "shift_to_local_recommended": max_used_pct >= 80.0,
+        "focus_cap": eff_focus_cap,
+        "focus_warning": focus_warning,
+        "focus_message": focus_message,
         "rollover_nudges": nudges,
         "summary": {
             "provider_count": len(providers_out),
+            "codexbar_available": codexbar_available,
+            "agy_available": agy_available,
             "max_used_pct": round(max_used_pct, 1),
             "alert_level": overall_alert,
             "shift_to_local_recommended": max_used_pct >= 80.0,
             "rollover_count": len(nudges),
         },
     }
+
+    _write_runway_cache(
+        cache_path,
+        {
+            "updated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "codexbar_available": codexbar_available,
+            "agy_available": agy_available,
+            "max_used_pct": round(max_used_pct, 1),
+            "providers": [
+                {
+                    "id": p["id"],
+                    "label": p["label"],
+                    "plan_mode": p["plan_mode"],
+                    "source": p["source"],
+                    "source_type": p["source_type"],
+                    "five_hour_used_pct": p["five_hour_used_pct"],
+                    "five_hour_resets_at": p["five_hour_resets_at"],
+                    "resets_in_seconds": p["resets_in_seconds"],
+                    "pace_label": p["pace_label"],
+                }
+                for p in providers_out
+            ],
+        },
+    )
+    return result

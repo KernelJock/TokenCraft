@@ -5,6 +5,7 @@ enum HUDTab: String, CaseIterable, Identifiable {
     case models = "Models"
     case rules = "Rules"
     case metrics = "Metrics"
+    case quotas = "Quotas"
 
     var id: String { rawValue }
 }
@@ -405,6 +406,8 @@ struct HUDPopoverView: View {
             RulesTabView(service: service)
         case .metrics:
             MetricsTabView(service: service)
+        case .quotas:
+            QuotasTabView(service: service)
         }
     }
 }

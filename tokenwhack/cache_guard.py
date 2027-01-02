@@ -1,6 +1,7 @@
 """Pre-Flight Cold-Cache Guard for Claude Code & Codex CLI Stop + UserPromptSubmit hooks (stdlib only)."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import glob
 import json
 import os
@@ -15,9 +16,12 @@ CLAUDE_SETTINGS_PATH = os.path.expanduser("~/.claude/settings.json")
 CODEX_HOOKS_PATH = os.path.expanduser("~/.codex/hooks.json")
 CODEX_SESSIONS_DIR = os.path.expanduser("~/.codex/sessions")
 CONFIG_PATH = os.path.expanduser("~/.tokenwhack/config.json")
+RUNWAY_CACHE_PATH = os.path.expanduser("~/.tokenwhack/runway_cache.json")
 
 COLD_CACHE_CONTEXT_THRESHOLD = 100_000
+ROLLOVER_CONTEXT_THRESHOLD = 80_000
 CONFIRM_WINDOW_SECONDS = 120
+FIVE_HOURS_SECONDS = 5 * 3600
 VALID_CLIENTS = ("claude", "codex")
 
 
@@ -177,6 +181,33 @@ def record_cache_stop(
     return {"ok": True, "key": ns_key, "state": state}
 
 
+def _crossed_5h_rollover(client: str, last_stop_ts: float, runway_cache_path: str) -> bool:
+    """Checks cached runway_cache.json (non-blocking) for a 5h window reset since last_stop_ts."""
+    if last_stop_ts <= 0 or not runway_cache_path or not os.path.exists(runway_cache_path):
+        return False
+    cache = _read_json(runway_cache_path)
+    providers = cache.get("providers")
+    if not isinstance(providers, list):
+        return False
+    target_id = "claude_code" if client == "claude" else client
+    for p in providers:
+        if not isinstance(p, dict) or p.get("id") != target_id:
+            continue
+        resets_at = p.get("five_hour_resets_at")
+        if not resets_at:
+            continue
+        try:
+            dt = datetime.fromisoformat(str(resets_at).replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            window_start_ts = dt.timestamp() - FIVE_HOURS_SECONDS
+            if last_stop_ts < window_start_ts:
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def evaluate_cache_submit(
     stdin_text: Optional[str] = None,
     state_path: str = CACHE_GUARD_STATE_PATH,
@@ -185,8 +216,9 @@ def evaluate_cache_submit(
     env: Optional[Dict[str, str]] = None,
     client: str = "claude",
     codex_sessions_dir: Optional[str] = None,
+    runway_cache_path: str = RUNWAY_CACHE_PATH,
 ) -> Dict[str, Any]:
-    """Evaluates UserPromptSubmit: blocks once on cold >=100K context, allows retry within 120s."""
+    """Evaluates UserPromptSubmit: blocks once on cold >=100K or >=80K 5h rollover, allows retry within 120s."""
     now = time.time() if now_ts is None else float(now_ts)
     cl = _normalize_client(client)
     e = env if env is not None else os.environ
@@ -210,17 +242,20 @@ def evaluate_cache_submit(
     ctx_tokens = int(payload.get("context_tokens") or entry.get("last_context_tokens") or 0)
     if ctx_tokens == 0 and cl == "codex":
         ctx_tokens = _infer_codex_context_tokens(codex_sessions_dir)
-    if ctx_tokens < COLD_CACHE_CONTEXT_THRESHOLD:
+    if ctx_tokens < ROLLOVER_CONTEXT_THRESHOLD:
         return {"allow": True, "reason": "under_threshold"}
 
     last_stop = float(entry.get("last_stop_ts") or 0.0)
     if last_stop <= 0:
         return {"allow": True, "reason": "no_prior_stop"}
 
+    rollover = _crossed_5h_rollover(cl, last_stop, runway_cache_path)
     cfg = _read_json(config_path)
     ttl_min = _ttl_minutes_for_client(cl, cfg, e)
     idle_sec = now - last_stop
-    if idle_sec < ttl_min * 60:
+    is_cold_large = (ctx_tokens >= COLD_CACHE_CONTEXT_THRESHOLD) and (idle_sec >= ttl_min * 60)
+
+    if not rollover and not is_cold_large:
         return {"allow": True, "reason": "cache_warm"}
 
     pending_ts = float(entry.get("pending_confirm_ts") or 0.0)
@@ -235,6 +270,14 @@ def evaluate_cache_submit(
     sessions[ns_key] = entry
     state["sessions"] = sessions
     _write_json(state_path, state)
+    if rollover:
+        return {
+            "allow": False,
+            "reason": "window_rollover_warning",
+            "client": cl,
+            "context_tokens": ctx_tokens,
+            "message": "Idle session crosses a new 5h window — run `/compact` or start fresh, or press Enter again within 2m to send.",
+        }
     ctx_k = max(1, ctx_tokens // 1000)
     return {
         "allow": False,

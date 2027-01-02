@@ -670,7 +670,7 @@ def apply_setup(targets: List[str], dry_run: bool = False) -> Dict[str, Any]:
                 plugin_json = {
                     "name": "tokenwhack",
                     "displayName": "TokenWhack",
-                    "version": "0.8.1",
+                    "version": "0.8.2",
                     "description": "Local-first AI token telemetry cockpit, gauge dashboard, and hardware calibration doctor.",
                     "author": "TokenWhack",
                     "skills": ["skills/tokenwhack"],

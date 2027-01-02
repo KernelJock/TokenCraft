@@ -12,6 +12,7 @@ from tokenwhack.backup import snapshot_file
 CACHE_GUARD_STATE_PATH = os.path.expanduser("~/.tokenwhack/cache_guard_state.json")
 CLAUDE_SETTINGS_PATH = os.path.expanduser("~/.claude/settings.json")
 CONFIG_PATH = os.path.expanduser("~/.tokenwhack/config.json")
+RUNWAY_CACHE_PATH = os.path.expanduser("~/.tokenwhack/runway_cache.json")
 
 
 def _read_json_fast(path: str) -> Dict[str, Any]:
@@ -33,6 +34,7 @@ def render_statusline(
     stdin_text: Optional[str] = None,
     cache_state_path: str = CACHE_GUARD_STATE_PATH,
     config_path: str = CONFIG_PATH,
+    runway_cache_path: str = RUNWAY_CACHE_PATH,
     now_ts: Optional[float] = None,
 ) -> str:
     """Renders one compact status line in <50ms using local files & optional stdin JSON only."""
@@ -82,14 +84,27 @@ def render_statusline(
     else:
         cache_label = "cache warm"
 
-    # 3. Local runtime status (zero subprocess/network calls — plist/config check only)
+    # 3. Runway pace info (non-blocking cache read only)
+    rw_cache = _read_json_fast(runway_cache_path)
+    rw_providers = rw_cache.get("providers") if isinstance(rw_cache.get("providers"), list) else []
+    pace_part: Optional[str] = None
+    if rw_providers:
+        valid = [p for p in rw_providers if isinstance(p, dict) and p.get("plan_mode") != "weekly_only"]
+        if valid:
+            top = max(valid, key=lambda p: float(p.get("five_hour_used_pct") or 0.0))
+            pct_i = int(round(float(top.get("five_hour_used_pct") or 0.0)))
+            pace_txt = str(top.get("pace_label") or "on pace")
+            pace_part = f"5h {pct_i}% ({pace_txt})"
+
+    # 4. Local runtime status (zero subprocess/network calls — plist/config check only)
     mlx_plist = os.path.expanduser("~/Library/LaunchAgents/com.tokenwhack.mlx.plist")
     if os.path.exists(mlx_plist) or str(cfg.get("local_backend") or "").lower() == "mlx":
         local_label = "MLX ready"
     else:
         local_label = "Local idle"
 
-    return f"TW · {ctx_label} · {cache_label} · {local_label}"
+    parts = ["TW", ctx_label, pace_part or cache_label, local_label]
+    return " · ".join(parts)
 
 
 def install_statusline(

@@ -90,10 +90,10 @@ This roadmap tracks completed hardening, calibration, telemetry, and UI mileston
 - [x] **In-Terminal Statusline (`tokenwhack statusline`):** Sub-50ms stdlib command for Claude Code's `statusLine` (`~/.claude/settings.json`), showing live context %, cache state, and local MLX/Ollama status without leaving the terminal (`install`/`remove [--dry-run]`).
 - [x] **Pre-Flight Cold-Cache Guard:** Local `Stop` + `UserPromptSubmit` hooks (`tokenwhack cache-guard enable|disable|status`) that hold large (`>= 100K`) prompts once when prompt cache TTL has likely expired so you can `/compact` or press Enter again within 2m to confirm (auto-bypasses in headless `-p` mode and steps aside if `cold-cache-guard` or `Cache Tax` is already installed).
 
-### Release B — Multi-Provider Quotas Tab & Local Step-Up
-- [ ] **Multi-Provider Quota Engine (`tokenwhack runway`):** Combines optional `codexbar usage --json` (100+ providers, zero credentials stored in TokenWhack), native `agy usage --json` (Antigravity 5h/weekly pools), and local `telemetry.db` 5h/7d fallbacks (`Exact` vs. `Est.`).
-- [ ] **Dedicated Quotas Tab:** Pace labels (`room to spare`, `on pace`, `burning fast`), reset countdowns, `5h + Weekly` vs. `Weekly Only` plan modes, and a Focus Mode session budget.
-- [x] **Closed-Loop Apple Silicon Fallback:** 1-click **Shift to Local (`Aggressive ≤6 files`)** when an active provider hits 80% burn, plus 5-hour window-rollover awareness (to be wired into Cold-Cache Guard and `tokenwhack statusline`).
+### Release B — Multi-Provider Quotas Tab & Local Step-Up *(Completed)*
+- [x] **Multi-Provider Quota Engine (`tokenwhack runway`):** Combines optional `codexbar usage --json` (zero credentials stored in TokenWhack), native `agy usage --json` (Antigravity 5h/weekly pools), and local `telemetry.db` / `transcript.jsonl` 5h/7d fallbacks (`Exact` vs. `Est.`).
+- [x] **Dedicated Quotas Tab:** Pace labels (`room to spare`, `on pace`, `burning fast`), reset countdowns, `5h + Weekly` vs. `Weekly Only` plan modes, and a Focus Mode session budget (`--focus-cap`).
+- [x] **Closed-Loop Apple Silicon Fallback:** 1-click **Shift to Local (`Aggressive ≤6 files`)** when an active provider hits 80% burn, plus 5-hour window-rollover awareness wired into Cold-Cache Guard and `tokenwhack statusline`.
 
 ### Distribution
 - [ ] **#7a Homebrew Cask (`brew install --cask theronsmash/tap/tokenwhack`)**

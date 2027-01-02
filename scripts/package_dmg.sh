@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/TokenWhack.app"
-VERSION="0.8.1"
+VERSION="0.8.2"
 ARCH="$(uname -m)"
 DMG_PATH="$DIST_DIR/TokenWhack-${VERSION}-${ARCH}.dmg"
 TMP_DMG="/tmp/TokenWhack-${VERSION}-${ARCH}.dmg"

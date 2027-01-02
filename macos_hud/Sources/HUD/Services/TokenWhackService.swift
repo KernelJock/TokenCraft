@@ -446,6 +446,65 @@ final class TokenWhackService: ObservableObject {
                 zeroCommitBurnTokens: 0
             )
         )
+
+        runway = RunwayStatusInfo(
+            providers: [
+                RunwayProviderInfo(
+                    id: "antigravity",
+                    label: "Antigravity",
+                    planMode: "5h_weekly",
+                    source: "agy",
+                    sourceType: "Exact",
+                    fiveHourUsedPct: 64.0,
+                    fiveHourRemainingPct: 36.0,
+                    resetsInLabel: "1h 42m",
+                    weeklyUsedPct: 48.0,
+                    weeklyRemainingPct: 52.0,
+                    weeklyCapOverrides5h: false,
+                    paceLabel: "on pace",
+                    alertLevel: "ok"
+                ),
+                RunwayProviderInfo(
+                    id: "claude_code",
+                    label: "Claude Code",
+                    planMode: "5h_weekly",
+                    source: "telemetry.db",
+                    sourceType: "Est.",
+                    fiveHourUsedPct: 82.0,
+                    fiveHourRemainingPct: 18.0,
+                    resetsInLabel: "2h 15m",
+                    weeklyUsedPct: 56.0,
+                    weeklyRemainingPct: 44.0,
+                    weeklyCapOverrides5h: false,
+                    paceLabel: "burning fast",
+                    alertLevel: "warning"
+                ),
+                RunwayProviderInfo(
+                    id: "codex",
+                    label: "Codex CLI",
+                    planMode: "weekly_only",
+                    source: "telemetry.db",
+                    sourceType: "Est.",
+                    fiveHourUsedPct: 0.0,
+                    fiveHourRemainingPct: 100.0,
+                    resetsInLabel: "ready",
+                    weeklyUsedPct: 31.0,
+                    weeklyRemainingPct: 69.0,
+                    weeklyCapOverrides5h: false,
+                    paceLabel: "room to spare",
+                    alertLevel: "ok"
+                ),
+            ],
+            codexbarAvailable: false,
+            agyAvailable: true,
+            maxUsedPct: 82.0,
+            alertLevel: "warning",
+            shiftToLocalRecommended: true,
+            focusCap: nil,
+            focusWarning: false,
+            focusMessage: nil,
+            rolloverNudges: nil
+        )
     }
 
     var staleGraphCount: Int {
@@ -1127,7 +1186,7 @@ final class TokenWhackService: ObservableObject {
         isCheckingUpdates = true
         if !silent { updateStatusText = "Checking..." }
 
-        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.1"
+        let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.2"
 
         Task.detached { [weak self] in
             var req = URLRequest(url: Self.githubReleasesAPI)

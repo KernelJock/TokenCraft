@@ -347,6 +347,48 @@ struct RecommendedModel: Codable, Identifiable {
         case estTokPerSec = "est_tok_per_sec"
     }
 
+    init(
+        name: String,
+        quant: String?,
+        quantization: String?,
+        ctx: Int?,
+        context: Int?,
+        estRamGb: Double?,
+        estimatedMemoryGb: Double?,
+        estTokPerSec: String?,
+        notes: String?
+    ) {
+        self.name = name
+        self.quant = quant
+        self.quantization = quantization
+        self.ctx = ctx
+        self.context = context
+        self.estRamGb = estRamGb
+        self.estimatedMemoryGb = estimatedMemoryGb
+        self.estTokPerSec = estTokPerSec
+        self.notes = notes
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        quant = try c.decodeIfPresent(String.self, forKey: .quant)
+        quantization = try c.decodeIfPresent(String.self, forKey: .quantization)
+        ctx = try c.decodeIfPresent(Int.self, forKey: .ctx)
+        context = try c.decodeIfPresent(Int.self, forKey: .context)
+        estRamGb = try c.decodeIfPresent(Double.self, forKey: .estRamGb)
+        estimatedMemoryGb = try c.decodeIfPresent(Double.self, forKey: .estimatedMemoryGb)
+        estTokPerSec = try c.decodeIfPresent(String.self, forKey: .estTokPerSec)
+        if let strNote = try? c.decodeIfPresent(String.self, forKey: .notes) {
+            notes = strNote
+        } else if let arrNote = try? c.decodeIfPresent([String].self, forKey: .notes) {
+            let joined = arrNote.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.joined(separator: " · ")
+            notes = joined.isEmpty ? nil : joined
+        } else {
+            notes = nil
+        }
+    }
+
     var displaySubtitle: String {
         var parts: [String] = []
         if let q = quant ?? quantization, !q.isEmpty {
@@ -481,6 +523,7 @@ struct RunwayProviderInfo: Codable, Identifiable {
     let id: String
     let label: String
     let planMode: String
+    let source: String?
     let sourceType: String
     let fiveHourUsedPct: Double
     let fiveHourRemainingPct: Double?
@@ -488,10 +531,11 @@ struct RunwayProviderInfo: Codable, Identifiable {
     let weeklyUsedPct: Double
     let weeklyRemainingPct: Double?
     let weeklyCapOverrides5h: Bool?
+    let paceLabel: String?
     let alertLevel: String
 
     enum CodingKeys: String, CodingKey {
-        case id, label
+        case id, label, source
         case planMode = "plan_mode"
         case sourceType = "source_type"
         case fiveHourUsedPct = "five_hour_used_pct"
@@ -500,6 +544,7 @@ struct RunwayProviderInfo: Codable, Identifiable {
         case weeklyUsedPct = "weekly_used_pct"
         case weeklyRemainingPct = "weekly_remaining_pct"
         case weeklyCapOverrides5h = "weekly_cap_overrides_5h"
+        case paceLabel = "pace_label"
         case alertLevel = "alert_level"
     }
 }
@@ -521,16 +566,26 @@ struct RunwayRolloverNudge: Codable, Identifiable {
 
 struct RunwayStatusInfo: Codable {
     let providers: [RunwayProviderInfo]
+    let codexbarAvailable: Bool?
+    let agyAvailable: Bool?
     let maxUsedPct: Double
     let alertLevel: String
     let shiftToLocalRecommended: Bool
+    let focusCap: Int?
+    let focusWarning: Bool?
+    let focusMessage: String?
     let rolloverNudges: [RunwayRolloverNudge]?
 
     enum CodingKeys: String, CodingKey {
         case providers
+        case codexbarAvailable = "codexbar_available"
+        case agyAvailable = "agy_available"
         case maxUsedPct = "max_used_pct"
         case alertLevel = "alert_level"
         case shiftToLocalRecommended = "shift_to_local_recommended"
+        case focusCap = "focus_cap"
+        case focusWarning = "focus_warning"
+        case focusMessage = "focus_message"
         case rolloverNudges = "rollover_nudges"
     }
 }

@@ -1381,7 +1381,7 @@ def run_doctor(json_output: bool = False):
 
     if json_output:
         print(json.dumps({
-            "schema_version": "0.8.1",
+            "schema_version": "0.8.2",
             "hardware": hw,
             "ollama": ollama,
             "agy_local": agy,

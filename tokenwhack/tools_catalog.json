@@ -155,6 +155,13 @@
       "what_it_does": "Monitors active coding sessions for high uncached token burn with zero Git progress or 3+ compactions.",
       "why_it_saves": "Alerts you early when an agent is stuck in a retry loop or hitting compaction fatigue so you can snooze, checkpoint, or start fresh.",
       "how_wired": "Evaluates a rolling 5m window locally and checks hidden Git refs/status hashes without modifying your repository."
+    },
+    "codexbar": {
+      "slug": "codexbar",
+      "title": "CodexBar (Optional Multi-Provider Quotas)",
+      "what_it_does": "Optional macOS CLI (`brew install steipete/tap/codexbar`) that polls exact quota windows across 100+ AI providers without TokenWhack storing any API keys or cookies.",
+      "why_it_saves": "Upgrades Claude Code, Codex CLI, and other provider bars in the Quotas tab from local estimates to exact server-reported percentages.",
+      "how_wired": "Read-only `codexbar usage --json` polling (4s timeout, 60s cache) when `codexbar` is on PATH; falls back to local telemetry.db estimates automatically."
     }
   }
 }

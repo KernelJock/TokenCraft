@@ -141,6 +141,7 @@ def main():
     sub_runway.add_argument("--plan", choices=["5h_weekly", "weekly_only"], default=None, help="Set provider plan mode")
     sub_runway.add_argument("--budget-5h", type=int, default=None, help="Set 5-hour token budget for --provider")
     sub_runway.add_argument("--budget-weekly", type=int, default=None, help="Set 7-day token budget for --provider")
+    sub_runway.add_argument("--focus-cap", type=int, default=None, help="Optional Focus Mode 5h token cap (warns at 80%%)")
     sub_runway.add_argument("--json", action="store_true")
 
     # statusline
@@ -462,14 +463,15 @@ def main():
     elif args.command == "runway":
         import json
         from tokenwhack.runway import configure_runway, get_runway_status
-        if args.provider and (args.plan or args.budget_5h is not None or args.budget_weekly is not None):
+        if (args.provider and (args.plan or args.budget_5h is not None or args.budget_weekly is not None)) or args.focus_cap is not None:
             configure_runway(
                 provider=args.provider,
                 plan_mode=args.plan,
                 budget_5h=args.budget_5h,
                 budget_weekly=args.budget_weekly,
+                focus_cap=args.focus_cap,
             )
-        rw = get_runway_status()
+        rw = get_runway_status(focus_cap=args.focus_cap)
         if args.json:
             print(json.dumps(rw, indent=2))
         else:
@@ -477,9 +479,11 @@ def main():
             if not providers:
                 print("No active provider quota telemetry yet.")
             for p in providers:
-                mode_tag = "Weekly Only" if p["plan_mode"] == "weekly_only" else f"5h {p['five_hour_used_pct']}% (resets {p['resets_in_label']})"
+                mode_tag = "Weekly Only" if p["plan_mode"] == "weekly_only" else f"5h {p['five_hour_used_pct']}% (resets {p['resets_in_label']}, {p['pace_label']})"
                 cap_note = " [Weekly Cap Overrides 5h]" if p.get("weekly_cap_overrides_5h") else ""
-                print(f"  {p['label']} [{p['source_type']}]: {mode_tag} · Weekly {p['weekly_used_pct']}%{cap_note}")
+                print(f"  {p['label']} [{p['source_type']}·{p['source']}]: {mode_tag} · Weekly {p['weekly_used_pct']}%{cap_note}")
+            if rw.get("focus_warning") and rw.get("focus_message"):
+                print(f"  🎯 {rw['focus_message']}")
             for n in rw.get("rollover_nudges") or []:
                 print(f"  ⚠️  {n['provider_label']}: {n['message']}")
             if rw.get("shift_to_local_recommended"):
