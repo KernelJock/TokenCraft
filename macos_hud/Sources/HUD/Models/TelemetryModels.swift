@@ -477,7 +477,7 @@ struct AgyLocalInfo: Codable {
 }
 
 struct HybridInfo: Codable {
-    let ollamaEnv: [String: String]?
+    let ollamaEnv: [String: String?]?
     let recommendedKeepAlive: KeepAliveRecommendation?
     let rtk: RtkCheck?
     let graphify: GraphifyCheck?
