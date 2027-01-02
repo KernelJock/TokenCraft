@@ -26,17 +26,12 @@ mkdir -p "$STAGE_APP/Contents/Resources/tokenwhack_cli/bin"
 cp "$BIN_PATH" "$STAGE_APP/Contents/MacOS/TokenWhack"
 chmod +x "$STAGE_APP/Contents/MacOS/TokenWhack"
 
-# Copy SwiftPM resource bundle if present so Bundle.module resolves inside .app
-BIN_DIR="$(dirname "$BIN_PATH")"
-for b in "$BIN_DIR"/*.bundle; do
-  if [[ -d "$b" ]]; then
-    cp -R "$b" "$STAGE_APP/Contents/MacOS/"
-  fi
-done
-
-# Copy AppIcon.icns if present
+# Copy AppIcon.icns and HUD PNG resources into Contents/Resources so Bundle.main resolves them cleanly
 if [[ -f "$HUD_DIR/AppIcon.icns" ]]; then
   cp "$HUD_DIR/AppIcon.icns" "$STAGE_APP/Contents/Resources/AppIcon.icns"
+fi
+if [[ -d "$HUD_DIR/Sources/HUD/Resources" ]]; then
+  cp "$HUD_DIR/Sources/HUD/Resources/"*.png "$STAGE_APP/Contents/Resources/" 2>/dev/null || true
 fi
 
 # Bundle Python CLI + package so the app works standalone for general users

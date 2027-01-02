@@ -24,9 +24,16 @@ struct HUDApp: App {
         }
     }
 
+    private static func resourceURL(_ name: String, ext: String) -> URL? {
+        if let url = Bundle.main.url(forResource: name, withExtension: ext) {
+            return url
+        }
+        return Bundle.module.url(forResource: name, withExtension: ext)
+    }
+
     private static func loadMenuBarIcon() -> NSImage? {
-        guard let url = Bundle.module.url(forResource: "MenuBarIcon@2x", withExtension: "png")
-            ?? Bundle.module.url(forResource: "MenuBarIcon", withExtension: "png"),
+        guard let url = resourceURL("MenuBarIcon@2x", ext: "png")
+            ?? resourceURL("MenuBarIcon", ext: "png"),
             let img = NSImage(contentsOf: url) else {
             return nil
         }
@@ -75,7 +82,8 @@ struct HUDPopoverView: View {
         VStack(alignment: .leading, spacing: 10) {
             // Header
             HStack(spacing: 8) {
-                if let url = Bundle.module.url(forResource: "AppIcon", withExtension: "png"),
+                if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "png")
+                    ?? Bundle.module.url(forResource: "AppIcon", withExtension: "png"),
                    let appIcon = NSImage(contentsOf: url) {
                     Image(nsImage: appIcon)
                         .resizable()
