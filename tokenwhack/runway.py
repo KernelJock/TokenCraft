@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import glob
 import json
 import os
 import shutil
@@ -19,6 +20,7 @@ AGY_CACHE_TTL_SEC = 60.0
 DEFAULT_5H_FLOOR_TOKENS = 250_000
 DEFAULT_WEEKLY_FLOOR_TOKENS = 2_000_000
 ROLLOVER_CONTEXT_THRESHOLD = 80_000
+ANTIGRAVITY_BRAIN_GLOB = os.path.expanduser("~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl")
 
 VALID_PLAN_MODES = ("5h_weekly", "weekly_only")
 
@@ -319,6 +321,56 @@ def _detect_rollover_nudges(
     return nudges
 
 
+def _collect_antigravity_transcript_rows(
+    cutoff_30d: datetime,
+    cutoff_7d: datetime,
+    brain_glob: str = ANTIGRAVITY_BRAIN_GLOB,
+) -> Tuple[List[Tuple[datetime, int]], int, Dict[Tuple[str, str], Tuple[datetime, int]]]:
+    """Reads Antigravity local transcript.jsonl files when telemetry.db has no Antigravity rows."""
+    rows_out: List[Tuple[datetime, int]] = []
+    weekly_total = 0
+    sess_last: Dict[Tuple[str, str], Tuple[datetime, int]] = {}
+    cutoff_ts = cutoff_30d.timestamp()
+    for tpath in glob.glob(brain_glob):
+        try:
+            if os.path.getmtime(tpath) < cutoff_ts:
+                continue
+        except OSError:
+            continue
+        # Session id is the UUID directory under ~/.gemini/antigravity/brain/<uuid>/...
+        parts = tpath.split(os.sep)
+        sess_id = parts[-4] if len(parts) >= 4 else os.path.basename(tpath)
+        try:
+            with open(tpath, "r", encoding="utf-8", errors="ignore") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        entry = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    in_tok = int(entry.get("input_tokens") or 0)
+                    cr_tok = int(entry.get("cache_read_tokens") or 0)
+                    out_tok = int(entry.get("output_tokens") or 0)
+                    if in_tok == 0 and cr_tok == 0 and out_tok == 0:
+                        continue
+                    ts = _parse_utc(entry.get("created_at"))
+                    if ts is None or ts < cutoff_30d:
+                        continue
+                    billed = int(entry.get("billed_tokens") or (in_tok + out_tok))
+                    rows_out.append((ts, billed))
+                    if ts >= cutoff_7d:
+                        weekly_total += billed
+                    ctx_tok = in_tok + cr_tok
+                    prev = sess_last.get(("antigravity", sess_id))
+                    if prev is None or ts >= prev[0]:
+                        sess_last[("antigravity", sess_id)] = (ts, ctx_tok)
+        except OSError:
+            continue
+    return rows_out, weekly_total, sess_last
+
+
 def get_runway_status(
     db_path: str = DB_PATH,
     config_path: Optional[str] = None,
@@ -381,6 +433,15 @@ def get_runway_status(
 
     agy_exact = fetch_agy_usage(use_cache=use_agy_cache, now_utc=now)
 
+    # Fallback to Antigravity local transcript.jsonl when telemetry.db has no Antigravity rows
+    if "antigravity" not in provider_rows and db_path == DB_PATH:
+        agy_rows, agy_wk, agy_sess = _collect_antigravity_transcript_rows(cutoff_30d, cutoff_7d)
+        if agy_rows:
+            provider_rows["antigravity"] = agy_rows
+            weekly_totals["antigravity"] = agy_wk
+            peak_weekly["antigravity"] = agy_wk
+            session_last_turns.update(agy_sess)
+
     active_pids = set(provider_rows.keys())
     if agy_exact is not None:
         active_pids.add("antigravity")
@@ -400,7 +461,8 @@ def get_runway_status(
 
         wk_tokens = int(weekly_totals.get(pid, 0))
         b_5h = int(budgets_5h.get(pid) or max(win_info["peak_5h_tokens"], DEFAULT_5H_FLOOR_TOKENS))
-        b_wk = int(budgets_wk.get(pid) or max(peak_weekly.get(pid, 0), DEFAULT_WEEKLY_FLOOR_TOKENS))
+        auto_wk = int(peak_weekly.get(pid, 0) * 1.25) if peak_weekly.get(pid, 0) == wk_tokens and wk_tokens > 0 else peak_weekly.get(pid, 0)
+        b_wk = int(budgets_wk.get(pid) or max(auto_wk, DEFAULT_WEEKLY_FLOOR_TOKENS))
 
         if pid == "antigravity" and agy_exact is not None:
             source_type = "Exact"
